@@ -2,7 +2,7 @@
  * 서식은 xlsx-js-style(SheetJS 기반)로 넣는다.
  * 교직원은 노란 칸(산출내역·산출식·담당·비고)만 채우고, 요구액·증감은 엑셀 수식이 계산한다.
  * 산출식 계산: "10,000원*30명*2회"처럼 *(또는 ×, x)로 이은 숫자를 곱하고, +로 이은 덩어리(최대 3개)를 더한다.
- * 괄호·쉼표·단위 글자는 무시한다. 숨긴 보조 열(L~R)에서 나눠 계산한다(구글 시트도 같은 구조).
+ * 괄호·쉼표·단위 글자는 무시한다. 숨긴 보조 열(L~AJ)에서 나눠 계산한다(구글 시트도 같은 수식).
  */
 (function (root) {
   'use strict';
@@ -64,34 +64,47 @@
     { k: 'note', h: '비고', w: 18, input: true },
     { k: 'id', h: 'ID', w: 9 }
   ];
-  const HELP_FROM = 11; // L열부터 보조 열(숨김)
-  const HELP_N = 7; // L 정리 · M~O 덧셈 덩어리 1~3 · P~R 덩어리 값
+  /* 산출식 계산 — 엑셀(모든 버전)과 구글 시트에서 똑같이 도는 기본 함수만 쓴다.
+   * 배열 상수({1;2;3})나 REGEX 같은 함수는 엑셀 버전에 따라 "내용에 문제가 있습니다"로 수식이 지워져서 쓰지 않는다.
+   * 숨긴 보조 열: L 정리 · M~O 덧셈 덩어리 1~3 · 덩어리마다 곱하기 조각 6개(숫자부터 잘라 둠) · 덩어리 값 3개 */
+  const HELP_FROM = 11; // L열부터
   const TERMS = 3; const FACTORS = 6;
+  const PIECE_FROM = HELP_FROM + 1 + TERMS; // 조각 열 시작
+  const VAL_FROM = PIECE_FROM + TERMS * FACTORS; // 덩어리 값 열 시작
+  const HELP_N = 1 + TERMS + TERMS * FACTORS + TERMS;
   const L = (c) => { let s = ''; c++; while (c) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; };
-  // 덩어리 안의 첫 숫자를 읽는다: "10000원" → 10000, "2.5시간" → 2.5, "월12회" → 12
-  const NUM_X = (x) => 'LOOKUP(9.9E307,--LEFT(MID(' + x + ',MIN(FIND({0,1,2,3,4,5,6,7,8,9},' + x + '&"0123456789")),99),{1;2;3;4;5;6;7;8;9;10;11;12;13;14;15}))';
-  const NUM_G = (x) => 'VALUE(REGEXEXTRACT(' + x + ',"[0-9]+(?:[.][0-9]+)?"))';
   const nth = (ref, sep, k, w) => 'TRIM(MID(SUBSTITUTE(' + ref + ',"' + sep + '",REPT(" ",' + w + ')),' + ((k - 1) * w + 1) + ',' + w + '))';
-
-  /** 산출식 계산용 보조 열 수식 (L~R).
-   *  "(5,000원×10명)+12,000원" → 정리 "5000원*10명+12000원" → 덩어리 "5000원*10명", "12000원" → 50000, 12000 */
-  function helperFormulas(r, google) {
-    const E = 'E' + r; const Lr = 'L' + r;
-    let norm = E;
+  const MAXLEN = 12; // 숫자 최대 자릿수(쉼표 뺀 뒤)
+  // 조각의 첫 숫자 위치부터 자른다: "월12회" → "12회". 숫자가 없으면 "!"
+  function pieceFormula(T, k) {
+    const p = nth(T, '*', k, 99);
+    const pos = 'MIN(' + '0123456789'.split('').map((d) => 'IFERROR(FIND("' + d + '",' + p + '),999)').join(',') + ')';
+    return 'IF(' + p + '="","",IF(' + pos + '>99,"!",MID(' + p + ',' + pos + ',99)))';
+  }
+  // 조각 맨 앞의 가장 긴 숫자: "12회" → 12, "2.5시간" → 2.5
+  function leadNum(S) {
+    let f = '--LEFT(' + S + ',1)';
+    for (let n = 2; n <= MAXLEN; n++) f = 'IFERROR(--LEFT(' + S + ',' + n + '),' + f + ')';
+    // 긴 쪽부터 시도해야 하므로 바깥이 MAXLEN이 되도록 만들었다
+    return f;
+  }
+  function helperFormulas(r) {
+    const Lr = 'L' + r; let norm = 'E' + r;
     [[',', ''], [' ', ''], ['(', ''], [')', ''], ['（', ''], ['）', ''], ['×', '*'], ['x', '*'], ['X', '*'], ['＊', '*'], ['＋', '+']].forEach(([a, b]) => { norm = 'SUBSTITUTE(' + norm + ',"' + a + '","' + b + '")'; });
     const out = [norm];
     for (let t = 1; t <= TERMS; t++) out.push(nth(Lr, '+', t, 300));
-    const num = google ? NUM_G : NUM_X;
+    for (let t = 1; t <= TERMS; t++) for (let k = 1; k <= FACTORS; k++) out.push(pieceFormula(L(HELP_FROM + t) + r, k));
     for (let t = 1; t <= TERMS; t++) {
       const T = L(HELP_FROM + t) + r;
-      const factors = [];
-      for (let k = 1; k <= FACTORS; k++) { const piece = nth(T, '*', k, 99); factors.push('IF(' + piece + '="",1,' + num(piece) + ')'); }
-      out.push('IF(' + T + '="",0,IFERROR(' + factors.join('*') + ',"오류"))');
+      const fs = [];
+      for (let k = 1; k <= FACTORS; k++) { const S = L(PIECE_FROM + (t - 1) * FACTORS + k - 1) + r; fs.push('IF(' + S + '="",1,' + leadNum(S) + ')'); }
+      out.push('IF(' + T + '="",0,IF(LEN(' + T + ')-LEN(SUBSTITUTE(' + T + ',"*",""))>' + (FACTORS - 1) + ',"오류",IFERROR(' + fs.join('*') + ',"오류")))');
     }
     return out;
   }
-  // 요구액: 덩어리 값을 더한다. 읽을 수 없는 산출식이나 덩어리가 3개를 넘으면 "확인" 표시
-  const reqFormula = (r) => 'IF(E' + r + '="","",IF(LEN(L' + r + ')-LEN(SUBSTITUTE(L' + r + ',"+",""))>' + (TERMS - 1) + ',"확인",IFERROR(P' + r + '+Q' + r + '+R' + r + ',"확인")))';
+  const helperHeads = () => ['정리'].concat([1, 2, 3].map((t) => '덩어리' + t), Array.from({ length: TERMS * FACTORS }, (_, i) => '조각' + (Math.floor(i / FACTORS) + 1) + '-' + (i % FACTORS + 1)), [1, 2, 3].map((t) => '값' + t));
+  // 요구액: 덩어리 값을 더한다. 읽을 수 없거나 덩어리가 3개를 넘으면 "확인"
+  const reqFormula = (r) => 'IF(E' + r + '="","",IF(LEN(L' + r + ')-LEN(SUBSTITUTE(L' + r + ',"+",""))>' + (TERMS - 1) + ',"확인",IFERROR(' + [0, 1, 2].map((i) => L(VAL_FROM + i) + r).join('+') + ',"확인")))';
   const diffFormula = (r) => 'IF(ISNUMBER(F' + r + '),F' + r + '-N(G' + r + '),"")';
 
   function put(ws, ref, v, s, extra) {
@@ -119,7 +132,7 @@
     merges.push({ s: { r: 2, c: 0 }, e: { r: 2, c: 9 } });
     // 4행: 머리글
     COLS.forEach((col, c) => put(ws, L(c) + '4', col.h, col.input ? S.thInput : S.th));
-    ['정리', '덩어리1', '덩어리2', '덩어리3', '값1', '값2', '값3'].forEach((h, i) => put(ws, L(HELP_FROM + i) + '4', h, S.hidden));
+    helperHeads().forEach((h, i) => put(ws, L(HELP_FROM + i) + '4', h, S.hidden));
     // 5행부터: 자료
     const blanks = ctx.blankRows;
     const all = rows.map((e) => ({ e })).concat(Array.from({ length: blanks }, () => ({ e: null })));
@@ -137,7 +150,7 @@
       put(ws, 'I' + r, e ? e.owner : '', S.input);
       put(ws, 'J' + r, '', S.input);
       put(ws, 'K' + r, e ? e.id : '', S.hidden);
-      helperFormulas(r, ctx.google).forEach((f, j) => { ws[L(HELP_FROM + j) + r] = { t: 's', v: '', f, s: S.hidden }; });
+      helperFormulas(r).forEach((f, j) => { ws[L(HELP_FROM + j) + r] = { t: 's', v: '', f, s: S.hidden }; });
     });
     const last = 4 + all.length; const tr = last + 1;
     put(ws, 'A' + tr, '합계', S.totalLabel); ['B', 'C', 'D', 'E'].forEach((c) => put(ws, c + tr, '', S.totalLabel));
@@ -314,6 +327,15 @@
         if (nx === xml) return;
         f.content = new TextEncoder().encode(nx); f.size = f.content.length; changed = true;
       });
+      const wbf = CFB.find(z, '/xl/workbook.xml');
+      if (wbf && wbf.content) {
+        const x = new TextDecoder().decode(wbf.content);
+        if (x.indexOf('<calcPr') < 0) {
+          const calc = '<calcPr calcId="191029" fullCalcOnLoad="1"/>';
+          const nx = x.indexOf('</definedNames>') >= 0 ? x.replace('</definedNames>', '</definedNames>' + calc) : x.replace('</sheets>', '</sheets>' + calc);
+          wbf.content = new TextEncoder().encode(nx); wbf.size = wbf.content.length; changed = true;
+        }
+      }
       if (changed) out = CFB.write(z, { fileType: 'zip', type: 'array', compression: true });
     } catch (e) { /* 틀 고정은 꾸밈이라 실패해도 파일은 그대로 준다 */ }
     const blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
