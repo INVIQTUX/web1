@@ -1,7 +1,8 @@
 /* 부서별 예산요구서 엑셀 — 만들기(build)와 읽기(parse)
  * 서식은 xlsx-js-style(SheetJS 기반)로 넣는다.
  * 교직원은 노란 칸(산출내역·산출식·담당·비고)만 채우고, 요구액·증감은 엑셀 수식이 계산한다.
- * 산출식 계산: "10,000원*30명*2회"처럼 *(또는 ×, x)로 이은 숫자 최대 4개를 곱한다. 숨긴 보조 열(L~S)에서 나눈다.
+ * 산출식 계산: "10,000원*30명*2회"처럼 *(또는 ×, x)로 이은 숫자를 곱하고, +로 이은 덩어리(최대 3개)를 더한다.
+ * 괄호·쉼표·단위 글자는 무시한다. 숨긴 보조 열(L~R)에서 나눠 계산한다(구글 시트도 같은 구조).
  */
 (function (root) {
   'use strict';
@@ -64,25 +65,33 @@
     { k: 'id', h: 'ID', w: 9 }
   ];
   const HELP_FROM = 11; // L열부터 보조 열(숨김)
+  const HELP_N = 7; // L 정리 · M~O 덧셈 덩어리 1~3 · P~R 덩어리 값
+  const TERMS = 3; const FACTORS = 6;
   const L = (c) => { let s = ''; c++; while (c) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; };
-  const NUM = (ref) => 'IFERROR(LOOKUP(9.9E307,--LEFT(' + ref + ',{1;2;3;4;5;6;7;8;9;10;11;12;13;14;15})),"")';
+  // 덩어리 안의 첫 숫자를 읽는다: "10000원" → 10000, "2.5시간" → 2.5, "월12회" → 12
+  const NUM_X = (x) => 'LOOKUP(9.9E307,--LEFT(MID(' + x + ',MIN(FIND({0,1,2,3,4,5,6,7,8,9},' + x + '&"0123456789")),99),{1;2;3;4;5;6;7;8;9;10;11;12;13;14;15}))';
+  const NUM_G = (x) => 'VALUE(REGEXEXTRACT(' + x + ',"[0-9]+(?:[.][0-9]+)?"))';
+  const nth = (ref, sep, k, w) => 'TRIM(MID(SUBSTITUTE(' + ref + ',"' + sep + '",REPT(" ",' + w + ')),' + ((k - 1) * w + 1) + ',' + w + '))';
 
-  function helperFormulas(r) {
-    const E = 'E' + r;
-    return [
-      'SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(' + E + ',",","")," ",""),"×","*"),"x","*"),"X","*"),"＊","*")',
-      'IF(ISERR(FIND("*",L' + r + ')),L' + r + ',LEFT(L' + r + ',FIND("*",L' + r + ')-1))',
-      'IF(ISERR(FIND("*",L' + r + ')),"",MID(L' + r + ',FIND("*",L' + r + ')+1,999))',
-      'IF(N' + r + '="","",IF(ISERR(FIND("*",N' + r + ')),N' + r + ',LEFT(N' + r + ',FIND("*",N' + r + ')-1)))',
-      'IF(N' + r + '="","",IF(ISERR(FIND("*",N' + r + ')),"",MID(N' + r + ',FIND("*",N' + r + ')+1,999)))',
-      'IF(P' + r + '="","",IF(ISERR(FIND("*",P' + r + ')),P' + r + ',LEFT(P' + r + ',FIND("*",P' + r + ')-1)))',
-      'IF(P' + r + '="","",IF(ISERR(FIND("*",P' + r + ')),"",MID(P' + r + ',FIND("*",P' + r + ')+1,999)))',
-      'R' + r
-    ];
+  /** 산출식 계산용 보조 열 수식 (L~R).
+   *  "(5,000원×10명)+12,000원" → 정리 "5000원*10명+12000원" → 덩어리 "5000원*10명", "12000원" → 50000, 12000 */
+  function helperFormulas(r, google) {
+    const E = 'E' + r; const Lr = 'L' + r;
+    let norm = E;
+    [[',', ''], [' ', ''], ['(', ''], [')', ''], ['（', ''], ['）', ''], ['×', '*'], ['x', '*'], ['X', '*'], ['＊', '*'], ['＋', '+']].forEach(([a, b]) => { norm = 'SUBSTITUTE(' + norm + ',"' + a + '","' + b + '")'; });
+    const out = [norm];
+    for (let t = 1; t <= TERMS; t++) out.push(nth(Lr, '+', t, 300));
+    const num = google ? NUM_G : NUM_X;
+    for (let t = 1; t <= TERMS; t++) {
+      const T = L(HELP_FROM + t) + r;
+      const factors = [];
+      for (let k = 1; k <= FACTORS; k++) { const piece = nth(T, '*', k, 99); factors.push('IF(' + piece + '="",1,' + num(piece) + ')'); }
+      out.push('IF(' + T + '="",0,IFERROR(' + factors.join('*') + ',"오류"))');
+    }
+    return out;
   }
-  const reqFormula = (r) => 'IF(E' + r + '="","",IF(ISNUMBER(FIND("+",E' + r + ')),"취합 때 계산",IFERROR(' + NUM('M' + r) + '*IF(O' + r + '="",1,' + NUM('O' + r) + ')*IF(Q' + r + '="",1,' + NUM('Q' + r) + ')*IF(S' + r + '="",1,' + NUM('S' + r) + '),"")))';
-  // 구글 시트용: 보조 열 없이 정규식으로 *로 이은 숫자를 모두 곱한다
-  const googleReqFormula = (r) => 'IF(E' + r + '="","",IF(ISNUMBER(FIND("+",E' + r + ')),"취합 때 계산",IFERROR(PRODUCT(ARRAYFORMULA(VALUE(REGEXEXTRACT(SPLIT(REGEXREPLACE(REGEXREPLACE(E' + r + ',",| ",""),"[×xX＊]","*"),"*"),"[0-9.]+")))),"")))';
+  // 요구액: 덩어리 값을 더한다. 읽을 수 없는 산출식이나 덩어리가 3개를 넘으면 "확인" 표시
+  const reqFormula = (r) => 'IF(E' + r + '="","",IF(LEN(L' + r + ')-LEN(SUBSTITUTE(L' + r + ',"+",""))>' + (TERMS - 1) + ',"확인",IFERROR(P' + r + '+Q' + r + '+R' + r + ',"확인")))';
   const diffFormula = (r) => 'IF(ISNUMBER(F' + r + '),F' + r + '-N(G' + r + '),"")';
 
   function put(ws, ref, v, s, extra) {
@@ -105,12 +114,12 @@
     put(ws, 'C2', '담당자', S.label); put(ws, 'D2', '', S.input);
     put(ws, 'E2', '제출 기한  ' + ctx.deadline, S.due); put(ws, 'F2', '', S.due); merges.push({ s: { r: 1, c: 4 }, e: { r: 1, c: 5 } });
     // 3행: 안내
-    put(ws, 'A3', '노란 칸만 채우면 됩니다 — 산출내역 · 산출식 · 담당 · 비고.   산출식 예) 10,000원*30명*2회   →   요구액과 증감은 자동으로 계산돼요.', S.note);
+    put(ws, 'A3', '노란 칸만 채우면 됩니다 — 산출내역 · 산출식 · 담당 · 비고.   산출식 예) 10,000원*30명*2회  ·  (5,000원*10명)+12,000원   →   요구액과 증감은 자동으로 계산돼요.', S.note);
     for (let c = 1; c < 10; c++) put(ws, L(c) + '3', '', S.note);
     merges.push({ s: { r: 2, c: 0 }, e: { r: 2, c: 9 } });
     // 4행: 머리글
     COLS.forEach((col, c) => put(ws, L(c) + '4', col.h, col.input ? S.thInput : S.th));
-    if (!ctx.google) ['정리', '1', '나머지', '2', '나머지', '3', '나머지', '4'].forEach((h, i) => put(ws, L(HELP_FROM + i) + '4', h, S.hidden));
+    ['정리', '덩어리1', '덩어리2', '덩어리3', '값1', '값2', '값3'].forEach((h, i) => put(ws, L(HELP_FROM + i) + '4', h, S.hidden));
     // 5행부터: 자료
     const blanks = ctx.blankRows;
     const all = rows.map((e) => ({ e })).concat(Array.from({ length: blanks }, () => ({ e: null })));
@@ -122,13 +131,13 @@
       put(ws, 'C' + r, e ? e.cost : '', isNew ? S.input : S.cellSub);
       put(ws, 'D' + r, e ? e.basis : '', S.input);
       put(ws, 'E' + r, e ? e.reqF : '', S.input);
-      ws['F' + r] = { t: amt == null ? 's' : 'n', v: amt == null ? '' : amt, f: ctx.google ? googleReqFormula(r) : reqFormula(r), s: S.moneyCalc };
+      ws['F' + r] = { t: amt == null ? 's' : 'n', v: amt == null ? '' : amt, f: reqFormula(r), s: S.moneyCalc };
       if (e) put(ws, 'G' + r, prev, S.money); else put(ws, 'G' + r, '', S.money);
       ws['H' + r] = { t: e ? 'n' : 's', v: e ? (amt || 0) - prev : '', f: diffFormula(r), s: S.moneyDiff };
       put(ws, 'I' + r, e ? e.owner : '', S.input);
       put(ws, 'J' + r, '', S.input);
       put(ws, 'K' + r, e ? e.id : '', S.hidden);
-      if (!ctx.google) helperFormulas(r).forEach((f, j) => { ws[L(HELP_FROM + j) + r] = { t: 's', v: '', f, s: S.hidden }; });
+      helperFormulas(r, ctx.google).forEach((f, j) => { ws[L(HELP_FROM + j) + r] = { t: 's', v: '', f, s: S.hidden }; });
     });
     const last = 4 + all.length; const tr = last + 1;
     put(ws, 'A' + tr, '합계', S.totalLabel); ['B', 'C', 'D', 'E'].forEach((c) => put(ws, c + tr, '', S.totalLabel));
@@ -139,11 +148,12 @@
     ws['H' + tr] = { t: 'n', v: sumReq - sumPrev, f: 'SUM(H5:H' + last + ')', s: S.totalMoney };
     put(ws, 'I' + tr, '', S.totalLabel); put(ws, 'J' + tr, '', S.totalLabel);
     put(ws, 'A' + (tr + 2), '※ 새 사업은 아래쪽 노란 빈 줄에 적어요. 세부사업·원가통계비목 이름은 "사업목록"·"원가통계비목" 시트에서 그대로 복사해 붙여 넣으세요.', S.foot);
-    put(ws, 'A' + (tr + 3), '※ 회색 ID 열과 오른쪽 숨긴 열은 지우지 마세요. 취합할 때 쓰여요.', S.foot);
-    ws['!ref'] = (ctx.google ? 'A1:K' : 'A1:S') + (tr + 3);
+    put(ws, 'A' + (tr + 3), '※ 회색 ID 열과 오른쪽 숨긴 열은 지우지 마세요. 요구액 계산과 취합에 쓰여요.', S.foot);
+    ws['!ref'] = 'A1:' + L(HELP_FROM + HELP_N - 1) + (tr + 3);
     ws['!merges'] = merges;
     ws['!autofilter'] = { ref: 'A4:J' + last };
-    ws['!cols'] = COLS.map((c) => ({ wch: c.w, hidden: c.k === 'id' })).concat(Array.from({ length: 8 }, () => ({ wch: 8, hidden: true })));
+    ws['!freezeRows'] = 4;
+    ws['!cols'] = COLS.map((c) => ({ wch: c.w, hidden: c.k === 'id' })).concat(Array.from({ length: HELP_N }, () => ({ wch: 8, hidden: true })));
     const rowsH = [{ hpt: 34 }, { hpt: 34 }, { hpt: 30 }, { hpt: 24 }];
     for (let r = 5; r <= tr; r++) rowsH.push({ hpt: 21 });
     ws['!rows'] = rowsH;
@@ -158,7 +168,8 @@
       ['내 부서 시트를 엽니다.', '아래쪽 시트 탭에서 부서 이름을 누르세요.' + (ctx.google ? ' 학교 구글 계정으로 로그인한 상태여야 해요.' : '')],
       ['맨 위 노란 칸에 담당자 이름을 적습니다.', ''],
       ['노란 칸만 채웁니다.', '산출내역(무엇을 사는지), 산출식, 담당, 비고'],
-      ['산출식은 단가*수량*횟수로 적습니다.', '예) 10,000원*30명*2회   ·   쉼표와 원·명·회 같은 단위는 그대로 적어도 돼요. ×, x 도 됩니다.'],
+      ['산출식은 단가*수량*횟수로 적습니다.', '예) 10,000원*30명*2회   ·   여러 덩어리는 + 로 이어요: (5,000원*10명)+12,000원   ·   쉼표와 원·명·회 같은 단위, 괄호는 그대로 적어도 돼요. ×, x 도 됩니다.'],
+      ['요구액에 "확인"이 뜨면 산출식을 다시 봐 주세요.', '* 와 * 사이에는 숫자가 하나씩 있어야 해요. + 덩어리는 3개까지, 덩어리마다 곱하기는 6개까지 계산돼요.'],
       ['요구액과 증감은 자동으로 계산됩니다.', '파란 숫자는 직접 고치지 마세요.'],
       ['새 사업은 아래쪽 노란 빈 줄에 적습니다.', '세부사업·원가통계비목 이름은 "사업목록"·"원가통계비목" 시트에서 복사해 붙여 넣으세요.'],
       ['필요 없는 사업은 산출식을 지우면 됩니다.', '행을 지우지 말고 산출식만 비워 주세요.'],
@@ -286,5 +297,29 @@
     return out;
   }
 
-  root.ReqForm = { build, parse, APPS_SCRIPT };
+  /** 파일로 저장. 부서 시트는 머리행(1~4행)을 틀 고정한다.
+   *  xlsx-js-style은 틀 고정을 쓰지 못해서, 만든 파일의 시트 XML에 고정 정보를 넣는다. */
+  function write(X, wb, filename) {
+    let out = X.write(wb, { bookType: 'xlsx', type: 'array' });
+    try {
+      const CFB = X.CFB; const z = CFB.read(new Uint8Array(out), { type: 'array' });
+      let changed = false;
+      wb.SheetNames.forEach((name, i) => {
+        const rows = wb.Sheets[name]['!freezeRows']; if (!rows) return;
+        const path = '/xl/worksheets/sheet' + (i + 1) + '.xml';
+        const f = CFB.find(z, path); if (!f || !f.content) return;
+        const xml = new TextDecoder().decode(f.content);
+        const pane = '<pane ySplit="' + rows + '" topLeftCell="A' + (rows + 1) + '" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="D' + (rows + 1) + '" sqref="D' + (rows + 1) + '"/>';
+        const nx = xml.replace(/<sheetView([^>]*?)\/>/, (m, a) => '<sheetView' + a + '>' + pane + '</sheetView>');
+        if (nx === xml) return;
+        f.content = new TextEncoder().encode(nx); f.size = f.content.length; changed = true;
+      });
+      if (changed) out = CFB.write(z, { fileType: 'zip', type: 'array', compression: true });
+    } catch (e) { /* 틀 고정은 꾸밈이라 실패해도 파일은 그대로 준다 */ }
+    const blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  root.ReqForm = { build, parse, write, APPS_SCRIPT };
 })(typeof window !== 'undefined' ? window : globalThis);

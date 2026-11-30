@@ -845,7 +845,7 @@
     if (rowsByDept['미지정'] && !only) depts.push({ name: '미지정', head: '' });
     if (only) depts = depts.filter((d) => d.name === only);
     const wb = window.ReqForm.build({ X: XLSX, school: state.school, year: state.year, deadline: S.korDate(planDate('request')), depts, rowsByDept, subIndex, cost: guide.cost, expReq, blankRows: 15, google: !!google });
-    XLSX.writeFile(wb, state.school.name + '_' + state.year + '_예산요구서' + (only ? '_' + only : '') + (google ? '_구글시트용' : '') + '.xlsx');
+    window.ReqForm.write(XLSX, wb, state.school.name + '_' + state.year + '_예산요구서' + (only ? '_' + only : '') + (google ? '_구글시트용' : '') + '.xlsx');
   }
   let pendingMerge = null;
   async function importRequests(files) {
@@ -938,6 +938,11 @@
     $('#btn-export-xlsx').onclick = exportXlsx;
     $('#btn-export-req').onclick = () => exportRequestForm();
     $('#btn-export-gsheet').onclick = () => exportRequestForm(null, true);
+    // 표 머리행이 상단바 바로 아래에 붙도록 상단바 높이를 CSS에 알려 줘요.
+    const topbar = document.querySelector('.topbar');
+    const setTopbarH = () => document.documentElement.style.setProperty('--topbar-h', topbar.offsetHeight + 'px');
+    setTopbarH();
+    if (window.ResizeObserver) new ResizeObserver(setTopbarH).observe(topbar);
     $('#gs-script').textContent = window.ReqForm.APPS_SCRIPT;
     $('#btn-copy-gs').onclick = () => copyText(window.ReqForm.APPS_SCRIPT, '코드를 복사했어요. Apps Script 편집기에 붙여 넣으세요.');
     $('#btn-export-req2').onclick = () => exportRequestForm();

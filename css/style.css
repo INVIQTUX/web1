@@ -361,17 +361,20 @@ select { appearance: none; -webkit-appearance: none; padding-right: 26px; backgr
 tr.conflict td { background: var(--orange-soft); }
 
 /* ---------- 표 ---------- */
-.table-card { padding: 0; overflow: hidden; }
-.table-wrap { overflow: auto; max-height: calc(100vh - 260px); }
-.table-wrap.flat { max-height: none; }
+.table-card { padding: 0; overflow: clip; }
+/* 스크롤은 페이지 하나만: 표 자체는 세로로 스크롤하지 않고, 머리행은 상단바 아래에 붙어요 */
+.table-wrap { overflow: visible; }
+@media (max-width: 900px) { .table-wrap { overflow-x: auto; } }
 .grid { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 .grid th { text-align: left; font-weight: 600; font-size: 12px; color: var(--text-2); padding: 10px 10px; border-bottom: 1px solid var(--line-2); white-space: nowrap; background: var(--card); }
 .grid th.num { text-align: right; }
 .grid td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .grid tbody tr:hover td { background: var(--card-2); }
 .grid tfoot td { font-weight: 700; border-top: 1px solid var(--line-2); border-bottom: 0; background: var(--card); }
-.table-wrap thead th { position: sticky; top: 0; z-index: 2; }
+.table-wrap thead th { position: sticky; top: var(--topbar-h, 61px); z-index: 2; }
+@media (max-width: 900px) { .table-wrap thead th { position: static; } }
 .table-wrap:not(.flat) tfoot td { position: sticky; bottom: 0; z-index: 2; }
+@media (max-width: 640px) { .table-wrap:not(.flat) tfoot td { position: static; } }
 .grid.edit td { padding: 6px 6px; }
 .grid.edit td > input, .grid.edit td > select { display: block; }
 .grid.edit td > * + input, .grid.edit td > * + select { margin-top: 4px; }
