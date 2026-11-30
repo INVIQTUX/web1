@@ -70,7 +70,7 @@
 
   /** 업무추진비 한도에 쓰는 운영위원 수 (정원 또는 현원 선택) */
   function committeeCount(school) {
-    return +(school.committeeBasis === 'current' ? school.committee : school.committeeQuota != null ? school.committeeQuota : school.committee) || 0;
+    return +(school.committeeBasis === 'quota' && school.committeeQuota != null ? school.committeeQuota : school.committee) || 0;
   }
 
   /** 업무추진비 연간 편성 한도 */

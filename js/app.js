@@ -140,7 +140,7 @@
     ['name', '학교명', 'text'], ['corp', '학교법인명', 'text'], ['office', '관할청(예산 보고처)', 'text'], ['kind', '학교급', 'text', true],
     ['classes', '학급수', 'number'], ['students', '학생수', 'number'], ['area', '가중 건물 노후면적(㎡)', 'number'],
     ['staff', '교직원 수(업무추진비 한도용, 3. 1. 정원 기준)', 'number'], ['committeeQuota', '학교운영위원 정원', 'number'], ['committee', '학교운영위원 현원', 'number'],
-    ['committeeBasis', '업무추진비 한도에 쓸 운영위원 수', 'select', false, [['quota', '정원 기준'], ['current', '현원 기준']]],
+    ['committeeBasis', '업무추진비 한도에 쓸 운영위원 수', 'select', false, [['current', '현원 기준'], ['quota', '정원 기준']]],
     ['wage', '학교회계직 인건비(원)', 'money'], ['safety', '학교안전공제회비 공제액(원)', 'money'],
     ['priceFactor', '표준기본경비 물가 보정계수 (1.37+물가상승률누계/10)', 'number'],
     ['roundUnit', '예산액 끝자리', 'select', false, [[1, '원 단위 그대로'], [1000, '천원 미만 올림']]]
@@ -636,7 +636,7 @@
     $('#sum-alloc').innerHTML = '<thead><tr><th>사업명</th><th>교부(예정)액</th><th>세출 편성액</th><th>상태</th></tr></thead><tbody>' +
       state.allocs.map((a) => { const l = linked[a.name] || 0; const st = !l ? '<span class="badge warn">미편성</span>' : l < a.amount ? '<span class="badge warn">부족</span>' : l > a.amount ? '<span class="badge">자체재원 추가</span>' : '<span class="badge ok">일치</span>'; return '<tr><td>' + esc(a.name) + '</td><td class="num">' + fmt(a.amount) + '</td><td class="num">' + fmt(l) + '</td><td>' + st + '</td></tr>'; }).join('') + '</tbody>';
     const biz = sum(state.expense.filter((e) => e.cost === '일반업무추진비'), expCur);
-    $('#biz-limit').innerHTML = '<p>연간 편성 한도 = 교당 ' + fmt(guide.bizLimit.perSchool) + '원 + 교직원 ' + (+state.school.staff || 0) + '명 × ' + fmt(guide.bizLimit.perStaff) + '원 + 운영위원 ' + committeeCount(state.school) + '명(' + (state.school.committeeBasis === 'current' ? '현원' : '정원') + ') × ' + fmt(guide.bizLimit.perCommittee) + '원 = <b>' + fmt(lim) + '원</b></p>' +
+    $('#biz-limit').innerHTML = '<p>연간 편성 한도 = 교당 ' + fmt(guide.bizLimit.perSchool) + '원 + 교직원 ' + (+state.school.staff || 0) + '명 × ' + fmt(guide.bizLimit.perStaff) + '원 + 운영위원 ' + committeeCount(state.school) + '명(' + (state.school.committeeBasis === 'quota' ? '정원' : '현원') + ') × ' + fmt(guide.bizLimit.perCommittee) + '원 = <b>' + fmt(lim) + '원</b></p>' +
       '<p>현재 일반업무추진비 편성: <b class="' + (biz > lim ? 'bad-text' : 'ok-text') + '">' + fmt(biz) + '원</b> (' + (lim ? ((biz / lim) * 100).toFixed(0) : 0) + '%)</p><div class="bar big"><i style="width:' + Math.min(100, lim ? (biz / lim) * 100 : 0) + '%" class="' + (biz > lim ? 'over' : '') + '"></i></div>' +
       '<p class="hint small">교직원 수는 3월 1일 정원 기준(계약제교원·교육공무직 중 계약기간 1년 이상 포함). 업무추진비에 충당하기 위한 전용은 할 수 없습니다.</p>';
   }
