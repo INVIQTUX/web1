@@ -32,7 +32,9 @@
   const subMeta = (name) => subIndex.find((x) => x.s === name);
 
   /* ---------------- 상태 ---------------- */
-  const DEFAULT_DEPTS = ['교무기획부', '교육연구부', '학생생활부', '진로진학부', '정보과학부', '행정실'];
+  const OLD_DEFAULT_DEPTS = ['교무기획부', '교육연구부', '학생생활부', '진로진학부', '정보과학부', '행정실'];
+  // 2026학년도 업무분장표 부서
+  const DEFAULT_DEPTS = ['교무기획부', '교육연구부', '학생생활복지부', '미래교육정보부', '창의체험부', '교육지원부', '1학년부', '2학년부', '3학년부', '행정실'];
   function defaultState() {
     const sd = JSON.parse(JSON.stringify(window.SCHOOL_DEFAULT));
     return {
@@ -66,6 +68,9 @@
     s.setup = Object.assign({}, d.setup, s.setup || {});
     if (s.setupOpen == null) s.setupOpen = true;
     s.depts = s.depts || d.depts;
+    // 예전 기본 부서를 손대지 않고 쓰던 경우에만 업무분장표 부서로 바꾼다
+    const used = (n) => (s.expense || []).some((e) => e.dept === n) || (s.revenue || []).some((r) => r.dept === n) || (s.reqStatus || {})[n];
+    if (s.depts.length === OLD_DEFAULT_DEPTS.length && s.depts.every((x, i) => x.name === OLD_DEFAULT_DEPTS[i] && !x.head) && !OLD_DEFAULT_DEPTS.some(used)) s.depts = d.depts;
     s.reqStatus = s.reqStatus || {};
     s.schedule = Object.assign({ plan: {}, todo: {}, fields: {} }, s.schedule || {});
     s.schedule.todo = s.schedule.todo || {}; s.schedule.fields = s.schedule.fields || {};
@@ -403,7 +408,7 @@
         (has ? '<dl><div><dt>세출 요구</dt><dd>' + fmt(d.req) + '</dd></div><div><dt>전년도</dt><dd>' + fmt(d.prev) + '</dd></div><div><dt>증감</dt><dd class="' + (d.req - d.prev > 0 ? 'up' : d.req - d.prev < 0 ? 'down' : '') + '">' + fmt(d.req - d.prev) + '</dd></div><div><dt>세입 요구</dt><dd>' + fmt(d.rev) + '</dd></div></dl>' : '') +
         (d.rows.length ? '<ul class="req-top">' + top.map((e) => '<li><span>' + esc(e.item || e.s || '(미입력)') + '</span><b>' + fmt(expReq(e)) + '</b></li>').join('') + (d.rows.length > 5 ? '<li class="more">외 ' + (d.rows.length - 5) + '건</li>' : '') + '</ul>' : '<p class="empty-note">' + (has ? '세출 요구 없이 세입만 있어요.' : '아직 요구 내역이 없어요. 요구서를 받으면 여기에 쌓여요.') + '</p>') +
         (info.by ? '<p class="trail">' + esc((STATUS.find((s) => s.k === d.status) || {}).label) + ' · ' + esc(info.by) + ' · ' + esc(info.at) + '</p>' : '') +
-        '<footer><button class="btn ghost small" data-act="view">세출에서 보기</button>' +
+        '<footer><button class="btn ghost small" data-act="form" title="이 부서 요구서만 엑셀로 받기">요구서 받기</button><button class="btn ghost small" data-act="view">세출에서 보기</button>' +
         (d.status === 'draft' ? '<button class="btn small primary" data-act="next">제출 처리</button>' :
           d.status === 'submitted' ? '<button class="btn small ghost" data-act="back">되돌리기</button><button class="btn small primary" data-act="next">부서장 확인</button>' :
             d.status === 'reviewed' ? '<button class="btn small ghost" data-act="back">되돌리기</button><button class="btn small primary" data-act="next">확정</button>' :
@@ -418,6 +423,7 @@
       const name = b.closest('.req-card').dataset.dept;
       const d = deptStats().find((x) => x.name === name);
       const i = STATUS.findIndex((s) => s.k === statusOf(name));
+      if (b.dataset.act === 'form') { exportRequestForm(name); return; }
       if (b.dataset.act === 'view') { showTab('expense'); $('#exp-filter-dept').value = name; renderExpense(); return; }
       let ni = b.dataset.act === 'next' ? i + 1 : i - 1;
       ni = Math.max(0, Math.min(STATUS.length - 1, ni));
@@ -525,7 +531,7 @@
     const lock = r.dept && isLocked(r.dept);
     return '<tr data-id="' + r.id + '"' + (lock ? ' class="locked"' : '') + '><td class="muted">' + (i + 1) + '</td>' +
       '<td><select data-k="code" class="w14">' + revOptions(r.code) + '</select>' + (m ? '<div class="crumb">' + esc([m.gwan, m.hang].map((x) => x.replace(/^\w+\s*/, '')).join(' › ')) + ' · ' + r.code + '</div>' : '') + '</td>' +
-      '<td><input data-k="dept" class="w7" list="dl-depts" value="' + esc(r.dept) + '" placeholder="부서"></td>' +
+      '<td><input data-k="dept" class="wdept" list="dl-depts" value="' + esc(r.dept) + '" placeholder="부서"></td>' +
       '<td><input data-k="basis" class="w14" value="' + esc(r.basis) + '"></td>' +
       '<td><input data-k="formula" class="w16' + (bad ? ' invalid' : '') + '" value="' + esc(r.formula) + '" placeholder="30,000원×339명"' + (lock ? ' readonly' : '') + '></td>' +
       '<td class="num strong" data-c="amt">' + fmt(amt) + '</td>' +
@@ -629,7 +635,7 @@
     const dis = lock ? ' disabled' : '';
     return '<tr data-id="' + e.id + '" class="' + (LABOR_RE.test((costByName[e.cost] || {}).code || '') ? 'labor' : '') + (lock ? ' locked' : '') + '">' +
       '<td class="muted">' + idx + (lock ? '<span class="lock" title="확정된 부서">' + ICON.lock + '</span>' : '') + '</td>' +
-      '<td><input data-k="dept" class="w7" list="dl-depts" value="' + esc(e.dept) + '" placeholder="부서"' + ro + '><input data-k="owner" class="w7" value="' + esc(e.owner) + '" placeholder="담당"' + ro + '></td>' +
+      '<td><input data-k="dept" class="wdept" list="dl-depts" value="' + esc(e.dept) + '" placeholder="부서"' + ro + '><input data-k="owner" class="wdept" value="' + esc(e.owner) + '" placeholder="담당"' + ro + '></td>' +
       '<td><select data-k="s" class="w14"' + dis + '>' + subOptions(e.s) + '</select>' + (m ? '<div class="crumb">' + esc(m.p) + ' › ' + esc(m.u) + '</div>' : '') + '</td>' +
       '<td><input data-k="item" class="w12" list="dl-item-' + e.id + '" value="' + esc(e.item) + '" placeholder="세부항목"' + ro + '><datalist id="dl-item-' + e.id + '">' + itemSuggestions(e.s) + '</datalist><select data-k="cost" class="w12"' + dis + '>' + costOptions(e.s, e.cost) + '</select></td>' +
       '<td><input data-k="basis" class="w14" value="' + esc(e.basis) + '" placeholder="무엇을 사는지"' + ro + '></td>' +
@@ -800,7 +806,7 @@
       state.school[k] = v; save(); renderHeader();
     });
   }
-  function needXLSX() { if (!window.XLSX) { toast('엑셀 라이브러리(js/vendor/xlsx.full.min.js)를 불러오지 못했어요.'); return false; } return true; }
+  function needXLSX() { if (!window.XLSX) { toast('엑셀 라이브러리(js/vendor/xlsx-js-style.min.js)를 불러오지 못했어요.'); return false; } return true; }
   function sheet(aoa, widths, moneyCols) {
     const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = widths.map((w) => ({ wch: w }));
     const range = XLSX.utils.decode_range(ws['!ref']);
@@ -829,42 +835,32 @@
     wb.SheetNames.unshift(wb.SheetNames.pop());
     XLSX.writeFile(wb, sn + '_' + Y + '학년도_본예산.xlsx');
   }
-  const REQ_HEAD = ['ID(지우지 마세요)', '세부사업', '세부항목', '원가통계비목', '산출내역', '전년도예산액', '요구 산출식', '요구액(자동계산)', '담당', '비고'];
-  function exportRequestForm() {
+  function exportRequestForm(only) {
     if (!needXLSX()) return;
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, sheet([[state.school.name + ' ' + state.year + '학년도 예산요구서 작성 안내'], [''], ['1. 자기 부서 시트에서 "요구 산출식" 칸만 고칩니다. 예) 30,000원×339명×2회'], ['2. 새 사업은 시트 아래 빈 줄에 적습니다(ID 칸은 비워 두세요).'], ['3. 세부사업·원가통계비목은 "사업목록" 시트의 이름을 그대로 씁니다.'], ['4. ID 칸과 시트 이름은 바꾸지 마세요.'], ['5. 제출 기한: ' + S.korDate(planDate('request'))]], [90]), '안내');
-    const byDept = {}; state.depts.forEach((d) => { byDept[d.name] = []; });
-    state.expense.forEach((e) => { const d = e.dept || '미지정'; (byDept[d] = byDept[d] || []).push(e); });
-    Object.entries(byDept).forEach(([d, rows]) => {
-      const aoa = [REQ_HEAD].concat(rows.map((e) => [e.id, e.s, e.item, e.cost, e.basis, +e.prev || 0, e.reqF, expReq(e), e.owner, '']));
-      for (let i = 0; i < 15; i++) aoa.push(['', '', '', '', '', '', '', '', '', '']);
-      XLSX.utils.book_append_sheet(wb, sheet(aoa, [12, 20, 18, 18, 28, 14, 34, 14, 8, 20], [5, 7]), String(d).replace(/[\\/?*[\]:]/g, '').slice(0, 31) || '미지정');
-    });
-    const list = [['정책사업', '단위사업', '세부사업', '사업해설', '세부항목 예시']].concat(subIndex.map((x) => [x.p, x.u, x.s, x.desc, x.items]));
-    list.push([]); list.push(['원가통계비목(사립)']); guide.cost.forEach((c) => list.push([c.mok, c.name, c.code]));
-    XLSX.utils.book_append_sheet(wb, sheet(list, [18, 20, 22, 50, 40]), '사업목록');
-    XLSX.writeFile(wb, state.school.name + '_' + state.year + '_예산요구서.xlsx');
+    const order = (e) => subIndex.findIndex((x) => x.s === e.s);
+    const rowsByDept = {};
+    state.expense.forEach((e) => { const d = e.dept || '미지정'; (rowsByDept[d] = rowsByDept[d] || []).push(e); });
+    Object.values(rowsByDept).forEach((arr) => arr.sort((a, b) => order(a) - order(b)));
+    let depts = state.depts.map((d) => ({ name: d.name, head: d.head }));
+    if (rowsByDept['미지정'] && !only) depts.push({ name: '미지정', head: '' });
+    if (only) depts = depts.filter((d) => d.name === only);
+    const wb = window.ReqForm.build({ X: XLSX, school: state.school, year: state.year, deadline: S.korDate(planDate('request')), depts, rowsByDept, subIndex, cost: guide.cost, expReq, blankRows: 15 });
+    XLSX.writeFile(wb, state.school.name + '_' + state.year + '_예산요구서' + (only ? '_' + only : '') + '.xlsx');
   }
   let pendingMerge = null;
   async function importRequests(files) {
     if (!needXLSX()) return;
     const changes = [];
+    const keys = ['s', 'item', 'cost', 'basis', 'reqF', 'owner'];
     for (const f of files) {
-      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
-      wb.SheetNames.forEach((sn) => {
-        if (sn === '안내' || sn === '사업목록') return;
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '' });
-        if (!rows.length || String(rows[0][0]).indexOf('ID') !== 0) return;
-        rows.slice(1).forEach((r) => {
-          const [id, s, item, cost, basis, prev, reqF, , owner] = r.map((v) => (typeof v === 'string' ? v.trim() : v));
-          const fields = { s: String(s || ''), item: String(item || ''), cost: String(cost || ''), basis: String(basis || ''), reqF: String(reqF || ''), owner: String(owner || '') };
-          if (id) {
-            const cur = state.expense.find((e) => e.id === id); if (!cur) return;
-            const diff = {}; Object.keys(fields).forEach((k) => { if ((cur[k] || '') !== fields[k]) diff[k] = fields[k]; });
-            if (Object.keys(diff).length) changes.push({ type: 'update', id, dept: sn, diff, file: f.name, locked: isLocked(cur.dept) });
-          } else if (fields.s || fields.reqF || fields.item) changes.push({ type: 'add', dept: sn === '미지정' ? '' : sn, fields: Object.assign(fields, { prev: +prev || 0 }), file: f.name, locked: isLocked(sn) });
-        });
+      let wb;
+      try { wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); } catch (err) { toast(f.name + ' 파일을 읽지 못했어요.'); continue; }
+      window.ReqForm.parse(XLSX, wb).forEach((x) => {
+        if (x.id) {
+          const cur = state.expense.find((e) => e.id === x.id); if (!cur) return;
+          const diff = {}; keys.forEach((k) => { if (k === 'owner' && !x.fields.owner) return; if ((cur[k] || '') !== x.fields[k]) diff[k] = x.fields[k]; });
+          if (Object.keys(diff).length) changes.push({ type: 'update', id: x.id, dept: x.dept || x.sheet, diff, file: f.name, locked: isLocked(cur.dept) });
+        } else changes.push({ type: 'add', dept: x.dept === '미지정' ? '' : x.dept, fields: x.fields, file: f.name, locked: isLocked(x.dept) });
       });
     }
     const byId = {}; changes.filter((c) => c.type === 'update').forEach((c) => (byId[c.id] = byId[c.id] || []).push(c));

@@ -21,6 +21,6 @@
 새 학년도 지침이 나오면 이 두 파일을 새 값으로 바꾸면 됩니다. 학년도는 화면 위에서 고를 수 있습니다.
 
 ## 실행
-`index.html`을 더블클릭하거나 GitHub Pages로 배포해서 씁니다. 엑셀 기능은 `js/vendor/xlsx.full.min.js`(SheetJS CE, Apache-2.0)를 함께 포함해 인터넷 없이도 동작합니다.
+`index.html`을 더블클릭하거나 GitHub Pages로 배포해서 씁니다. 엑셀 기능은 `js/vendor/xlsx-js-style.min.js`(SheetJS 기반 xlsx-js-style, Apache-2.0)를 함께 포함해 인터넷 없이도 동작합니다.
 
 계산 결과는 교부계획·K-에듀파인 금액과 반드시 대조하세요. 예전 연습 페이지는 `old/` 폴더에 있습니다.
