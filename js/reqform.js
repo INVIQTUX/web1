@@ -81,6 +81,8 @@
     ];
   }
   const reqFormula = (r) => 'IF(E' + r + '="","",IF(ISNUMBER(FIND("+",E' + r + ')),"취합 때 계산",IFERROR(' + NUM('M' + r) + '*IF(O' + r + '="",1,' + NUM('O' + r) + ')*IF(Q' + r + '="",1,' + NUM('Q' + r) + ')*IF(S' + r + '="",1,' + NUM('S' + r) + '),"")))';
+  // 구글 시트용: 보조 열 없이 정규식으로 *로 이은 숫자를 모두 곱한다
+  const googleReqFormula = (r) => 'IF(E' + r + '="","",IF(ISNUMBER(FIND("+",E' + r + ')),"취합 때 계산",IFERROR(PRODUCT(ARRAYFORMULA(VALUE(REGEXEXTRACT(SPLIT(REGEXREPLACE(REGEXREPLACE(E' + r + ',",| ",""),"[×xX＊]","*"),"*"),"[0-9.]+")))),"")))';
   const diffFormula = (r) => 'IF(ISNUMBER(F' + r + '),F' + r + '-N(G' + r + '),"")';
 
   function put(ws, ref, v, s, extra) {
@@ -108,7 +110,7 @@
     merges.push({ s: { r: 2, c: 0 }, e: { r: 2, c: 9 } });
     // 4행: 머리글
     COLS.forEach((col, c) => put(ws, L(c) + '4', col.h, col.input ? S.thInput : S.th));
-    ['정리', '1', '나머지', '2', '나머지', '3', '나머지', '4'].forEach((h, i) => put(ws, L(HELP_FROM + i) + '4', h, S.hidden));
+    if (!ctx.google) ['정리', '1', '나머지', '2', '나머지', '3', '나머지', '4'].forEach((h, i) => put(ws, L(HELP_FROM + i) + '4', h, S.hidden));
     // 5행부터: 자료
     const blanks = ctx.blankRows;
     const all = rows.map((e) => ({ e })).concat(Array.from({ length: blanks }, () => ({ e: null })));
@@ -120,13 +122,13 @@
       put(ws, 'C' + r, e ? e.cost : '', isNew ? S.input : S.cellSub);
       put(ws, 'D' + r, e ? e.basis : '', S.input);
       put(ws, 'E' + r, e ? e.reqF : '', S.input);
-      ws['F' + r] = { t: amt == null ? 's' : 'n', v: amt == null ? '' : amt, f: reqFormula(r), s: S.moneyCalc };
+      ws['F' + r] = { t: amt == null ? 's' : 'n', v: amt == null ? '' : amt, f: ctx.google ? googleReqFormula(r) : reqFormula(r), s: S.moneyCalc };
       if (e) put(ws, 'G' + r, prev, S.money); else put(ws, 'G' + r, '', S.money);
       ws['H' + r] = { t: e ? 'n' : 's', v: e ? (amt || 0) - prev : '', f: diffFormula(r), s: S.moneyDiff };
       put(ws, 'I' + r, e ? e.owner : '', S.input);
       put(ws, 'J' + r, '', S.input);
       put(ws, 'K' + r, e ? e.id : '', S.hidden);
-      helperFormulas(r).forEach((f, j) => { ws[L(HELP_FROM + j) + r] = { t: 's', v: '', f, s: S.hidden }; });
+      if (!ctx.google) helperFormulas(r).forEach((f, j) => { ws[L(HELP_FROM + j) + r] = { t: 's', v: '', f, s: S.hidden }; });
     });
     const last = 4 + all.length; const tr = last + 1;
     put(ws, 'A' + tr, '합계', S.totalLabel); ['B', 'C', 'D', 'E'].forEach((c) => put(ws, c + tr, '', S.totalLabel));
@@ -138,7 +140,7 @@
     put(ws, 'I' + tr, '', S.totalLabel); put(ws, 'J' + tr, '', S.totalLabel);
     put(ws, 'A' + (tr + 2), '※ 새 사업은 아래쪽 노란 빈 줄에 적어요. 세부사업·원가통계비목 이름은 "사업목록"·"원가통계비목" 시트에서 그대로 복사해 붙여 넣으세요.', S.foot);
     put(ws, 'A' + (tr + 3), '※ 회색 ID 열과 오른쪽 숨긴 열은 지우지 마세요. 취합할 때 쓰여요.', S.foot);
-    ws['!ref'] = 'A1:S' + (tr + 3);
+    ws['!ref'] = (ctx.google ? 'A1:K' : 'A1:S') + (tr + 3);
     ws['!merges'] = merges;
     ws['!autofilter'] = { ref: 'A4:J' + last };
     ws['!cols'] = COLS.map((c) => ({ wch: c.w, hidden: c.k === 'id' })).concat(Array.from({ length: 8 }, () => ({ wch: 8, hidden: true })));
@@ -153,14 +155,14 @@
     put(ws, 'B1', ctx.school.name + ' ' + ctx.year + '학년도 예산요구서 작성 안내', S.gTitle);
     put(ws, 'B2', '제출 기한  ' + ctx.deadline + '   ·   제출처  행정실', S.due);
     const steps = [
-      ['내 부서 시트를 엽니다.', '아래쪽 시트 탭에서 부서 이름을 누르세요.'],
+      ['내 부서 시트를 엽니다.', '아래쪽 시트 탭에서 부서 이름을 누르세요.' + (ctx.google ? ' 학교 구글 계정으로 로그인한 상태여야 해요.' : '')],
       ['맨 위 노란 칸에 담당자 이름을 적습니다.', ''],
       ['노란 칸만 채웁니다.', '산출내역(무엇을 사는지), 산출식, 담당, 비고'],
       ['산출식은 단가*수량*횟수로 적습니다.', '예) 10,000원*30명*2회   ·   쉼표와 원·명·회 같은 단위는 그대로 적어도 돼요. ×, x 도 됩니다.'],
       ['요구액과 증감은 자동으로 계산됩니다.', '파란 숫자는 직접 고치지 마세요.'],
       ['새 사업은 아래쪽 노란 빈 줄에 적습니다.', '세부사업·원가통계비목 이름은 "사업목록"·"원가통계비목" 시트에서 복사해 붙여 넣으세요.'],
       ['필요 없는 사업은 산출식을 지우면 됩니다.', '행을 지우지 말고 산출식만 비워 주세요.'],
-      ['다 쓰면 저장해서 행정실에 보냅니다.', '파일 이름은 바꿔도 괜찮아요.']
+      ctx.google ? ['따로 저장하거나 보낼 필요가 없어요.', '구글 시트는 자동으로 저장돼요. 다 썼으면 행정실에 말씀만 해 주세요. 내 부서 탭만 고칠 수 있어요.'] : ['다 쓰면 저장해서 행정실에 보냅니다.', '파일 이름은 바꿔도 괜찮아요.']
     ];
     steps.forEach(([a, b], i) => {
       const r = 4 + i * 2;
@@ -190,6 +192,55 @@
 
   const sheetName = (n) => String(n || '미지정').replace(/[\\/?*[\]:]/g, '').slice(0, 31) || '미지정';
 
+  function permSheet(ctx) {
+    const ws = {};
+    put(ws, 'A1', '부서', S.lHead); put(ws, 'B1', '편집할 선생님 이메일 (여러 명은 쉼표로)', S.lHead); put(ws, 'C1', '메모', S.lHead);
+    ctx.depts.forEach((d, i) => { put(ws, 'A' + (i + 2), d.name, S.cell); put(ws, 'B' + (i + 2), '', S.input); put(ws, 'C' + (i + 2), '', S.cell); });
+    const n = ctx.depts.length + 3;
+    put(ws, 'A' + n, '※ 학교 계정 이메일(예: 아이디@ai.jbedu.kr)을 적고, 메뉴 "예산요구서 → 부서 탭 잠그기·공유하기"를 누르면 각 부서 탭은 그 선생님만 고칠 수 있어요.', S.foot);
+    ws['!ref'] = 'A1:C' + n;
+    ws['!cols'] = [{ wch: 16 }, { wch: 60 }, { wch: 24 }];
+    ws['!rows'] = [{ hpt: 24 }];
+    return ws;
+  }
+
+  const APPS_SCRIPT = [
+    '/** 호남중 예산요구서 — 부서 탭 잠그기·공유하기',
+    ' *  "권한 목록" 탭에 적은 선생님만 자기 부서 탭을 고칠 수 있게 하고, 그 선생님들에게만 파일을 공유합니다. */',
+    'function onOpen() {',
+    "  SpreadsheetApp.getUi().createMenu('예산요구서').addItem('부서 탭 잠그기·공유하기', 'lockDeptSheets').addToUi();",
+    '}',
+    '',
+    'function lockDeptSheets() {',
+    '  const ss = SpreadsheetApp.getActive();',
+    '  const me = Session.getEffectiveUser().getEmail();',
+    "  const list = ss.getSheetByName('권한 목록');",
+    "  if (!list) throw new Error('권한 목록 탭이 없어요.');",
+    '  const rows = list.getRange(2, 1, Math.max(list.getLastRow() - 1, 1), 2).getValues();',
+    '  const everyone = new Set();',
+    '  const lock = (sh, editors, memo) => {',
+    '    sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach((p) => p.remove());',
+    '    const p = sh.protect().setDescription(memo);',
+    '    if (p.canDomainEdit()) p.setDomainEdit(false);',
+    '    const others = p.getEditors().map((u) => u.getEmail()).filter((e) => e && e !== me);',
+    '    if (others.length) p.removeEditors(others);',
+    '    if (editors.length) p.addEditors(editors);',
+    '  };',
+    '  let n = 0;',
+    '  rows.forEach(([dept, emails]) => {',
+    '    const sh = ss.getSheetByName(String(dept).trim());',
+    "    const people = String(emails).split(/[,;\s]+/).map((e) => e.trim()).filter((e) => e.includes('@'));",
+    '    if (!sh || !people.length) return;',
+    "    lock(sh, people, dept + ' 선생님만 편집');",
+    '    people.forEach((e) => everyone.add(e));',
+    '    n++;',
+    '  });',
+    "  ['작성 안내', '사업목록', '원가통계비목', '권한 목록'].forEach((name) => { const sh = ss.getSheetByName(name); if (sh) lock(sh, [], '행정실만 편집'); });",
+    '  if (everyone.size) ss.addEditors(Array.from(everyone));',
+    "  SpreadsheetApp.getUi().alert(n + '개 부서 탭을 잠그고, 선생님 ' + everyone.size + '명에게만 파일을 공유했어요.');",
+    '}'
+  ].join('\n');
+
   /** ctx: { X, school, year, deadline, depts:[{name, head}], rowsByDept:{name:[expense]}, subIndex, cost, expReq, blankRows } */
   function build(ctx) {
     const X = ctx.X; const wb = X.utils.book_new();
@@ -197,6 +248,7 @@
     ctx.depts.forEach((d) => X.utils.book_append_sheet(wb, deptSheet(X, ctx, d, ctx.rowsByDept[d.name] || []), sheetName(d.name)));
     X.utils.book_append_sheet(wb, listSheet(X, ['정책사업', '단위사업', '세부사업', '사업 해설', '세부항목 예시'], ctx.subIndex.map((x) => [x.p, x.u, x.s, x.desc, x.items]), [18, 20, 24, 60, 40]), '사업목록');
     X.utils.book_append_sheet(wb, listSheet(X, ['목', '원가통계비목', '코드'], ctx.cost.map((c) => [c.mok, c.name, c.code]), [18, 24, 12]), '원가통계비목');
+    if (ctx.google) X.utils.book_append_sheet(wb, permSheet(ctx), '권한 목록');
     return wb;
   }
 
@@ -205,7 +257,7 @@
   function parse(X, wb) {
     const out = [];
     wb.SheetNames.forEach((sn) => {
-      if (['작성 안내', '안내', '사업목록', '원가통계비목'].includes(sn)) return;
+      if (['작성 안내', '안내', '사업목록', '원가통계비목', '권한 목록'].includes(sn)) return;
       const rows = X.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: true });
       let hi = -1;
       for (let i = 0; i < Math.min(rows.length, 8); i++) { const r = rows[i].map((v) => String(v).trim()); if (r.includes('세부사업') && r.some((v) => /산출식$/.test(v))) { hi = i; break; } }
@@ -234,5 +286,5 @@
     return out;
   }
 
-  root.ReqForm = { build, parse };
+  root.ReqForm = { build, parse, APPS_SCRIPT };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -374,8 +374,8 @@
     w.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + esc(curDoc.title) + '</title><style>@page{size:A4;margin:18mm}body{margin:0}</style></head><body>' + curDoc.html + '</body></html>');
     w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
   }
-  function copyText(t) {
-    const done = () => toast('복사했어요. K-에듀파인에 붙여넣으세요.');
+  function copyText(t, msg) {
+    const done = () => toast(msg || '복사했어요. K-에듀파인에 붙여넣으세요.');
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(done, () => fallbackCopy(t, done));
     else fallbackCopy(t, done);
   }
@@ -835,7 +835,7 @@
     wb.SheetNames.unshift(wb.SheetNames.pop());
     XLSX.writeFile(wb, sn + '_' + Y + '학년도_본예산.xlsx');
   }
-  function exportRequestForm(only) {
+  function exportRequestForm(only, google) {
     if (!needXLSX()) return;
     const order = (e) => subIndex.findIndex((x) => x.s === e.s);
     const rowsByDept = {};
@@ -844,8 +844,8 @@
     let depts = state.depts.map((d) => ({ name: d.name, head: d.head }));
     if (rowsByDept['미지정'] && !only) depts.push({ name: '미지정', head: '' });
     if (only) depts = depts.filter((d) => d.name === only);
-    const wb = window.ReqForm.build({ X: XLSX, school: state.school, year: state.year, deadline: S.korDate(planDate('request')), depts, rowsByDept, subIndex, cost: guide.cost, expReq, blankRows: 15 });
-    XLSX.writeFile(wb, state.school.name + '_' + state.year + '_예산요구서' + (only ? '_' + only : '') + '.xlsx');
+    const wb = window.ReqForm.build({ X: XLSX, school: state.school, year: state.year, deadline: S.korDate(planDate('request')), depts, rowsByDept, subIndex, cost: guide.cost, expReq, blankRows: 15, google: !!google });
+    XLSX.writeFile(wb, state.school.name + '_' + state.year + '_예산요구서' + (only ? '_' + only : '') + (google ? '_구글시트용' : '') + '.xlsx');
   }
   let pendingMerge = null;
   async function importRequests(files) {
@@ -936,8 +936,11 @@
       e.target.value = '';
     });
     $('#btn-export-xlsx').onclick = exportXlsx;
-    $('#btn-export-req').onclick = exportRequestForm;
-    $('#btn-export-req2').onclick = exportRequestForm;
+    $('#btn-export-req').onclick = () => exportRequestForm();
+    $('#btn-export-gsheet').onclick = () => exportRequestForm(null, true);
+    $('#gs-script').textContent = window.ReqForm.APPS_SCRIPT;
+    $('#btn-copy-gs').onclick = () => copyText(window.ReqForm.APPS_SCRIPT, '코드를 복사했어요. Apps Script 편집기에 붙여 넣으세요.');
+    $('#btn-export-req2').onclick = () => exportRequestForm();
     $('#file-req').addEventListener('change', (e) => { importRequests(Array.from(e.target.files)); e.target.value = ''; });
     $('#btn-rollover').onclick = rollover;
     $('#btn-print').onclick = () => { showTab('review'); setTimeout(() => window.print(), 100); };
