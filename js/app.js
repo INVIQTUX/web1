@@ -374,8 +374,8 @@
     w.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + esc(curDoc.title) + '</title><style>@page{size:A4;margin:18mm}body{margin:0}</style></head><body>' + curDoc.html + '</body></html>');
     w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
   }
-  function copyText(t) {
-    const done = () => toast('복사했어요. K-에듀파인에 붙여넣으세요.');
+  function copyText(t, msg) {
+    const done = () => toast(msg || '복사했어요. K-에듀파인에 붙여넣으세요.');
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(done, () => fallbackCopy(t, done));
     else fallbackCopy(t, done);
   }
@@ -403,7 +403,7 @@
       const top = d.rows.slice().sort((a, b) => expReq(b) - expReq(a)).slice(0, 5);
       const info = d.info;
       return '<article class="req-card s-' + d.status + (has ? '' : ' compact') + '" data-dept="' + esc(d.name) + '">' +
-        '<header><div><h3>' + esc(d.name) + (d.status === 'confirmed' ? ' <span class="lock">' + ICON.lock + '</span>' : '') + '</h3><small>부서장 ' + esc(d.head || '미지정') + '</small></div><span class="status">' + esc(d.statusLabel) + '</span></header>' +
+        '<header><div><h3>' + (d.name ? esc(d.name) : '부서 미지정') + (d.status === 'confirmed' ? ' <span class="lock">' + ICON.lock + '</span>' : '') + '</h3><small>' + (d.name ? '부서장 ' + esc(d.head || '미지정') : '세출 탭에서 부서를 정해 주세요') + '</small></div><span class="status">' + esc(d.statusLabel) + '</span></header>' +
         '<div class="steps-bar">' + STATUS.map((s, i) => '<i class="' + (i <= si ? 'on' : '') + '"></i>').join('') + '</div>' +
         (has ? '<dl><div><dt>세출 요구</dt><dd>' + fmt(d.req) + '</dd></div><div><dt>전년도</dt><dd>' + fmt(d.prev) + '</dd></div><div><dt>증감</dt><dd class="' + (d.req - d.prev > 0 ? 'up' : d.req - d.prev < 0 ? 'down' : '') + '">' + fmt(d.req - d.prev) + '</dd></div><div><dt>세입 요구</dt><dd>' + fmt(d.rev) + '</dd></div></dl>' : '') +
         (d.rows.length ? '<ul class="req-top">' + top.map((e) => '<li><span>' + esc(e.item || e.s || '(미입력)') + '</span><b>' + fmt(expReq(e)) + '</b></li>').join('') + (d.rows.length > 5 ? '<li class="more">외 ' + (d.rows.length - 5) + '건</li>' : '') + '</ul>' : '<p class="empty-note">' + (has ? '세출 요구 없이 세입만 있어요.' : '아직 요구 내역이 없어요. 요구서를 받으면 여기에 쌓여요.') + '</p>') +
@@ -521,22 +521,21 @@
   }
   function renderRevenue() {
     const rows = state.revenue;
-    $('#rev-table').innerHTML = '<thead><tr><th>#</th><th>세입 과목</th><th>부서</th><th>산출내역</th><th>산출식</th><th class="num">예산액</th><th class="num">전년도</th><th class="num">증감</th><th>재원</th><th></th></tr></thead><tbody>' +
-      (rows.length ? rows.map((r, i) => revRowHtml(r, i)).join('') : '<tr><td colspan="10" class="empty">세입이 비어 있어요. <button class="btn small primary" id="btn-rev-seed">기본운영비 계산값으로 시작하기</button></td></tr>') +
-      '</tbody><tfoot><tr><td colspan="5">세입 합계</td><td class="num" id="rev-total">' + fmt(revTotal()) + '</td><td class="num">' + fmt(sum(rows, (r) => +r.prev)) + '</td><td class="num">' + fmt(revTotal() - sum(rows, (r) => +r.prev)) + '</td><td colspan="2"></td></tr></tfoot>';
+    $('#rev-table').innerHTML = '<colgroup>' + ['36px', '22%', '12%', '30%', '13%', '13%', '10%', '40px'].map((w) => '<col style="width:' + w + '">').join('') + '</colgroup>' +
+      '<thead><tr><th>#</th><th>세입 과목</th><th>부서</th><th>산출내역 · 산출식</th><th class="num">예산액</th><th class="num">전년도 · 증감</th><th>재원</th><th></th></tr></thead><tbody>' +
+      (rows.length ? rows.map((r, i) => revRowHtml(r, i)).join('') : '<tr><td colspan="8" class="empty">세입이 비어 있어요. <button class="btn small primary" id="btn-rev-seed">기본운영비 계산값으로 시작하기</button></td></tr>') +
+      '</tbody><tfoot><tr><td colspan="4">세입 합계</td><td class="num" id="rev-total">' + fmt(revTotal()) + '</td><td class="num">' + fmt(sum(rows, (r) => +r.prev)) + '<div class="amt2">' + diffHtml(revTotal() - sum(rows, (r) => +r.prev)) + '</div></td><td colspan="2"></td></tr></tfoot>';
     const seed = $('#btn-rev-seed'); if (seed) seed.onclick = () => { reflectBasicOp(); renderRevenue(); };
   }
   function revRowHtml(r, i) {
     const m = revByCode[r.code]; const amt = revAmount(r); const bad = r.formula && evalFormula(r.formula) == null;
     const lock = r.dept && isLocked(r.dept);
     return '<tr data-id="' + r.id + '"' + (lock ? ' class="locked"' : '') + '><td class="muted">' + (i + 1) + '</td>' +
-      '<td><select data-k="code" class="w14">' + revOptions(r.code) + '</select>' + (m ? '<div class="crumb">' + esc([m.gwan, m.hang].map((x) => x.replace(/^\w+\s*/, '')).join(' › ')) + ' · ' + r.code + '</div>' : '') + '</td>' +
-      '<td><input data-k="dept" class="wdept" list="dl-depts" value="' + esc(r.dept) + '" placeholder="부서"></td>' +
-      '<td><input data-k="basis" class="w14" value="' + esc(r.basis) + '"></td>' +
-      '<td><input data-k="formula" class="w16' + (bad ? ' invalid' : '') + '" value="' + esc(r.formula) + '" placeholder="30,000원×339명"' + (lock ? ' readonly' : '') + '></td>' +
-      '<td class="num strong" data-c="amt">' + fmt(amt) + '</td>' +
-      '<td><input data-k="prev" class="num w9" value="' + fmt(r.prev) + '"></td>' +
-      '<td class="num" data-c="diff">' + diffHtml(amt - (+r.prev || 0)) + '</td>' +
+      '<td><select data-k="code">' + revOptions(r.code) + '</select>' + (m ? '<div class="crumb">' + esc([m.gwan, m.hang].map((x) => x.replace(/^\w+\s*/, '')).join(' › ')) + ' · ' + r.code + '</div>' : '') + '</td>' +
+      '<td><input data-k="dept" list="dl-depts" value="' + esc(r.dept) + '" placeholder="부서"></td>' +
+      '<td><input data-k="basis" value="' + esc(r.basis) + '" placeholder="산출내역" title="' + esc(r.basis) + '"><input data-k="formula" class="' + (bad ? 'invalid' : '') + '" value="' + esc(r.formula) + '" placeholder="30,000원×339명"' + (lock ? ' readonly' : '') + '></td>' +
+      '<td class="num"><div class="amt" data-c="amt">' + fmt(amt) + '</div></td>' +
+      '<td class="num"><input data-k="prev" class="num" value="' + fmt(r.prev) + '"><div class="amt2" data-c="diff">' + diffHtml(amt - (+r.prev || 0)) + '</div></td>' +
       '<td class="small muted">' + esc(revFund(r)) + '</td>' +
       '<td><button class="icon" data-act="del" title="삭제">×</button></td></tr>';
   }
@@ -617,11 +616,13 @@
     const adj = state.stage === 'adj';
     $$('#stage-seg button').forEach((b) => b.classList.toggle('on', b.dataset.stage === state.stage));
     const rows = filteredExpense();
-    const head = '<thead><tr><th>#</th><th>부서 · 담당</th><th>세부사업</th><th>세부항목 · 비목</th><th>산출내역</th><th>요구 산출식</th><th class="num">요구액</th>' + (adj ? '<th>조정 산출식 · 사유</th><th class="num">조정액</th>' : '') +
-      '<th class="num">전년도</th><th class="num">증감</th><th>재원 · 총액배분</th><th></th></tr></thead>';
+    const cols = adj ? ['30px', '11%', '13%', '12%', '17%', '14%', '11%', '10%', '12%', '68px'] : ['30px', '12%', '16%', '15%', '23%', '11%', '11%', '12%', '68px'];
+    const head = '<colgroup>' + cols.map((w) => '<col style="width:' + w + '">').join('') + '</colgroup>' +
+      '<thead><tr><th>#</th><th>부서 · 담당</th><th>세부사업</th><th>세부항목 · 비목</th><th>산출내역 · 요구 산출식</th>' + (adj ? '<th>조정 산출식 · 사유</th>' : '') +
+      '<th class="num">' + (adj ? '요구액 → 조정액' : '요구액') + '</th><th class="num">전년도 · 증감</th><th>재원 · 총액배분</th><th></th></tr></thead>';
     const fopts = fundOptions();
     const body = rows.length ? rows.map((e) => expRowHtml(e, adj, fopts)).join('') :
-      '<tr><td colspan="' + (adj ? 13 : 11) + '" class="empty">' + (state.expense.length ? '조건에 맞는 행이 없어요.' : '세출이 비어 있어요. <button class="btn small primary" id="btn-seed-alloc">총액배분사업 ' + state.allocs.length + '개로 시작하기</button>') + '</td></tr>';
+      '<tr><td colspan="' + (adj ? 10 : 9) + '" class="empty">' + (state.expense.length ? '조건에 맞는 행이 없어요.' : '세출이 비어 있어요. <button class="btn small primary" id="btn-seed-alloc">총액배분사업 ' + state.allocs.length + '개로 시작하기</button>') + '</td></tr>';
     $('#exp-table').innerHTML = head + '<tbody>' + body + '</tbody>';
     updateExpSum();
     const seed = $('#btn-seed-alloc'); if (seed) seed.onclick = seedAllocRows;
@@ -633,19 +634,18 @@
     const idx = state.expense.indexOf(e) + 1;
     const ro = lock ? ' readonly' : '';
     const dis = lock ? ' disabled' : '';
+    const t = (v) => ' title="' + esc(v) + '"';
     return '<tr data-id="' + e.id + '" class="' + (LABOR_RE.test((costByName[e.cost] || {}).code || '') ? 'labor' : '') + (lock ? ' locked' : '') + '">' +
       '<td class="muted">' + idx + (lock ? '<span class="lock" title="확정된 부서">' + ICON.lock + '</span>' : '') + '</td>' +
-      '<td><input data-k="dept" class="wdept" list="dl-depts" value="' + esc(e.dept) + '" placeholder="부서"' + ro + '><input data-k="owner" class="wdept" value="' + esc(e.owner) + '" placeholder="담당"' + ro + '></td>' +
-      '<td><select data-k="s" class="w14"' + dis + '>' + subOptions(e.s) + '</select>' + (m ? '<div class="crumb">' + esc(m.p) + ' › ' + esc(m.u) + '</div>' : '') + '</td>' +
-      '<td><input data-k="item" class="w12" list="dl-item-' + e.id + '" value="' + esc(e.item) + '" placeholder="세부항목"' + ro + '><datalist id="dl-item-' + e.id + '">' + itemSuggestions(e.s) + '</datalist><select data-k="cost" class="w12"' + dis + '>' + costOptions(e.s, e.cost) + '</select></td>' +
-      '<td><input data-k="basis" class="w14" value="' + esc(e.basis) + '" placeholder="무엇을 사는지"' + ro + '></td>' +
-      '<td><input data-k="reqF" class="w16' + (badR ? ' invalid' : '') + '" value="' + esc(e.reqF) + '"' + (adj || lock ? ' readonly' : '') + ' placeholder="단가×수량×횟수"></td>' +
-      '<td class="num strong" data-c="req">' + fmt(req) + '</td>' +
-      (adj ? '<td><input data-k="adjF" class="w16' + (badA ? ' invalid' : '') + '" value="' + esc(e.adjF) + '" placeholder="비우면 요구액 그대로"><input data-k="memo" class="w16" value="' + esc(e.memo) + '" placeholder="조정 사유"></td><td class="num strong' + (expAdj(e) !== req ? ' changed' : '') + '" data-c="adj">' + fmt(expAdj(e)) + '</td>' : '') +
-      '<td><input data-k="prev" class="num w9" value="' + fmt(e.prev) + '"' + ro + '></td>' +
-      '<td class="num" data-c="diff">' + diffHtml(cur - (+e.prev || 0)) + '</td>' +
-      '<td><select data-k="fund" class="w10">' + fopts.map((f) => '<option' + ((e.fund || '일반재원') === f ? ' selected' : '') + '>' + esc(f) + '</option>').join('') + '</select>' +
-      '<select data-k="alloc" class="w10"><option value="">총액배분 아님</option>' + state.allocs.map((a) => '<option' + (e.alloc === a.name ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></td>' +
+      '<td><input data-k="dept" list="dl-depts" value="' + esc(e.dept) + '" placeholder="부서"' + t(e.dept) + ro + '><input data-k="owner" value="' + esc(e.owner) + '" placeholder="담당"' + ro + '></td>' +
+      '<td><select data-k="s"' + t(e.s) + dis + '>' + subOptions(e.s) + '</select>' + (m ? '<div class="crumb"' + t(m.p + ' › ' + m.u) + '>' + esc(m.p) + ' › ' + esc(m.u) + '</div>' : '') + '</td>' +
+      '<td><input data-k="item" list="dl-item-' + e.id + '" value="' + esc(e.item) + '" placeholder="세부항목"' + t(e.item) + ro + '><datalist id="dl-item-' + e.id + '">' + itemSuggestions(e.s) + '</datalist><select data-k="cost"' + t(e.cost) + dis + '>' + costOptions(e.s, e.cost) + '</select></td>' +
+      '<td><input data-k="basis" value="' + esc(e.basis) + '" placeholder="산출내역 (무엇을 사는지)"' + t(e.basis) + ro + '><input data-k="reqF" class="' + (badR ? 'invalid' : '') + '" value="' + esc(e.reqF) + '"' + t(e.reqF) + (adj || lock ? ' readonly' : '') + ' placeholder="단가×수량×횟수"></td>' +
+      (adj ? '<td><input data-k="adjF" class="' + (badA ? 'invalid' : '') + '" value="' + esc(e.adjF) + '" placeholder="비우면 요구액 그대로"><input data-k="memo" value="' + esc(e.memo) + '" placeholder="조정 사유"></td>' : '') +
+      '<td class="num"><div class="amt" data-c="req">' + fmt(req) + '</div>' + (adj ? '<div class="amt2">→ <b data-c="adj" class="' + (expAdj(e) !== req ? 'changed' : '') + '">' + fmt(expAdj(e)) + '</b></div>' : '') + '</td>' +
+      '<td class="num"><input data-k="prev" class="num" value="' + fmt(e.prev) + '"' + ro + '><div class="amt2" data-c="diff">' + diffHtml(cur - (+e.prev || 0)) + '</div></td>' +
+      '<td><select data-k="fund">' + fopts.map((f) => '<option' + ((e.fund || '일반재원') === f ? ' selected' : '') + '>' + esc(f) + '</option>').join('') + '</select>' +
+      '<select data-k="alloc"' + t(e.alloc || '') + '><option value="">총액배분 아님</option>' + state.allocs.map((a) => '<option' + (e.alloc === a.name ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></td>' +
       '<td class="row-acts"><button class="icon" data-act="dup" title="아래에 복제">⧉</button><button class="icon" data-act="del" title="삭제">×</button></td></tr>';
   }
   const diffHtml = (d) => (d === 0 ? '<span class="muted">0</span>' : '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '+' : '−') + fmt(Math.abs(d)) + '</span>');
@@ -835,7 +835,7 @@
     wb.SheetNames.unshift(wb.SheetNames.pop());
     XLSX.writeFile(wb, sn + '_' + Y + '학년도_본예산.xlsx');
   }
-  function exportRequestForm(only) {
+  function exportRequestForm(only, google) {
     if (!needXLSX()) return;
     const order = (e) => subIndex.findIndex((x) => x.s === e.s);
     const rowsByDept = {};
@@ -844,8 +844,8 @@
     let depts = state.depts.map((d) => ({ name: d.name, head: d.head }));
     if (rowsByDept['미지정'] && !only) depts.push({ name: '미지정', head: '' });
     if (only) depts = depts.filter((d) => d.name === only);
-    const wb = window.ReqForm.build({ X: XLSX, school: state.school, year: state.year, deadline: S.korDate(planDate('request')), depts, rowsByDept, subIndex, cost: guide.cost, expReq, blankRows: 15 });
-    XLSX.writeFile(wb, state.school.name + '_' + state.year + '_예산요구서' + (only ? '_' + only : '') + '.xlsx');
+    const wb = window.ReqForm.build({ X: XLSX, school: state.school, year: state.year, deadline: S.korDate(planDate('request')), depts, rowsByDept, subIndex, cost: guide.cost, expReq, blankRows: 15, google: !!google });
+    XLSX.writeFile(wb, state.school.name + '_' + state.year + '_예산요구서' + (only ? '_' + only : '') + (google ? '_구글시트용' : '') + '.xlsx');
   }
   let pendingMerge = null;
   async function importRequests(files) {
@@ -936,8 +936,11 @@
       e.target.value = '';
     });
     $('#btn-export-xlsx').onclick = exportXlsx;
-    $('#btn-export-req').onclick = exportRequestForm;
-    $('#btn-export-req2').onclick = exportRequestForm;
+    $('#btn-export-req').onclick = () => exportRequestForm();
+    $('#btn-export-gsheet').onclick = () => exportRequestForm(null, true);
+    $('#gs-script').textContent = window.ReqForm.APPS_SCRIPT;
+    $('#btn-copy-gs').onclick = () => copyText(window.ReqForm.APPS_SCRIPT, '코드를 복사했어요. Apps Script 편집기에 붙여 넣으세요.');
+    $('#btn-export-req2').onclick = () => exportRequestForm();
     $('#file-req').addEventListener('change', (e) => { importRequests(Array.from(e.target.files)); e.target.value = ''; });
     $('#btn-rollover').onclick = rollover;
     $('#btn-print').onclick = () => { showTab('review'); setTimeout(() => window.print(), 100); };
