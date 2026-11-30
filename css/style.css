@@ -389,7 +389,7 @@ tr.labor td:first-child { box-shadow: inset 3px 0 0 var(--orange); }
 tr.locked td { background: var(--card-2); }
 tr.locked input, tr.locked select { color: var(--text-2); }
 .row-acts { white-space: nowrap; }
-.w7 { width: 82px; } .w8 { width: 96px; } .w9 { width: 110px; } .w10 { width: 130px; } .w12 { width: 150px; } .w14 { width: 180px; } .w16 { width: 210px; }
+.w7 { width: 82px; } .wdept { width: 140px; } .w8 { width: 96px; } .w9 { width: 110px; } .w10 { width: 130px; } .w12 { width: 150px; } .w14 { width: 180px; } .w16 { width: 210px; }
 .note { font-size: 12px; color: var(--text-2); margin: 12px 0 0; }
 
 .filter-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
