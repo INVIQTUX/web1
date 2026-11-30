@@ -938,6 +938,11 @@
     $('#btn-export-xlsx').onclick = exportXlsx;
     $('#btn-export-req').onclick = () => exportRequestForm();
     $('#btn-export-gsheet').onclick = () => exportRequestForm(null, true);
+    // 표 머리행이 상단바 바로 아래에 붙도록 상단바 높이를 CSS에 알려 줘요.
+    const topbar = document.querySelector('.topbar');
+    const setTopbarH = () => document.documentElement.style.setProperty('--topbar-h', topbar.offsetHeight + 'px');
+    setTopbarH();
+    if (window.ResizeObserver) new ResizeObserver(setTopbarH).observe(topbar);
     $('#gs-script').textContent = window.ReqForm.APPS_SCRIPT;
     $('#btn-copy-gs').onclick = () => copyText(window.ReqForm.APPS_SCRIPT, '코드를 복사했어요. Apps Script 편집기에 붙여 넣으세요.');
     $('#btn-export-req2').onclick = () => exportRequestForm();
