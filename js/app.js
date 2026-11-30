@@ -403,7 +403,7 @@
       const top = d.rows.slice().sort((a, b) => expReq(b) - expReq(a)).slice(0, 5);
       const info = d.info;
       return '<article class="req-card s-' + d.status + (has ? '' : ' compact') + '" data-dept="' + esc(d.name) + '">' +
-        '<header><div><h3>' + esc(d.name) + (d.status === 'confirmed' ? ' <span class="lock">' + ICON.lock + '</span>' : '') + '</h3><small>부서장 ' + esc(d.head || '미지정') + '</small></div><span class="status">' + esc(d.statusLabel) + '</span></header>' +
+        '<header><div><h3>' + (d.name ? esc(d.name) : '부서 미지정') + (d.status === 'confirmed' ? ' <span class="lock">' + ICON.lock + '</span>' : '') + '</h3><small>' + (d.name ? '부서장 ' + esc(d.head || '미지정') : '세출 탭에서 부서를 정해 주세요') + '</small></div><span class="status">' + esc(d.statusLabel) + '</span></header>' +
         '<div class="steps-bar">' + STATUS.map((s, i) => '<i class="' + (i <= si ? 'on' : '') + '"></i>').join('') + '</div>' +
         (has ? '<dl><div><dt>세출 요구</dt><dd>' + fmt(d.req) + '</dd></div><div><dt>전년도</dt><dd>' + fmt(d.prev) + '</dd></div><div><dt>증감</dt><dd class="' + (d.req - d.prev > 0 ? 'up' : d.req - d.prev < 0 ? 'down' : '') + '">' + fmt(d.req - d.prev) + '</dd></div><div><dt>세입 요구</dt><dd>' + fmt(d.rev) + '</dd></div></dl>' : '') +
         (d.rows.length ? '<ul class="req-top">' + top.map((e) => '<li><span>' + esc(e.item || e.s || '(미입력)') + '</span><b>' + fmt(expReq(e)) + '</b></li>').join('') + (d.rows.length > 5 ? '<li class="more">외 ' + (d.rows.length - 5) + '건</li>' : '') + '</ul>' : '<p class="empty-note">' + (has ? '세출 요구 없이 세입만 있어요.' : '아직 요구 내역이 없어요. 요구서를 받으면 여기에 쌓여요.') + '</p>') +
