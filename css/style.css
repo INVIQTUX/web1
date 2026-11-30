@@ -243,6 +243,8 @@ select { appearance: none; -webkit-appearance: none; padding-right: 26px; backgr
 .tl-line i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--blue), #5e5ce6); }
 .tl-month { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--line-2); }
 .tl-month span { position: absolute; bottom: 0; left: 4px; font-size: 11px; color: var(--text-3); white-space: nowrap; }
+.tl-month.fy { border-left: 2px solid var(--red, #ff3b30); }
+.tl-month.fy span { left: auto; right: 4px; color: var(--red, #ff3b30); font-weight: 600; }
 .tl-today { position: absolute; top: 14px; bottom: 14px; width: 2px; background: var(--blue); border-radius: 2px; }
 .tl-today span { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); font-size: 10.5px; font-weight: 700; color: var(--blue); white-space: nowrap; }
 .tl-tick { position: absolute; top: 60px; width: 2px; height: 8px; margin-left: -1px; background: var(--text-3); border-radius: 1px; }
@@ -322,6 +324,11 @@ select { appearance: none; -webkit-appearance: none; padding-right: 26px; backgr
 #req-summary .flow { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-2); }
 .flow-step { background: var(--card); padding: 4px 12px; border-radius: 999px; box-shadow: var(--shadow); }
 .flow i { color: var(--text-3); display: inline-flex; }
+.prev-card { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 16px; padding: 18px 22px; }
+.prev-main { flex: 1 1 420px; min-width: 0; }
+.prev-main p { margin: 6px 0 0; }
+.prev-main .pill { margin-left: 6px; vertical-align: 2px; }
+.prev-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .req-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-bottom: 16px; align-items: start; }
 .req-card.compact { gap: 8px; padding: 16px 18px; }
 .req-card.compact .steps-bar { display: none; }
