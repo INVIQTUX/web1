@@ -845,7 +845,7 @@
     if (rowsByDept['미지정'] && !only) depts.push({ name: '미지정', head: '' });
     if (only) depts = depts.filter((d) => d.name === only);
     const wb = window.ReqForm.build({ X: XLSX, school: state.school, year: state.year, deadline: S.korDate(planDate('request')), depts, rowsByDept, subIndex, cost: guide.cost, expReq, blankRows: 15, google: !!google });
-    XLSX.writeFile(wb, state.school.name + '_' + state.year + '_예산요구서' + (only ? '_' + only : '') + (google ? '_구글시트용' : '') + '.xlsx');
+    window.ReqForm.write(XLSX, wb, state.school.name + '_' + state.year + '_예산요구서' + (only ? '_' + only : '') + (google ? '_구글시트용' : '') + '.xlsx');
   }
   let pendingMerge = null;
   async function importRequests(files) {
