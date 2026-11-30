@@ -57,6 +57,7 @@
       revenue: [],
       expense: [],
       stage: 'req',
+      prevBudget: null,
       savedAt: null
     };
   }
@@ -72,6 +73,7 @@
     const used = (n) => (s.expense || []).some((e) => e.dept === n) || (s.revenue || []).some((r) => r.dept === n) || (s.reqStatus || {})[n];
     if (s.depts.length === OLD_DEFAULT_DEPTS.length && s.depts.every((x, i) => x.name === OLD_DEFAULT_DEPTS[i] && !x.head) && !OLD_DEFAULT_DEPTS.some(used)) s.depts = d.depts;
     s.reqStatus = s.reqStatus || {};
+    if (s.prevBudget === undefined) s.prevBudget = null;
     s.schedule = Object.assign({ plan: {}, todo: {}, fields: {} }, s.schedule || {});
     s.schedule.todo = s.schedule.todo || {}; s.schedule.fields = s.schedule.fields || {};
     s.selStep = s.selStep || 'guide';
@@ -206,6 +208,10 @@
     ['setup', 'adjusters', '예산조정위원'], ['root', 'refDoc', '관련 지침 공문']
   ];
   function getField(scope, k) { return scope === 'root' ? state[k] : state[scope][k]; }
+  function updateSetupMeta() {
+    const filled = SETUP_FIELDS.filter(([s, k]) => String(getField(s, k) || '').trim()).length;
+    const m = $('#setup-card .setup-meta'); if (m) m.textContent = filled + ' / ' + SETUP_FIELDS.length + ' 입력됨 · 모든 결재문구와 첨부파일에 자동으로 들어갑니다';
+  }
   function renderSetup() {
     const filled = SETUP_FIELDS.filter(([s, k]) => String(getField(s, k) || '').trim()).length;
     const el = $('#setup-card');
@@ -219,7 +225,7 @@
   }
   function renderTimeline() {
     const Y = +state.year;
-    const start = new Date(Y - 1, 10, 15); const end = new Date(Y, 2, 5);
+    const start = new Date(Y - 1, 10, 15); const end = new Date(Y, 2, 8);
     const span = end - start;
     const pos = (ds) => Math.max(0, Math.min(100, ((new Date(ds + 'T00:00:00') - start) / span) * 100));
     const months = [];
@@ -229,7 +235,9 @@
     const gap = Math.min(6, 96 / S.STEPS.length);
     const px = S.STEPS.map((st) => pos(planDate(st.id)));
     for (let i = 1; i < px.length; i++) px[i] = Math.max(px[i], px[i - 1] + gap);
-    if (px[px.length - 1] > 100) { px[px.length - 1] = 100; for (let i = px.length - 2; i >= 0; i--) px[i] = Math.min(px[i], px[i + 1] - gap); }
+    // 모든 단계는 회계연도 시작(3월 1일) 전에 끝나야 하므로, 벌린 점도 3월 선을 넘지 않게 당긴다
+    const cap = pos(Y + '-03-01') - 3.5;
+    if (px[px.length - 1] > cap) { px[px.length - 1] = cap; for (let i = px.length - 2; i >= 0; i--) px[i] = Math.min(px[i], px[i + 1] - gap); }
     const pr = progress();
     const deg = Math.round((pr.d / (pr.n || 1)) * 360);
     const next = S.STEPS.find((st) => !stepDone(st));
@@ -242,7 +250,7 @@
       '<div class="stat"><b>' + pr.d + '<small>/' + pr.n + '</small></b><span>체크한 할 일</span></div>' +
       '<div class="stat"><b>' + fmt(revTotal()) + '</b><span>세입 합계(원)</span></div></div>';
     $('#timeline').innerHTML = '<div class="tl-head"><span class="badge-num">2</span><b>전체 편성 일정</b><span class="tl-legend"><i class="dot done"></i>완료 <i class="dot cur"></i>진행 <i class="dot"></i>예정 <i class="dot legal"></i>법정기한</span></div>' +
-      '<div class="tl-track">' + months.map((m) => '<div class="tl-month" style="left:' + pos(S.iso(m)) + '%"><span>' + (m.getMonth() + 1) + '월</span></div>').join('') +
+      '<div class="tl-track">' + months.map((m) => '<div class="tl-month' + (m.getMonth() === 2 ? ' fy' : '') + '" style="left:' + pos(S.iso(m)) + '%"><span>' + (m.getMonth() === 2 ? '3. 1. 회계연도 시작' : (m.getMonth() + 1) + '월') + '</span></div>').join('') +
       (today >= S.iso(start) && today <= S.iso(end) ? '<div class="tl-today" style="left:' + pos(today) + '%"><span>오늘</span></div>' : '') +
       '<div class="tl-line"><i style="width:' + (today >= S.iso(end) ? 100 : today <= S.iso(start) ? 0 : pos(today)) + '%"></i></div>' +
       S.STEPS.map((st, i) => {
@@ -313,7 +321,8 @@
       const t = e.target;
       if (t.dataset.scope) {
         if (t.dataset.scope === 'root') state[t.dataset.k] = t.value; else state[t.dataset.scope][t.dataset.k] = t.value;
-        save(); renderHeader(); renderSetup(); renderTimeline(); renderStepDetail(); return;
+        // 입력칸을 다시 그리지 않아야 Tab으로 다음 칸에 그대로 넘어가요. 입력 개수만 고쳐 써요.
+        save(); renderHeader(); updateSetupMeta(); renderTimeline(); renderStepDetail(); return;
       }
       if (t.dataset.act === 'plan') { state.schedule.plan[state.selStep] = t.value; save(); renderProgress(); return; }
       if (t.dataset.todo != null) {
@@ -386,7 +395,77 @@
   }
 
   /* ================= ② 예산요구서 ================= */
+  /* ---------- 작년 예산 자료 (세출예산명세서) ---------- */
+  const PB = window.PrevBudget;
+  const pbKey = (v) => (PB ? PB.key(v) : norm(v));
+  function prevMatch(e) {
+    const pb = state.prevBudget; if (!pb || !e.s || !e.item) return null;
+    const ks = pbKey(e.s); const ki = pbKey(e.item); const kc = e.cost ? pbKey(e.cost) : '';
+    const hit = pb.items.filter((x) => pbKey(x.s) === ks && pbKey(x.item) === ki && (!kc || pbKey(x.cost) === kc));
+    if (!hit.length) return null;
+    return { amount: hit.reduce((a, x) => a + x.amount, 0), basis: [].concat(...hit.map((x) => x.basis)) };
+  }
+  function prevTitle(e) {
+    const m = prevMatch(e); if (!m) return '';
+    return ' title="' + esc('작년 예산 ' + fmt(m.amount) + '원' + (m.basis.length ? '\n작년 산출기초\n' + m.basis.join('\n') : '')) + '"';
+  }
+  const guideSub = (name) => { const k = pbKey(name); const x = subIndex.find((y) => pbKey(y.s) === k); return x ? x.s : name; };
+  const guideCost = (name) => { const k = pbKey(name); const c = guide.cost.find((y) => pbKey(y.name) === k); return c ? c.name : name; };
+  function prevMissing() {
+    const pb = state.prevBudget; if (!pb) return [];
+    return pb.items.filter((x) => x.amount > 0 && !state.expense.some((e) => pbKey(e.s) === pbKey(x.s) && pbKey(e.item) === pbKey(x.item) && pbKey(e.cost) === pbKey(x.cost)));
+  }
+  function renderPrevCard() {
+    const el = $('#prev-card'); if (!el) return;
+    const pb = state.prevBudget;
+    const upload = '<label class="btn' + (pb ? '' : ' primary') + '">' + (pb ? '다른 파일 올리기' : '작년 세출예산명세서 올리기') + '<input type="file" id="file-prev" accept=".xlsx,.xls" hidden></label>';
+    if (!pb) {
+      el.innerHTML = '<div class="prev-main"><b>작년 예산 자료</b><p>K-에듀파인에서 받은 <em>작년 세출예산명세서</em>(마지막 추경) 엑셀을 올리면, 세부항목마다 작년 예산과 산출기초를 붙여 드려요. 부서 요구서에도 "작년 예산" 시트로 들어가서 선생님들이 어디서부터 쓸지 바로 볼 수 있어요.</p>' +
+        '<p class="muted small">파일 내용은 이 브라우저와 작업파일에만 저장되고 인터넷 어디에도 올라가지 않아요.</p></div><div class="prev-acts">' + upload + '</div>';
+      return;
+    }
+    const matched = state.expense.filter((e) => prevMatch(e)).length;
+    const emptyPrev = state.expense.filter((e) => !(+e.prev) && prevMatch(e) && !isLocked(e.dept)).length;
+    const miss = prevMissing().length;
+    const made = state.expense.filter((e) => e.src === 'prev' && !String(e.reqF || '').trim()).length;
+    el.innerHTML = '<div class="prev-main"><b>작년 예산 자료</b> <span class="pill">' + esc(pb.title + (pb.kind ? ' · ' + pb.kind : '')) + '</span>' +
+      '<p>항목 <b>' + pb.items.length + '</b>개 · 합계 <b>' + fmt(pb.total) + '</b>원 · 지금 세출 행과 맞는 항목 <b>' + matched + '</b>개</p>' +
+      '<p class="muted small">전년도 예산 칸에 마우스를 올리면 작년 산출기초가 보여요. 요구서 엑셀에는 "작년 예산" 시트가 함께 들어가요. 작년 파일에는 부서가 없어서, 새로 만든 행은 부서를 골라 주세요.</p></div>' +
+      '<div class="prev-acts">' +
+      '<button class="btn" data-prev="fill"' + (emptyPrev ? '' : ' disabled') + '>전년도 예산 채우기 (' + emptyPrev + ')</button>' +
+      '<button class="btn primary" data-prev="make"' + (miss ? '' : ' disabled') + '>작년 항목으로 세출 행 만들기 (' + miss + ')</button>' +
+      (made ? '<button class="btn ghost" data-prev="undo">만든 빈 행 지우기 (' + made + ')</button>' : '') +
+      upload + '<button class="btn ghost" data-prev="clear">자료 지우기</button></div>';
+  }
+  async function loadPrevFile(f) {
+    if (!needXLSX()) return;
+    try {
+      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+      state.prevBudget = PB.parse(XLSX, wb);
+      save(); renderRequests(); renderExpense();
+      toast('작년 자료를 읽었어요. 항목 ' + state.prevBudget.items.length + '개, 합계 ' + fmt(state.prevBudget.total) + '원');
+    } catch (err) { toast(err && err.message ? err.message : f.name + ' 파일을 읽지 못했어요.'); }
+  }
+  function prevAction(act) {
+    if (act === 'fill') {
+      let n = 0;
+      state.expense.forEach((e) => { if (+e.prev || isLocked(e.dept)) return; const m = prevMatch(e); if (m) { e.prev = m.amount; n++; } });
+      save(); renderRequests(); renderExpense(); toast('전년도 예산 ' + n + '칸을 채웠어요.');
+    } else if (act === 'make') {
+      const miss = prevMissing();
+      miss.forEach((x) => state.expense.push(newExp({ s: guideSub(x.s), item: x.item, cost: guideCost(x.cost), prev: x.amount, src: 'prev' })));
+      save(); renderRequests(); renderExpense(); toast('작년 항목으로 세출 행 ' + miss.length + '개를 만들었어요. 세출 탭에서 부서를 골라 주세요.');
+    } else if (act === 'undo') {
+      const before = state.expense.length;
+      state.expense = state.expense.filter((e) => !(e.src === 'prev' && !String(e.reqF || '').trim()));
+      save(); renderRequests(); renderExpense(); toast('산출식이 비어 있는 작년 행 ' + (before - state.expense.length) + '개를 지웠어요.');
+    } else if (act === 'clear') {
+      state.prevBudget = null; save(); renderRequests(); renderExpense(); toast('작년 자료를 지웠어요. 이미 채운 전년도 예산은 그대로 있어요.');
+    }
+  }
+
   function renderRequests() {
+    renderPrevCard();
     const ds = deptStats();
     const active = ds.filter((d) => d.rows.length || d.revRows.length);
     const conf = active.filter((d) => d.status === 'confirmed').length;
@@ -418,6 +497,8 @@
     $('#dl-depts').innerHTML = state.depts.map((d) => '<option value="' + esc(d.name) + '">').join('');
   }
   function bindRequests() {
+    $('#prev-card').addEventListener('click', (e) => { const b = e.target.closest('[data-prev]'); if (b) prevAction(b.dataset.prev); });
+    $('#prev-card').addEventListener('change', (e) => { if (e.target.id === 'file-prev' && e.target.files[0]) { loadPrevFile(e.target.files[0]); e.target.value = ''; } });
     $('#req-cards').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-act]'); if (!b) return;
       const name = b.closest('.req-card').dataset.dept;
@@ -576,8 +657,8 @@
       subIndex.forEach((x) => { const g = x.p + ' › ' + x.u; if (g !== cur) { if (cur) html += '</optgroup>'; html += '<optgroup label="' + esc(g) + '">'; cur = g; } html += '<option value="' + esc(x.s) + '">' + esc(x.s) + '</option>'; });
       subOptionsCache = html + '</optgroup>';
     }
-    const base = '<option value="">세부사업 선택</option>' + subOptionsCache;
-    return sel ? base.replace('<option value="' + esc(sel) + '">', '<option value="' + esc(sel) + '" selected>') : base;
+    const base = '<option value="">세부사업 선택</option>' + (sel && !subMeta(sel) ? '<option value="' + esc(sel) + '" selected>' + esc(sel) + ' (작년 사업)</option>' : '') + subOptionsCache;
+    return sel && subMeta(sel) ? base.replace('<option value="' + esc(sel) + '">', '<option value="' + esc(sel) + '" selected>') : base;
   }
   let costAllCache = null;
   function costOptions(sub, sel) {
@@ -643,7 +724,7 @@
       '<td><input data-k="basis" value="' + esc(e.basis) + '" placeholder="산출내역 (무엇을 사는지)"' + t(e.basis) + ro + '><input data-k="reqF" class="' + (badR ? 'invalid' : '') + '" value="' + esc(e.reqF) + '"' + t(e.reqF) + (adj || lock ? ' readonly' : '') + ' placeholder="단가×수량×횟수"></td>' +
       (adj ? '<td><input data-k="adjF" class="' + (badA ? 'invalid' : '') + '" value="' + esc(e.adjF) + '" placeholder="비우면 요구액 그대로"><input data-k="memo" value="' + esc(e.memo) + '" placeholder="조정 사유"></td>' : '') +
       '<td class="num"><div class="amt" data-c="req">' + fmt(req) + '</div>' + (adj ? '<div class="amt2">→ <b data-c="adj" class="' + (expAdj(e) !== req ? 'changed' : '') + '">' + fmt(expAdj(e)) + '</b></div>' : '') + '</td>' +
-      '<td class="num"><input data-k="prev" class="num" value="' + fmt(e.prev) + '"' + ro + '><div class="amt2" data-c="diff">' + diffHtml(cur - (+e.prev || 0)) + '</div></td>' +
+      '<td class="num"><input data-k="prev" class="num" value="' + fmt(e.prev) + '"' + ro + prevTitle(e) + '><div class="amt2" data-c="diff">' + diffHtml(cur - (+e.prev || 0)) + '</div></td>' +
       '<td><select data-k="fund">' + fopts.map((f) => '<option' + ((e.fund || '일반재원') === f ? ' selected' : '') + '>' + esc(f) + '</option>').join('') + '</select>' +
       '<select data-k="alloc"' + t(e.alloc || '') + '><option value="">총액배분 아님</option>' + state.allocs.map((a) => '<option' + (e.alloc === a.name ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></td>' +
       '<td class="row-acts"><button class="icon" data-act="dup" title="아래에 복제">⧉</button><button class="icon" data-act="del" title="삭제">×</button></td></tr>';
@@ -844,7 +925,7 @@
     let depts = state.depts.map((d) => ({ name: d.name, head: d.head }));
     if (rowsByDept['미지정'] && !only) depts.push({ name: '미지정', head: '' });
     if (only) depts = depts.filter((d) => d.name === only);
-    const wb = window.ReqForm.build({ X: XLSX, school: state.school, year: state.year, deadline: S.korDate(planDate('request')), depts, rowsByDept, subIndex, cost: guide.cost, expReq, blankRows: 15, google: !!google });
+    const wb = window.ReqForm.build({ X: XLSX, school: state.school, year: state.year, deadline: S.korDate(planDate('request')), depts, rowsByDept, subIndex, cost: guide.cost, expReq, blankRows: 15, google: !!google, prev: state.prevBudget });
     window.ReqForm.write(XLSX, wb, state.school.name + '_' + state.year + '_예산요구서' + (only ? '_' + only : '') + (google ? '_구글시트용' : '') + '.xlsx');
   }
   let pendingMerge = null;
