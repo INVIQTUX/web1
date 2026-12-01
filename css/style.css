@@ -183,6 +183,10 @@ select { appearance: none; -webkit-appearance: none; padding-right: 26px; backgr
 .stat.ok b { color: var(--green); }
 .stat.bad b { color: var(--red); }
 .match { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 6px; color: var(--green); font-weight: 600; font-size: 13px; }
+.bo-match { margin: -6px 0 14px; }
+.bo-match:empty { display: none; }
+#alloc-table td:first-child { width: 40%; }
+#alloc-table td:nth-child(3) input { min-width: 7.5em; }
 .match svg { width: 16px; height: 16px; }
 
 .toast {

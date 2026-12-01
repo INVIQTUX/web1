@@ -56,10 +56,11 @@
       yearly: toK(20 * factor * k.regConst * (classes + perClassStudents) * 1000),
       classActivity: toK(g.classActivity * classes),
       building: toK(g.buildingUnit * (+school.area || 0)),
+      utility: +school.utility || 0, // 공공요금 등 추가 지원(2027 현황표 신설, 교육청 산정값 입력)
       wage: +school.wage || 0
     };
     const standardBasic = parts.perSchool + parts.perClass + parts.perStudent + parts.yearly;
-    const standardSpecial = parts.classActivity + parts.building;
+    const standardSpecial = parts.classActivity + parts.building + parts.utility;
     const subtotal = standardBasic + standardSpecial + parts.wage;
     const allocTotal = (allocs || []).reduce((a, x) => a + (+x.amount || 0), 0);
     const gross = subtotal + allocTotal;
