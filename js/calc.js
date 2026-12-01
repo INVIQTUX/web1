@@ -73,10 +73,16 @@
     return +(school.committeeBasis === 'quota' && school.committeeQuota != null ? school.committeeQuota : school.committee) || 0;
   }
 
+  /** 업무추진비 한도에 쓰는 운영위원 수. 2027 지침부터 학교운영위원회 간사를 포함한다 */
+  function committeeForLimit(school, guide) {
+    const sec = guide && guide.bizLimit && guide.bizLimit.secretary ? (+school.secretary || 0) : 0;
+    return committeeCount(school) + sec;
+  }
+
   /** 업무추진비 연간 편성 한도 */
   function bizLimit(school, guide) {
     const b = guide.bizLimit;
-    return b.perSchool + b.perStaff * (+school.staff || 0) + b.perCommittee * committeeCount(school);
+    return b.perSchool + b.perStaff * (+school.staff || 0) + b.perCommittee * committeeForLimit(school, guide);
   }
 
   /** 세입 과목 코드 → 재원 구분 */
@@ -101,7 +107,7 @@
 
   const fmt = (v) => (v == null || isNaN(v) ? '' : Math.round(v).toLocaleString('ko-KR'));
 
-  const api = { evalFormula, roundUnit, basicOp, bizLimit, committeeCount, fundOfRevenue, isSettlementFund, fmt };
+  const api = { evalFormula, roundUnit, basicOp, bizLimit, committeeCount, committeeForLimit, fundOfRevenue, isSettlementFund, fmt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Calc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

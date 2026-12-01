@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>호남중 본예산 편성 도우미</title>
-<link rel="stylesheet" href="css/style.css?v=9">
+<link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
 <div class="app">
@@ -85,14 +85,14 @@
 <!-- 기본운영비 -->
 <section class="tab-panel" id="tab-basicop">
   <div class="page-head">
-    <div><h2>학교기본운영비 계산</h2><p class="hint">사립학교는 세입 과목 <b>운영비재정결함보조금(A310202)</b>으로 편성합니다. 학급·학생 수는 설정에서 바꿀 수 있어요.</p></div>
+    <div><h2>학교기본운영비 계산</h2><p class="hint">사립학교는 세입 과목 <b>운영비재정결함보조금(A310202)</b>으로 편성합니다. 2027부터 공립은 학교기본운영비전입금·총액배분사업비전입금으로 나뉘지만 사립은 그대로예요. 학급·학생 수는 설정에서 바꿀 수 있어요.</p></div>
     <div class="actions"><button class="btn primary" id="btn-bo-to-rev">세입에 반영하기</button></div>
   </div>
   <div class="stats-row" id="bo-hero"></div>
   <div class="two-col">
     <div class="card" id="basicop-calc"></div>
     <div class="card">
-      <div class="card-head"><h3>총액배분사업비</h3><button class="btn small" id="btn-add-alloc">+ 사업 추가</button></div>
+      <div class="card-head"><h3 id="alloc-title">총액배분사업비</h3><button class="btn small" id="btn-add-alloc">+ 사업 추가</button></div>
       <p class="hint small">사업 목적에 맞게 세출에 편성해야 해요. 세출에서 사업을 연결하면 검토 화면에서 편성 여부를 확인해 줍니다.</p>
       <div class="table-wrap flat"><table class="grid" id="alloc-table"></table></div>
     </div>
@@ -148,7 +148,7 @@
     <div class="card"><h3>업무추진비 한도</h3><div id="biz-limit"></div><h3 class="mt">세입 관별 총괄</h3><div class="table-wrap flat"><table class="grid" id="sum-revenue"></table></div></div>
   </div>
   <div class="card"><h3>정책사업별 세출 총괄</h3><div class="table-wrap flat"><table class="grid" id="sum-policy"></table></div></div>
-  <div class="card"><h3>총액배분사업 편성 현황</h3><div class="table-wrap flat"><table class="grid" id="sum-alloc"></table></div></div>
+  <div class="card"><h3 id="alloc-sum-title">총액배분사업 편성 현황</h3><div class="table-wrap flat"><table class="grid" id="sum-alloc"></table></div></div>
 </section>
 
 <!-- 설정 -->
@@ -186,14 +186,15 @@
 <div class="toast" id="toast" role="status"></div>
 <datalist id="dl-depts"></datalist>
 
-<script src="js/vendor/xlsx-js-style.min.js?v=9"></script><!-- xlsx-js-style 1.2.0 (SheetJS 0.18.5 기반, 서식 지원, Apache-2.0), 인터넷 없이도 동작 -->
-<script src="data/guide-jb-private-2026.js?v=9"></script>
-<script src="data/school-honam.js?v=9"></script>
-<script src="js/calc.js?v=9"></script>
-<script src="js/schedule.js?v=9"></script>
-<script src="js/docs.js?v=9"></script>
-<script src="js/prevbudget.js?v=9"></script>
-<script src="js/reqform.js?v=9"></script>
-<script src="js/app.js?v=9"></script>
+<script src="js/vendor/xlsx-js-style.min.js?v=10"></script><!-- xlsx-js-style 1.2.0 (SheetJS 0.18.5 기반, 서식 지원, Apache-2.0), 인터넷 없이도 동작 -->
+<script src="data/guide-jb-private-2026.js?v=10"></script>
+<script src="data/guide-jb-private-2027.js?v=10"></script>
+<script src="data/school-honam.js?v=10"></script>
+<script src="js/calc.js?v=10"></script>
+<script src="js/schedule.js?v=10"></script>
+<script src="js/docs.js?v=10"></script>
+<script src="js/prevbudget.js?v=10"></script>
+<script src="js/reqform.js?v=10"></script>
+<script src="js/app.js?v=10"></script>
 </body>
 </html>
