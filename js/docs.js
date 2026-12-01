@@ -21,6 +21,9 @@
   const wrap = (body) => '<div style="font-family:\'맑은 고딕\',\'Malgun Gothic\',sans-serif;color:#000">' + body + '</div>';
   const sign = (c) => p('<br>') + p('<div style="text-align:right">' + esc(c.v['학년도'] - 1 + '. ') + '　　.　　.</div>') + p('<div style="text-align:right;font-weight:bold">' + esc(c.v['학교']) + '</div>');
 
+  const AN = (c) => c.guide.allocName || '총액배분사업비';
+  const AS = (c) => c.guide.allocShort || '총액배분사업';
+
   function scheduleTable(c) {
     return table(['순', '추진 단계', '주체', '계획일', '법정기한'], c.S.STEPS.map((s, i) => [i + 1, esc(s.title), esc(s.who), esc(c.S.korDate(c.planDate(s.id))), esc(s.legal || '')]));
   }
@@ -31,10 +34,13 @@
       build: (c) => wrap(h1(c.v['학년도'] + '학년도 예산편성 지침 주요 변경내용') +
         p('적용 지침: ' + esc(c.guide.title)) + p('변경지침: ' + esc(c.guide.revisedNote)) +
         h2('1. 예산 이·전용 제한') + ul(c.guide.transferRules.map(esc)) +
-        h2('2. 업무추진비 연간 편성 한도') + p('교당 ' + c.fmt(c.guide.bizLimit.perSchool) + '원 + 교직원 1인당 ' + c.fmt(c.guide.bizLimit.perStaff) + '원 + 운영위원 1인당 ' + c.fmt(c.guide.bizLimit.perCommittee) + '원 → 우리 학교 ' + c.fmt(c.bizLimit) + '원') +
-        h2('3. 학교기본운영비(총액배분사업비 포함) 예정액') + p('학교회계 전출액 ' + c.fmt(c.bo.transfer) + '원 (기본운영비 ' + c.fmt(c.bo.subtotal) + '원, 총액배분사업비 ' + c.fmt(c.bo.allocTotal) + '원, 안전공제회비 공제 ' + c.fmt(c.bo.safety) + '원)') +
+        h2('2. 업무추진비 연간 편성 한도') + p('교당 ' + c.fmt(c.guide.bizLimit.perSchool) + '원 + 교직원 1인당 ' + c.fmt(c.guide.bizLimit.perStaff) + '원 + 운영위원' + (c.guide.bizLimit.secretary ? '(간사 포함)' : '') + ' 1인당 ' + c.fmt(c.guide.bizLimit.perCommittee) + '원 → 우리 학교 ' + c.fmt(c.bizLimit) + '원') +
+        h2('3. 학교기본운영비(' + AN(c) + ' 포함) 예정액') + p('학교회계 전출액 ' + c.fmt(c.bo.transfer) + '원 (기본운영비 ' + c.fmt(c.bo.subtotal) + '원, ' + AN(c) + ' ' + c.fmt(c.bo.allocTotal) + '원, 안전공제회비 공제 ' + c.fmt(c.bo.safety) + '원)') +
         p('※ 사립학교는 세입 과목 운영비재정결함보조금으로 편성') +
-        h2('4. 근거 공문') + ul(c.guide.sources.map(esc)))
+        (c.guide.changes ? h2('4. ' + c.guide.year + ' 주요 변경내용') + table(c.guide.changeHead, c.guide.changes.map((r) => r.map(esc))) : '') +
+        (c.guide.unitRef ? h2('5. 바뀐 기준 단가(교육공무직 등, 참고)') + table(['구분', '전년', c.guide.year], c.guide.unitRef.map((r) => r.map(esc))) : '') +
+        (c.guide.returnSteps ? h2('6. 목적사업비 집행잔액 반납(사립 중학교, ' + c.fmt(c.guide.keyRules.residualNoReturn) + '원 미만은 반납 없이 사용 가능)') + table(['반납 시기', '절차', 'K-에듀파인'], c.guide.returnSteps.map((r) => r.map(esc))) : '') +
+        h2((c.guide.changes ? '7' : '4') + '. 근거 공문') + ul(c.guide.sources.map(esc)))
     },
     rules: {
       title: '예산편성요령(안)', kind: 'doc',
@@ -49,10 +55,10 @@
       build: (c) => wrap(h1(c.v['학년도'] + '학년도 교비회계 본예산 편성 기본계획') +
         h2('1. 목적') + p('학교교육계획과 연계한 합리적인 예산편성으로 교육과정 운영을 지원하고, 학교구성원의 참여를 통해 투명하고 효율적인 예산을 편성하고자 함.') +
         h2('2. 근거') + ul(['「사립학교법」 제29조, 제31조 및 같은 법 시행령 제14조', '「사학기관 재무·회계 규칙」 제12조, 제16조', esc(c.v['관련']) + ' ' + esc(c.guide.title)]) +
-        h2('3. 기본 방향') + ul(['학교교육계획과 연계한 사업 중심 예산 편성', '학교구성원(학생·학부모·교직원) 의견 수렴 및 반영', '가용재원 범위 안에서 사업 우선순위에 따른 편성', '총액배분사업비는 사업 목적에 맞게 전액 편성', '업무추진비 한도(' + c.fmt(c.bizLimit) + '원) 준수']) +
+        h2('3. 기본 방향') + ul(['학교교육계획과 연계한 사업 중심 예산 편성', '학교구성원(학생·학부모·교직원) 의견 수렴 및 반영', '가용재원 범위 안에서 사업 우선순위에 따른 편성', AN(c) + '는 사업 목적에 맞게 전액 편성', '업무추진비 한도(' + c.fmt(c.bizLimit) + '원) 준수'].concat(c.guide.keyRules ? ['도서관 자료 구입 학교기본운영비(' + AN(c) + ' 제외)의 ' + c.guide.keyRules.libraryPct + '% 이상, 학생자치 ' + c.guide.keyRules.studentGovPct + '% 이상 필수 편성', '업무추진비·소모성 경비·간식비 등 간접교육비 최소화', '도교육청 2027 9대 역점과제(독서 300, 기초학력 책임제, AI 미래교육 등)와 연계'] : [])) +
         h2('4. 예산 규모 전망') + table(['구분', '금액(원)', '비고'], [
-          ['학교기본운영비(운영비재정결함보조금)', c.fmt(c.bo.transfer), '총액배분사업비 ' + c.fmt(c.bo.allocTotal) + '원 포함'],
-          ['그 밖의 세입', c.fmt(c.revTotal - (c.basicRev || 0)), '수익자부담수입, 이자수입 등'],
+          ['학교기본운영비(운영비재정결함보조금)', c.fmt(c.bo.transfer), AN(c) + ' ' + c.fmt(c.bo.allocTotal) + '원 포함'],
+          ['그 밖의 세입', c.fmt(c.revTotal - (c.basicRev || 0)), (c.guide.year >= 2027 ? '사용자부담수입' : '수익자부담수입') + ', 이자수입 등'],
           ['계', c.fmt(c.revTotal || c.bo.transfer), '']
         ], [1]) +
         h2('5. 추진 일정') + scheduleTable(c) +
@@ -64,9 +70,13 @@
       title: '교직원 사전교육 자료', kind: 'doc',
       build: (c) => wrap(h1(c.v['학년도'] + '학년도 예산편성 교직원 사전교육 자료') +
         p('일시: ' + esc(c.S.korDate(c.planDate('plan'))) + ' ' + esc(c.v['plan.시각']) + '　장소: ' + esc(c.v['plan.장소'])) + p('설명: 행정실장 ' + esc(c.v['행정실장']) + '　문의: ' + esc(c.v['예산담당'])) +
-        h2('1. 올해 꼭 알아야 할 것') + ul(['예산요구서 제출 기한: <b>' + esc(c.S.korDate(c.planDate('request'))) + '</b>까지', '학교기본운영비(총액배분사업비 포함) 예정액: ' + c.fmt(c.bo.transfer) + '원', '총액배분사업 ' + c.allocs.length + '개는 사업 목적에 맞게 반드시 편성(미편성 시 다음 해 감액)', '인건비는 다른 목으로 전용할 수 없음(변경지침)', '업무추진비 연간 한도 ' + c.fmt(c.bizLimit) + '원, 업무추진비로의 전용 불가']) +
+        h2('1. 올해 꼭 알아야 할 것') + ul(['예산요구서 제출 기한: <b>' + esc(c.S.korDate(c.planDate('request'))) + '</b>까지', '학교기본운영비(' + AN(c) + ' 포함) 예정액: ' + c.fmt(c.bo.transfer) + '원', AS(c) + ' ' + c.allocs.length + '개는 사업 목적에 맞게 반드시 편성(미편성 시 다음 해 감액)', '인건비는 다른 목으로 전용할 수 없음(변경지침)', '업무추진비 연간 한도 ' + c.fmt(c.bizLimit) + '원, 업무추진비로의 전용 불가'].concat(c.guide.keyRules ? [
+          '회의·간담회 식사(다과·음료 포함)는 1인 1회 ' + c.fmt(c.guide.keyRules.mealPerPerson) + '원 이하',
+          '학생 인솔 교직원 여비는 수익자부담경비에 넣지 말고 예산에 편성',
+          '새 세부항목 예시: 교직원교육활동보호지원, 학생맞춤통합지원운영, 인공지능교육, 발명교실운영',
+          '학생자치(학생회 공약이행비 포함) ' + c.guide.keyRules.studentGovPct + '% 이상, 도서관 자료(연속간행물·전자자료 구독 포함) ' + c.guide.keyRules.libraryPct + '% 이상 필수 편성'] : [])) +
         h2('2. 요구서 작성 요령') + ul(['세부사업·원가통계비목은 요구서의 "사업목록" 시트에 있는 이름 그대로 사용', '산출식은 단가×수량×횟수로 작성 (예: 30,000원×339명×2회)', '새 사업은 시트 아래 빈 줄에 작성하고 ID 칸은 비워 둠', '수익자부담경비는 세입과 세출을 같은 금액으로 요구']) +
-        h2('3. 요구서 점검표') + table(['점검 항목', '확인'], [['전년도 집행실적과 비교했는가', '□'], ['산출식에 단가·수량·횟수가 모두 있는가', '□'], ['총액배분사업은 교부액만큼 편성했는가', '□'], ['자산취득(50만원 이상 비품)은 비품구입비로 했는가', '□'], ['업무추진비성 경비를 다른 비목에 넣지 않았는가', '□']]))
+        h2('3. 요구서 점검표') + table(['점검 항목', '확인'], [['전년도 집행실적과 비교했는가', '□'], ['산출식에 단가·수량·횟수가 모두 있는가', '□'], [AS(c) + '은 교부액만큼 편성했는가', '□'], ['자산취득(50만원 이상 비품)은 비품구입비로 했는가', '□'], ['업무추진비성 경비를 다른 비목에 넣지 않았는가', '□']]))
     },
     letter: {
       title: '가정통신문(의견수렴)', kind: 'doc',
@@ -107,7 +117,7 @@
         h2('1. 총괄') + table(['구분', c.v['학년도'] + '학년도', '전년도', '증감'], [['세입', c.fmt(c.revTotal), c.fmt(c.revPrev), c.fmt(c.revTotal - c.revPrev)], ['세출', c.fmt(c.expAdjTotal), c.fmt(c.expPrev), c.fmt(c.expAdjTotal - c.expPrev)]], [1, 2, 3]) +
         h2('2. 세입 예산') + table(['관', '예산액', '구성비(%)'], c.revGroups.map((g) => [esc(g.name), c.fmt(g.amt), c.revTotal ? ((g.amt / c.revTotal) * 100).toFixed(1) : '0']), [1, 2]) +
         h2('3. 세출 예산(정책사업별)') + table(['정책사업', '예산액', '전년도', '증감', '구성비(%)'], c.policy.map((x) => [esc(x.name), c.fmt(x.adj), c.fmt(x.prev), c.fmt(x.adj - x.prev), c.expAdjTotal ? ((x.adj / c.expAdjTotal) * 100).toFixed(1) : '0']), [1, 2, 3, 4]) +
-        h2('4. 주요 사항') + ul(['학교기본운영비(총액배분사업비 포함) ' + c.fmt(c.bo.transfer) + '원 반영', '총액배분사업 ' + c.allocs.length + '개 사업 목적에 맞게 편성', '업무추진비 ' + c.fmt(c.bizUsed) + '원(한도 ' + c.fmt(c.bizLimit) + '원 이내)', '학교구성원 의견수렴 결과 검토·반영']))
+        h2('4. 주요 사항') + ul(['학교기본운영비(' + AN(c) + ' 포함) ' + c.fmt(c.bo.transfer) + '원 반영', AS(c) + ' ' + c.allocs.length + '개 사업 목적에 맞게 편성', '업무추진비 ' + c.fmt(c.bizUsed) + '원(한도 ' + c.fmt(c.bizLimit) + '원 이내)', '학교구성원 의견수렴 결과 검토·반영']))
     },
     boardMinutes: {
       title: '이사회 회의록(발췌) 양식', kind: 'doc',
