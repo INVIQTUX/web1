@@ -71,6 +71,12 @@
       savedAt: null
     };
   }
+  // 운영비재정결함보조금 세입 행(기본운영비 계산값)의 산출내역·산출식. 다음해 1~2월분 = (기본운영비 소계 - 공제) × 2/12, 천원 미만 올림
+  const janFebOf = (r) => Math.ceil(((r.subtotal - r.safety) * 2) / 12 / 1000 - 1e-9) * 1000;
+  function basicOpRevText(r) {
+    const jf = janFebOf(r);
+    return { basis: '학교기본운영비(' + AN + ' 포함) 3~12월분 + 다음해 1~2월분', formula: fmt(r.transfer - jf) + '원+' + fmt(jf) + '원' };
+  }
   function migrate(s) {
     const d = defaultState();
     const basisSet = !!(s.school && s.school.quotaBasisSet);
@@ -104,6 +110,15 @@
       const linked = (s.expense || []).some((e) => e.alloc);
       if (sameAllocs && !linked) applyDefault2027(s, true);
       if (+sc.priceFactor === 1.9) sc.priceFactor = guide.basicOp.priceFactor;
+      // 2026 현황으로 만들어 둔 세입 행(운영비재정결함보조금)이 그대로 남아 있으면 지금 기본운영비 계산값으로 바꾼다.
+      // 예전 금액은 2026 본예산액이므로 전년도 칸이 비어 있으면 그 값을 넣는다.
+      const ref26 = window.SCHOOL_DEFAULT.ref2026;
+      const old = ref26 && fmt(ref26.marDec) + '원+' + fmt(ref26.janFeb) + '원';
+      (s.revenue || []).forEach((rv) => {
+        if (rv.src !== 'basicop' || norm(rv.formula) !== norm(old)) return;
+        Object.assign(rv, basicOpRevText(basicOp(s.school, guide, s.allocs)));
+        if (!+rv.prev) rv.prev = ref26.transfer;
+      });
     }
     // 관련 공문을 손대지 않고 2026 기본값으로 쓰던 경우 새 학년도 지침 공문으로 바꾼다
     if (guide.year >= 2027 && (!s.refDoc || /예산과-14322|예산편성 교육자료/.test(s.refDoc))) s.refDoc = d.refDoc;
@@ -170,7 +185,7 @@
     return Array.from(set);
   }
   const boResult = () => basicOp(state.school, guide, state.allocs);
-  const janFeb = (r) => Math.ceil(((r.subtotal - r.safety) * 2) / 12 / 1000 - 1e-9) * 1000;
+  const janFeb = janFebOf;
   const bizUsed = () => sum(state.expense.filter((e) => e.cost === '일반업무추진비'), expCur);
   const { committeeForLimit } = window.Calc;
   // 도서관 자료 구입: 도서구입비(자산취득) + 독서활동의 연속간행물·전자자료 구독(교육운영비)
@@ -638,13 +653,12 @@
       toast('교육청 ' + guide.year + ' 현황 값을 넣었어요' + (linked ? ' (세출에 연결된 사업이 있어 ' + AS + ' 목록은 그대로 두었어요)' : '') + '.', { label: '되돌리기', fn: () => { state.school = before.school; state.allocs = before.allocs; save(); renderBasicOp(); } });
     });
   }
-  function reflectBasicOp() {
-    const r = boResult(); const jf = janFeb(r);
-    let row = state.revenue.find((x) => x.src === 'basicop');
+  function reflectBasicOp(id) {
+    const r = boResult();
+    let row = state.revenue.find((x) => x.src === 'basicop' && (!id || x.id === id));
     if (!row) { row = { id: uid(), code: 'A310202', basis: '', formula: '', prev: 0, dept: '행정실', src: 'basicop' }; state.revenue.unshift(row); }
     row.code = 'A310202';
-    row.basis = '학교기본운영비(' + AN + ' 포함) 3~12월분 + 다음해 1~2월분';
-    row.formula = fmt(r.transfer - jf) + '원+' + fmt(jf) + '원';
+    Object.assign(row, basicOpRevText(r));
     save();
     toast('운영비재정결함보조금 ' + fmt(r.transfer) + '원을 세입에 반영했어요.');
   }
@@ -669,11 +683,13 @@
   function revRowHtml(r, i) {
     const m = revByCode[r.code]; const amt = revAmount(r); const bad = r.formula && evalFormula(r.formula) == null;
     const lock = r.dept && isLocked(r.dept);
+    const boT = r.src === 'basicop' ? boResult().transfer : null;
+    const stale = boT != null && amt !== boT ? '<div class="stale">기본운영비 계산값 ' + fmt(boT) + '원과 달라요 <button class="link" data-act="rebo">다시 반영</button></div>' : '';
     return '<tr data-id="' + r.id + '"' + (lock ? ' class="locked"' : '') + '><td class="muted">' + (i + 1) + '</td>' +
       '<td><select data-k="code">' + revOptions(r.code) + '</select>' + (m ? '<div class="crumb">' + esc([m.gwan, m.hang].map((x) => x.replace(/^\w+\s*/, '')).join(' › ')) + ' · ' + r.code + '</div>' : '') + '</td>' +
       '<td><input data-k="dept" list="dl-depts" value="' + esc(r.dept) + '" placeholder="부서"></td>' +
       '<td><input data-k="basis" value="' + esc(r.basis) + '" placeholder="산출내역" title="' + esc(r.basis) + '"><input data-k="formula" class="' + (bad ? 'invalid' : '') + '" value="' + esc(r.formula) + '" placeholder="30,000원×339명"' + (lock ? ' readonly' : '') + '></td>' +
-      '<td class="num"><div class="amt" data-c="amt">' + fmt(amt) + '</div></td>' +
+      '<td class="num"><div class="amt" data-c="amt">' + fmt(amt) + '</div>' + stale + '</td>' +
       '<td class="num"><input data-k="prev" class="num" value="' + fmt(r.prev) + '"><div class="amt2" data-c="diff">' + diffHtml(amt - (+r.prev || 0)) + '</div></td>' +
       '<td class="small muted">' + esc(revFund(r)) + '</td>' +
       '<td><button class="icon" data-act="del" title="삭제">×</button></td></tr>';
@@ -697,6 +713,7 @@
       if (e.target.dataset.k === 'prev' || e.target.dataset.k === 'dept') renderRevenue();
     });
     tbl.addEventListener('click', (e) => {
+      if (e.target.dataset.act === 'rebo') { reflectBasicOp(e.target.closest('tr').dataset.id); renderRevenue(); return; }
       if (e.target.dataset.act !== 'del') return;
       const id = e.target.closest('tr').dataset.id; const idx = state.revenue.findIndex((x) => x.id === id);
       if (state.revenue[idx].dept && isLocked(state.revenue[idx].dept)) { toast('확정된 부서의 요구 내역이에요. 예산요구서 탭에서 확정을 취소한 뒤 지우세요.'); return; }
