@@ -105,19 +105,37 @@
     const y26 = window.SCHOOL_DEFAULT.y2026;
     if (guide.year >= 2027 && y26) {
       const sc = s.school;
-      if (+sc.classes === y26.classes && +sc.students === y26.students && +sc.wage === y26.wage && +sc.safety === y26.safety) applyDefault2027(s, false);
-      const sameAllocs = (s.allocs || []).length === y26.allocs.length && s.allocs.every((a, i) => a.name === y26.allocs[i].name && +a.amount === y26.allocs[i].amount);
-      const linked = (s.expense || []).some((e) => e.alloc);
-      if (sameAllocs && !linked) applyDefault2027(s, true);
-      if (+sc.priceFactor === 1.9) sc.priceFactor = guide.basicOp.priceFactor;
-      // 2026 현황으로 만들어 둔 세입 행(운영비재정결함보조금)이 그대로 남아 있으면 지금 기본운영비 계산값으로 바꾼다.
-      // 예전 금액은 2026 본예산액이므로 전년도 칸이 비어 있으면 그 값을 넣는다.
       const ref26 = window.SCHOOL_DEFAULT.ref2026;
-      const old = ref26 && fmt(ref26.marDec) + '원+' + fmt(ref26.janFeb) + '원';
+      // 세입 행이 기본운영비 계산값을 그대로 옮긴 것이었는지 (바꾸기 전 값 기준) 기억해 둔다
+      const syncedBefore = [norm(basicOpRevText(basicOp(sc, guide, s.allocs || [])).formula)];
+      if (ref26) syncedBefore.push(norm(fmt(ref26.marDec) + '원+' + fmt(ref26.janFeb) + '원'));
+      if (+sc.classes === y26.classes && +sc.students === y26.students && +sc.wage === y26.wage && +sc.safety === y26.safety) applyDefault2027(s, false);
+      else {
+        // 학급수 등 일부만 고쳐 쓴 경우: 2026 값이 그대로 남은 칸만 2027 현황 값으로 바꾼다 (사용자가 고친 칸은 그대로)
+        const sd = window.SCHOOL_DEFAULT;
+        ['classes', 'students', 'wage', 'safety'].forEach((k) => { if (+sc[k] === +y26[k]) sc[k] = sd[k]; });
+        if (!+sc.utility && sd.utility) sc.utility = sd.utility;
+      }
+      const sameAllocs = (s.allocs || []).length === y26.allocs.length && s.allocs.every((a, i) => a.name === y26.allocs[i].name && +a.amount === y26.allocs[i].amount);
+      // 2026 통합교부사업으로 자동 생성만 하고 손대지 않은 세출 행(부서 지정 정도만 한 행)은 2027 목록으로 다시 만든다
+      const autoRow = (e) => { const a = y26.allocs.find((x) => x.name === e.alloc); return a && norm(e.reqF) === norm(fmt(a.amount) + '원') && e.basis === e.alloc && !e.s && !e.cost && !(e.adjF && String(e.adjF).trim()) && !e.owner && !+e.prev && !e.memo; };
+      const linkedRows = (s.expense || []).filter((e) => e.alloc);
+      if (sameAllocs && linkedRows.every(autoRow)) {
+        const deptOf = {}; linkedRows.forEach((e) => { if (e.dept) deptOf[e.alloc] = e.dept; });
+        applyDefault2027(s, true);
+        if (linkedRows.length) {
+          s.expense = s.expense.filter((e) => !e.alloc);
+          s.allocs.forEach((a) => s.expense.push({ id: uid(), p: '', u: '', s: '', item: a.name.replace(/\s+/g, '').slice(0, 20), cost: '', basis: a.name, reqF: fmt(a.amount) + '원', adjF: '', prev: 0, dept: deptOf[a.name] || '', owner: '', fund: '일반재원', alloc: a.name, memo: '' }));
+        }
+      }
+      if (+sc.priceFactor === 1.9) sc.priceFactor = guide.basicOp.priceFactor;
+      // 기본운영비 계산값을 그대로 옮겨 둔 세입 행(운영비재정결함보조금)은 바뀐 계산값으로 다시 맞춘다.
+      // 2026 금액이 들어 있던 행은 그 금액이 2026 본예산액이므로, 전년도 칸이 비어 있으면 그 값을 넣는다.
       (s.revenue || []).forEach((rv) => {
-        if (rv.src !== 'basicop' || norm(rv.formula) !== norm(old)) return;
-        Object.assign(rv, basicOpRevText(basicOp(s.school, guide, s.allocs)));
-        if (!+rv.prev) rv.prev = ref26.transfer;
+        if (rv.src !== 'basicop' || !syncedBefore.includes(norm(rv.formula))) return;
+        const was26 = ref26 && norm(rv.formula) === syncedBefore[1];
+        Object.assign(rv, basicOpRevText(basicOp(sc, guide, s.allocs)));
+        if (was26 && !+rv.prev) rv.prev = ref26.transfer;
       });
     }
     // 관련 공문을 손대지 않고 2026 기본값으로 쓰던 경우 새 학년도 지침 공문으로 바꾼다
