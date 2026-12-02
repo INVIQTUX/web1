@@ -320,6 +320,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 26px; backgr
 .attach .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--blue-soft); color: var(--blue); flex: none; }
 .attach .ic.xlsx { background: var(--green-soft); color: var(--green); }
 .attach .ic svg { width: 16px; height: 16px; }
+.attach .btn-pair { display: flex; gap: 6px; flex: none; }
 .at-name { flex: 1; font-size: 13.5px; min-width: 0; }
 .sd-nav { display: flex; justify-content: space-between; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
 

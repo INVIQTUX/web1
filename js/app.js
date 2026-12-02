@@ -377,7 +377,7 @@
       '<h3>첨부파일 <small>자동 작성</small></h3><ul class="attach">' + st.attach.map((a) => {
         const b = D.BUILDERS[a];
         return '<li><span class="ic ' + b.kind + '">' + (b.kind === 'xlsx' ? ICON.sheet : ICON.doc) + '</span><span class="at-name">' + esc(b.title) + '</span>' +
-          (b.kind === 'doc' ? '<button class="btn small" data-doc="' + a + '">보기·복사</button>' : '<button class="btn small" data-xlsx="' + b.action + '">엑셀로 받기</button>') + '</li>';
+          (b.kind === 'doc' ? '<span class="btn-pair"><button class="btn small" data-doc="' + a + '">보기</button><button class="btn small" data-hwpx="' + a + '">한글 파일</button></span>' : '<button class="btn small" data-xlsx="' + b.action + '">엑셀로 받기</button>') + '</li>';
       }).join('') + '</ul></section></div>' +
       '<footer class="sd-nav">' + (idx > 0 ? '<button class="btn ghost" data-step="' + S.STEPS[idx - 1].id + '">‹ ' + esc(S.STEPS[idx - 1].short) + '</button>' : '<span></span>') +
       (idx < S.STEPS.length - 1 ? '<button class="btn ghost" data-step="' + S.STEPS[idx + 1].id + '">' + esc(S.STEPS[idx + 1].short) + ' ›</button>' : '<span></span>') + '</footer>';
@@ -386,7 +386,7 @@
   function bindProgress() {
     const page = $('#tab-progress');
     page.addEventListener('click', (e) => {
-      const t = e.target.closest('[data-step],[data-act],[data-copy],[data-doc],[data-xlsx],[data-goto]');
+      const t = e.target.closest('[data-step],[data-act],[data-copy],[data-doc],[data-hwpx],[data-xlsx],[data-goto]');
       if (!t) return;
       if (t.dataset.goto) { e.preventDefault(); showTab(t.dataset.goto); return; }
       if (t.dataset.act === 'toggle-setup') { state.setupOpen = !state.setupOpen; save(); renderSetup(); return; }
@@ -394,6 +394,7 @@
       const st = S.STEPS.find((s) => s.id === state.selStep);
       if (t.dataset.copy) copyText(S.fill(t.dataset.copy === 'title' ? st.docTitle : st.docBody, vars()));
       if (t.dataset.doc) openDoc(t.dataset.doc);
+      if (t.dataset.hwpx) { makeDoc(t.dataset.hwpx); downloadHwpx(); }
       if (t.dataset.xlsx) t.dataset.xlsx === 'reqForm' ? exportRequestForm() : exportXlsx();
     });
     page.addEventListener('change', (e) => {
@@ -434,27 +435,21 @@
     };
   }
   let curDoc = null;
+  function makeDoc(id) { const b = D.BUILDERS[id]; curDoc = { id, title: b.title, html: b.build(docContext()) }; return b; }
   function openDoc(id) {
-    const b = D.BUILDERS[id];
-    curDoc = { id, title: b.title, html: b.build(docContext()) };
+    const b = makeDoc(id);
     $('#doc-title').textContent = b.title;
     $('#doc-paper').innerHTML = curDoc.html;
     $('#doc-modal').hidden = false;
     document.body.classList.add('modal-open');
   }
   function closeDoc() { $('#doc-modal').hidden = true; document.body.classList.remove('modal-open'); }
-  async function copyHtml() {
-    const html = curDoc.html; const text = $('#doc-paper').innerText;
+  function downloadHwpx() {
+    const v = vars();
     try {
-      if (navigator.clipboard && window.ClipboardItem && window.isSecureContext) {
-        await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
-        toast('복사했어요. 한글(HWP)에 붙여넣으면 표까지 들어갑니다.'); return;
-      }
-    } catch (e) { /* 아래 방법으로 */ }
-    const sel = window.getSelection(); const range = document.createRange(); range.selectNodeContents($('#doc-paper'));
-    sel.removeAllRanges(); sel.addRange(range);
-    try { document.execCommand('copy'); toast('복사했어요. 한글(HWP)에 붙여넣으세요.'); } catch (e) { toast('복사하지 못했어요. 직접 선택해 복사하세요.'); }
-    sel.removeAllRanges();
+      window.Hwpx.download(curDoc.html, curDoc.title, v['학년도'] + '_' + curDoc.title + '_' + (curDoc.id === 'rules' ? v['법인'] : v['학교']));
+      toast('한글 파일(.hwpx)을 내려받았어요. 한글에서 바로 열 수 있어요.');
+    } catch (e) { console.error(e); toast('한글 파일을 만들지 못했어요. 인쇄 버튼으로 PDF 저장을 써 주세요.'); }
   }
   function printDoc() {
     const w = window.open('', '_blank');
@@ -1154,7 +1149,7 @@
     $('#btn-rollover').onclick = rollover;
     $('#btn-print').onclick = () => { showTab('review'); setTimeout(() => window.print(), 100); };
     $('#btn-reset').onclick = () => { if (confirm('이 브라우저의 작업을 지우고 처음부터 시작할까요?')) { state = defaultState(); save(); renderAll(); toast('초기화했어요.'); } };
-    $('#doc-close').onclick = closeDoc; $('#doc-copy').onclick = copyHtml; $('#doc-print').onclick = printDoc;
+    $('#doc-close').onclick = closeDoc; $('#doc-hwpx').onclick = downloadHwpx; $('#doc-print').onclick = printDoc;
     $('#doc-modal').addEventListener('click', (e) => { if (e.target.id === 'doc-modal') closeDoc(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#doc-modal').hidden) closeDoc(); });
     window.addEventListener('beforeunload', () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* 무시 */ } });
