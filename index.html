@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>호남중 본예산 편성 도우미</title>
-<link rel="stylesheet" href="css/style.css?v=14">
+<link rel="stylesheet" href="css/style.css?v=15">
 </head>
 <body>
 <div class="app">
@@ -176,7 +176,7 @@
       <b id="doc-title"></b>
       <div class="sheet-actions">
         <button class="btn small" id="doc-print">인쇄</button>
-        <button class="btn small primary" id="doc-copy">한글로 복사</button>
+        <button class="btn small primary" id="doc-hwpx">한글 파일 받기</button>
         <button class="icon-btn" id="doc-close" aria-label="닫기">×</button>
       </div>
     </header>
@@ -187,15 +187,17 @@
 <div class="toast" id="toast" role="status"></div>
 <datalist id="dl-depts"></datalist>
 
-<script src="js/vendor/xlsx-js-style.min.js?v=14"></script><!-- xlsx-js-style 1.2.0 (SheetJS 0.18.5 기반, 서식 지원, Apache-2.0), 인터넷 없이도 동작 -->
-<script src="data/guide-jb-private-2026.js?v=14"></script>
-<script src="data/guide-jb-private-2027.js?v=14"></script>
-<script src="data/school-honam.js?v=14"></script>
-<script src="js/calc.js?v=14"></script>
-<script src="js/schedule.js?v=14"></script>
-<script src="js/docs.js?v=14"></script>
-<script src="js/prevbudget.js?v=14"></script>
-<script src="js/reqform.js?v=14"></script>
-<script src="js/app.js?v=14"></script>
+<script src="js/vendor/xlsx-js-style.min.js?v=15"></script><!-- xlsx-js-style 1.2.0 (SheetJS 0.18.5 기반, 서식 지원, Apache-2.0), 인터넷 없이도 동작 -->
+<script src="data/guide-jb-private-2026.js?v=15"></script>
+<script src="data/guide-jb-private-2027.js?v=15"></script>
+<script src="data/school-honam.js?v=15"></script>
+<script src="js/calc.js?v=15"></script>
+<script src="js/schedule.js?v=15"></script>
+<script src="js/docs.js?v=15"></script>
+<script src="js/hwpx-base.js?v=15"></script>
+<script src="js/hwpx.js?v=15"></script>
+<script src="js/prevbudget.js?v=15"></script>
+<script src="js/reqform.js?v=15"></script>
+<script src="js/app.js?v=15"></script>
 </body>
 </html>
