@@ -34,7 +34,7 @@
       build: (c) => wrap(h1(c.v['학년도'] + '학년도 예산편성 지침 주요 변경내용') +
         p('적용 지침: ' + esc(c.guide.title)) + p('변경지침: ' + esc(c.guide.revisedNote)) +
         h2('1. 예산 이·전용 제한') + ul(c.guide.transferRules.map(esc)) +
-        h2('2. 업무추진비 연간 편성 한도') + p('교당 ' + c.fmt(c.guide.bizLimit.perSchool) + '원 + 교직원 1인당 ' + c.fmt(c.guide.bizLimit.perStaff) + '원 + 운영위원' + (c.guide.bizLimit.secretary ? '(간사 포함)' : '') + ' 1인당 ' + c.fmt(c.guide.bizLimit.perCommittee) + '원 → 우리 학교 ' + c.fmt(c.bizLimit) + '원') +
+        h2('2. 업무추진비 연간 편성 한도') + p('교당 ' + c.fmt(c.guide.bizLimit.perSchool) + '원 + 교직원 1인당 ' + c.fmt(c.guide.bizLimit.perStaff) + '원 + 운영위원' + (c.guide.bizLimit.secretary ? '(간사 포함)' : '') + ' 1인당 ' + c.fmt(c.guide.bizLimit.perCommittee) + '원 → 우리 학교 ' + c.fmt(c.bizLimit) + '원 (교직원 ' + (+c.state.school.staff || 0) + '명 정원 기준, 운영위원 ' + (c.state.school.committeeBasis === 'quota' ? '정원 ' : '현원 ') + window.Calc.committeeCount(c.state.school) + '명' + (c.guide.bizLimit.secretary ? '+간사 ' + (+c.state.school.secretary || 0) + '명' : '') + ' 기준)') +
         h2('3. 학교기본운영비(' + AN(c) + ' 포함) 예정액') + p('학교회계 전출액 ' + c.fmt(c.bo.transfer) + '원 (기본운영비 ' + c.fmt(c.bo.subtotal) + '원, ' + AN(c) + ' ' + c.fmt(c.bo.allocTotal) + '원, 안전공제회비 공제 ' + c.fmt(c.bo.safety) + '원)') +
         p('※ 사립학교는 세입 과목 운영비재정결함보조금으로 편성') +
         (c.guide.changes ? h2('4. ' + c.guide.year + ' 주요 변경내용') + table(c.guide.changeHead, c.guide.changes.map((r) => r.map(esc))) : '') +

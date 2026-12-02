@@ -12,7 +12,7 @@ window.SCHOOL_DEFAULT={
  "staff": 36,
  "committee": 11,
  "committeeQuota": 12,
- "committeeBasis": "current",
+ "committeeBasis": "quota",
  "wage": 53000000,
  "safety": 8091000,
  "ref2026": {
