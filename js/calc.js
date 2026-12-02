@@ -69,7 +69,7 @@
     return { parts, perClassStudents, standardBasic, standardSpecial, subtotal, allocTotal, gross, safety, transfer };
   }
 
-  /** 업무추진비 한도에 쓰는 운영위원 수 (정원 또는 현원 선택) */
+  /** 업무추진비 한도에 쓰는 운영위원 수 (기본 정원 기준, 현원 선택 가능) */
   function committeeCount(school) {
     return +(school.committeeBasis === 'quota' && school.committeeQuota != null ? school.committeeQuota : school.committee) || 0;
   }

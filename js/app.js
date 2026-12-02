@@ -53,7 +53,7 @@
       guideId: guide.id,
       school: {
         name: sd.name, corp: sd.corp, office: sd.office, kind: sd.kind,
-        classes: sd.classes, students: sd.students, area: sd.area, staff: sd.staff, committee: sd.committee, committeeQuota: sd.committeeQuota, committeeBasis: sd.committeeBasis,
+        classes: sd.classes, students: sd.students, area: sd.area, staff: sd.staff, committee: sd.committee, committeeQuota: sd.committeeQuota, committeeBasis: sd.committeeBasis, quotaBasisSet: true,
         wage: sd.wage, safety: sd.safety, utility: sd.utility || 0, secretary: 1, priceFactor: guide.basicOp.priceFactor, roundUnit: 1
       },
       setup: { chairman: '', principal: '', vice: '', adminChief: '', officer: '', place: '본관 회의실', adjusters: '교감, 각 부장교사, 행정실장' },
@@ -73,6 +73,7 @@
   }
   function migrate(s) {
     const d = defaultState();
+    const basisSet = !!(s.school && s.school.quotaBasisSet);
     s.school = Object.assign({}, d.school, s.school || {});
     ['staff', 'committee', 'committeeQuota'].forEach((k) => { if (!+s.school[k]) s.school[k] = d.school[k]; });
     if (!s.school.corp || /○○/.test(s.school.corp)) s.school.corp = d.school.corp;
@@ -91,6 +92,8 @@
     s.revenue = s.revenue || []; s.expense = s.expense || [];
     s.stage = s.stage || 'req';
     if (s.school.secretary == null) s.school.secretary = 1;
+    // 2026-12-02 결정: 결원을 다시 뽑을 수 있으므로 업무추진비 한도는 운영위원 정원 기준으로 한다 (한 번만 바꾸고, 이후 사용자가 고른 값은 유지)
+    if (!basisSet) { s.school.committeeBasis = 'quota'; s.school.quotaBasisSet = true; }
     if (s.school.utility == null) s.school.utility = 0;
     // 2026 기본값을 손대지 않고 쓰던 경우 2027 교육청 현황(예정)으로 바꾼다
     const y26 = window.SCHOOL_DEFAULT.y2026;
@@ -934,7 +937,7 @@
     ['office', '관할청(예산 보고처)', 'text'], ['kind', '학교급', 'text', true],
     ['classes', '학급수', 'number'], ['students', '학생수', 'number'], ['area', '가중 건물 노후면적(㎡)', 'number'],
     ['staff', '교직원 수 (' + (guide.bizLimit.staffBasis || '3. 1. 정원') + ' 기준)', 'number'], ['committeeQuota', '학교운영위원 정원', 'number'], ['committee', '학교운영위원 현원', 'number'],
-    ['committeeBasis', '업무추진비 한도 운영위원 기준', 'select', false, [['current', '현원 기준'], ['quota', '정원 기준']]],
+    ['committeeBasis', '업무추진비 한도 운영위원 기준', 'select', false, [['quota', '정원 기준 (결원 보충 대비, 권장)'], ['current', '현원 기준']]],
     ['secretary', '학교운영위원회 간사 수 (2027부터 한도에 포함)', 'number'],
     ['wage', '학교회계직 인건비(원)', 'money'], ['utility', '공공요금 등 추가 지원(원)', 'money'], ['safety', '학교안전공제회비 공제액(원)', 'money'],
     ['priceFactor', '물가 보정계수 (1.37+누계/10)', 'number'],
