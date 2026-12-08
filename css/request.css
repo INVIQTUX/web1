@@ -501,3 +501,4 @@ body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns
 .rq-grid td.c-amt small { white-space: nowrap; }
 .rq-grid .c-num { width: 122px; }
 @media (max-width: 1500px) { .rq-grid .c-num { width: 114px; } }
+.rq-brand .app-ver { margin-left: 4px; } .rq-brand small { display: inline; }
