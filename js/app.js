@@ -165,8 +165,38 @@
   }
   let state = load() || defaultState();
 
+  /* ---------------- 되돌리기 · 다시 실행 ----------------
+   * 저장할 때마다 바로 앞 상태를 기록해요. */
+  const hist = { undo: [], redo: [], last: null, t: 0, el: null };
+  const snap = () => JSON.stringify(state, (k, v) => (k === 'savedAt' ? undefined : v));
+  function recordHistory() {
+    const now = snap();
+    if (hist.last == null) { hist.last = now; return; }
+    if (now === hist.last) return;
+    // 같은 입력칸에 이어서 타자 중이면 한 번으로 묶고, 그 밖의 변경(삭제·추가·선택)은 하나씩 기록해요
+    const el = document.activeElement;
+    const typing = el && el === hist.el && el.tagName === 'INPUT' && Date.now() - hist.t < 1500;
+    if (!typing) { hist.undo.push(hist.last); if (hist.undo.length > 80) hist.undo.shift(); }
+    hist.last = now; hist.t = Date.now(); hist.el = el; hist.redo = [];
+    updateUndoButtons();
+  }
+  function updateUndoButtons() {
+    const u = $('#btn-undo'); const r = $('#btn-redo'); if (!u) return;
+    u.disabled = !hist.undo.length; r.disabled = !hist.redo.length;
+    u.title = '되돌리기 (Ctrl+Z)' + (hist.undo.length ? ' · ' + hist.undo.length + '번 가능' : '');
+  }
+  function travel(from, to, msg) {
+    if (!from.length) { toast(msg[1]); return; }
+    to.push(hist.last); hist.last = from.pop(); hist.t = 0;
+    const keepSel = state.selStep; state = JSON.parse(hist.last); if (!state.selStep) state.selStep = keepSel;
+    save(); renderAll(); updateUndoButtons(); toast(msg[0]);
+  }
+  const undo = () => travel(hist.undo, hist.redo, ['한 단계 되돌렸어요.', '더 되돌릴 내용이 없어요.']);
+  const redo = () => travel(hist.redo, hist.undo, ['다시 실행했어요.', '다시 실행할 내용이 없어요.']);
+
   let saveTimer = null;
   function save() {
+    recordHistory();
     $('#save-state').textContent = '저장 중…';
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
@@ -206,6 +236,7 @@
   const janFeb = janFebOf;
   const bizUsed = () => sum(state.expense.filter((e) => e.cost === '일반업무추진비'), expCur);
   const { committeeForLimit } = window.Calc;
+  const C = window.Calc;
   // 도서관 자료 구입: 도서구입비(자산취득) + 독서활동의 연속간행물·전자자료 구독(교육운영비)
   const isLibraryRow = (e) => e.cost === '도서구입비' || (norm(e.s) === '독서활동운영' && /구독|간행물|전자자료|신문|잡지|도서/.test((e.item || '') + (e.basis || '')));
   const isStudentGovRow = (e) => /자치/.test(norm(e.s)) && /학생회|자치|공약|학급회|대의원/.test((e.item || '') + (e.basis || ''));
@@ -218,6 +249,16 @@
   ];
   const statusOf = (dept) => (state.reqStatus[dept] && state.reqStatus[dept].status) || 'draft';
   const isLocked = (dept) => statusOf(dept) === 'confirmed';
+  /** 부서 요구서 상태를 바꿔요. to: STATUS 순번. 확정은 빈 칸이 없어야 해요. 성공하면 true */
+  function setDeptStatus(name, to, quiet) {
+    to = Math.max(0, Math.min(STATUS.length - 1, to));
+    const d = deptStats().find((x) => x.name === name); if (!d) return false;
+    if (STATUS[to].k === 'confirmed' && d.rows.some((r) => !r.s || !r.cost)) { if (!quiet) toast(name + ': 세부사업이나 원가통계비목이 빈 행이 있어 확정할 수 없어요.'); return false; }
+    const k = STATUS[to].k;
+    const by = k === 'reviewed' ? (d.head || '부서장') : k === 'confirmed' ? (state.setup.officer || '행정실') : k === 'submitted' ? name : '';
+    state.reqStatus[name] = { status: k, by, at: new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) };
+    return true;
+  }
   function deptStats() {
     const names = state.depts.map((d) => d.name);
     const extra = Array.from(new Set(state.expense.map((e) => e.dept || '').concat(state.revenue.map((r) => r.dept || '')))).filter((n) => !names.includes(n));
@@ -533,9 +574,43 @@
     try {
       const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
       state.prevBudget = PB.parse(XLSX, wb);
+      save(); // 여기까지 한 단계(되돌리기로 표 만들기만 취소할 수 있게)
+      // 올리면 바로 올해 표를 채워요: 맞는 행은 전년도 칸을, 없는 항목은 작년 산출식으로 새 행을
+      let filled = 0;
+      state.expense.forEach((e) => { if (+e.prev || isLocked(e.dept)) return; const m = prevMatch(e); if (m) { e.prev = m.amount; filled++; } });
+      hist.t = 0; hist.el = null;
+      const made = makeFromPrev();
       save(); renderRequests(); renderExpense();
-      toast('작년 자료를 읽었어요. 항목 ' + state.prevBudget.items.length + '개, 합계 ' + fmt(state.prevBudget.total) + '원');
+      toast('작년 예산서를 읽어 세출 ' + made + '행을 만들었어요' + (filled ? ' · 전년도 ' + filled + '칸 채움' : '') + '. 작년 합계 ' + fmt(state.prevBudget.total) + '원', made || filled ? { label: '되돌리기', fn: undo } : null);
     } catch (err) { toast(err && err.message ? err.message : f.name + ' 파일을 읽지 못했어요.'); }
+  }
+  /** 작년 산출기초 한 줄 → { basis, reqF, amount }.  "○ 학습준비물 : 3,000원*300명 = 900,000원" */
+  function parsePrevLine(line) {
+    const t = String(line).replace(/^[\s○●◦▪■□\-·*]+/, '').trim();
+    const m = t.match(/^(.*?)\s*[:：]\s*(.*?)(?:\s*=\s*([\d,]+)\s*원?)?\s*$/);
+    const tail = t.match(/=\s*([\d,]+)\s*원?\s*$/);
+    const amount = tail ? +tail[1].replace(/,/g, '') : null;
+    if (!m) return { basis: t.replace(/\s*=\s*[\d,]+\s*원?\s*$/, ''), reqF: amount ? fmt(amount) + '원' : '', amount };
+    let f = m[2].trim();
+    const o = C.splitFormula(f);
+    f = o && o.price != null ? C.joinFormula(o) : (C.evalFormula(f) != null ? f : (amount ? fmt(amount) + '원' : ''));
+    return { basis: m[1].trim() || t, reqF: f, amount: amount != null ? amount : C.evalFormula(f) };
+  }
+  /** 작년 세출예산명세서로 올해 세출 표 만들기: 산출기초 한 줄 = 세출 한 행, 작년 산출식 그대로 → 바뀐 단가·수량만 고치면 돼요 */
+  function makeFromPrev() {
+    const miss = prevMissing(); let n = 0;
+    miss.forEach((x) => {
+      const base = { s: guideSub(x.s), item: x.item, cost: guideCost(x.cost), src: 'prev' };
+      const lines = (x.basis || []).map(parsePrevLine).filter((l) => l.basis || l.reqF);
+      if (!lines.length) { state.expense.push(newExp(Object.assign({}, base, { basis: x.item, reqF: fmt(x.amount) + '원', prev: x.amount }))); n++; return; }
+      const known = lines.reduce((a, l) => a + (l.amount || 0), 0);
+      lines.forEach((l, i) => {
+        // 줄별 금액이 없으면 항목 금액을 첫 줄에 둬서 전년도 합계가 맞게
+        const prev = known === x.amount ? (l.amount || 0) : (i === 0 ? x.amount : 0);
+        state.expense.push(newExp(Object.assign({}, base, { basis: l.basis, reqF: l.reqF, prev }))); n++;
+      });
+    });
+    return n;
   }
   function prevAction(act) {
     if (act === 'fill') {
@@ -543,9 +618,8 @@
       state.expense.forEach((e) => { if (+e.prev || isLocked(e.dept)) return; const m = prevMatch(e); if (m) { e.prev = m.amount; n++; } });
       save(); renderRequests(); renderExpense(); toast('전년도 예산 ' + n + '칸을 채웠어요.');
     } else if (act === 'make') {
-      const miss = prevMissing();
-      miss.forEach((x) => state.expense.push(newExp({ s: guideSub(x.s), item: x.item, cost: guideCost(x.cost), prev: x.amount, src: 'prev' })));
-      save(); renderRequests(); renderExpense(); toast('작년 항목으로 세출 행 ' + miss.length + '개를 만들었어요. 세출 탭에서 부서를 골라 주세요.');
+      const n = makeFromPrev();
+      save(); renderRequests(); renderExpense(); toast('작년 산출식 그대로 세출 행 ' + n + '개를 만들었어요. 바뀐 단가·수량만 고치세요.', { label: '되돌리기', fn: undo });
     } else if (act === 'undo') {
       const before = state.expense.length;
       state.expense = state.expense.filter((e) => !(e.src === 'prev' && !String(e.reqF || '').trim()));
@@ -579,6 +653,7 @@
         (d.rows.length ? '<ul class="req-top">' + top.map((e) => '<li><span>' + esc(e.item || e.s || '(미입력)') + '</span><b>' + fmt(expReq(e)) + '</b></li>').join('') + (d.rows.length > 5 ? '<li class="more">외 ' + (d.rows.length - 5) + '건</li>' : '') + '</ul>' : '<p class="empty-note">' + (has ? '세출 요구 없이 세입만 있어요.' : '아직 요구 내역이 없어요. 요구서를 받으면 여기에 쌓여요.') + '</p>') +
         (info.by ? '<p class="trail">' + esc((STATUS.find((s) => s.k === d.status) || {}).label) + ' · ' + esc(info.by) + ' · ' + esc(info.at) + '</p>' : '') +
         '<footer><button class="btn ghost small" data-act="form" title="이 부서 요구서만 엑셀로 받기">요구서 받기</button><button class="btn ghost small" data-act="view">세출에서 보기</button>' +
+        (d.status !== 'confirmed' && has ? '<button class="btn small ghost" data-act="confirm" title="중간 단계 없이 바로 확정">바로 확정</button>' : '') +
         (d.status === 'draft' ? '<button class="btn small primary" data-act="next">제출 처리</button>' :
           d.status === 'submitted' ? '<button class="btn small ghost" data-act="back">되돌리기</button><button class="btn small primary" data-act="next">부서장 확인</button>' :
             d.status === 'reviewed' ? '<button class="btn small ghost" data-act="back">되돌리기</button><button class="btn small primary" data-act="next">확정</button>' :
@@ -596,12 +671,9 @@
       const d = deptStats().find((x) => x.name === name);
       const i = STATUS.findIndex((s) => s.k === statusOf(name));
       if (b.dataset.act === 'form') { exportRequestForm(name); return; }
-      if (b.dataset.act === 'view') { showTab('expense'); $('#exp-filter-dept').value = name; renderExpense(); return; }
-      let ni = b.dataset.act === 'next' ? i + 1 : i - 1;
-      ni = Math.max(0, Math.min(STATUS.length - 1, ni));
-      if (STATUS[ni].k === 'confirmed' && d.rows.some((r) => !r.s || !r.cost)) { toast('세부사업이나 원가통계비목이 빈 행이 있어 확정할 수 없어요.'); return; }
-      const by = STATUS[ni].k === 'reviewed' ? (d.head || '부서장') : STATUS[ni].k === 'confirmed' ? (state.setup.officer || '행정실') : STATUS[ni].k === 'submitted' ? name : '';
-      state.reqStatus[name] = { status: STATUS[ni].k, by, at: new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) };
+      if (b.dataset.act === 'view') { focusIds = null; $('#exp-search').value = ''; $('#exp-filter-policy').value = ''; renderExpenseFilters(); $('#exp-filter-dept').value = name || '(미지정)'; showTab('expense'); return; }
+      const ni = b.dataset.act === 'confirm' ? STATUS.length - 1 : b.dataset.act === 'next' ? i + 1 : i - 1;
+      if (!d || !setDeptStatus(name, ni)) return;
       save(); renderRequests();
       toast(name + ': ' + STATUS[ni].label + (STATUS[ni].k === 'confirmed' ? ' · 이 부서 요구 내역은 이제 잠겨요.' : ''));
     });
@@ -672,7 +744,7 @@
       toast('"' + removed.name + '" 삭제', { label: '되돌리기', fn: () => { state.allocs.splice(idx, 0, removed); save(); renderBasicOp(); } });
     });
     $('#btn-add-alloc').onclick = () => { state.allocs.push({ id: uid(), name: '새 사업', amount: 0, dept: '' }); save(); renderBasicOp(); };
-    $('#btn-bo-to-rev').onclick = () => { reflectBasicOp(); showTab('revenue'); };
+    $('#btn-bo-to-rev').onclick = () => { reflectBasicOp(); renderRevenue(); };
     $('#bo-match').addEventListener('click', (e) => {
       if (e.target.id !== 'btn-bo-default') return;
       const before = { school: Object.assign({}, state.school), allocs: state.allocs.slice() };
@@ -703,6 +775,9 @@
     return html + '</optgroup>';
   }
   function renderRevenue() {
+    renderBasicOp();
+    const bo = boResult(); const synced = state.revenue.some((r) => r.src === 'basicop');
+    $('#bo-fold-sum').innerHTML = '전출액 <b>' + fmt(bo.transfer) + '</b>원 · ' + (synced ? '세입에 반영됨' : '<span class="bad-text">아직 세입에 없음</span>');
     const rows = state.revenue;
     $('#rev-table').innerHTML = '<colgroup>' + ['36px', '22%', '12%', '30%', '13%', '13%', '10%', '40px'].map((w) => '<col style="width:' + w + '">').join('') + '</colgroup>' +
       '<thead><tr><th>#</th><th>세입 과목</th><th>부서</th><th>산출내역 · 산출식</th><th class="num">예산액</th><th class="num">전년도 · 증감</th><th>재원</th><th></th></tr></thead><tbody>' +
@@ -751,7 +826,6 @@
       toast('세입 행 삭제', { label: '되돌리기', fn: () => { state.revenue.splice(idx, 0, removed); save(); renderRevenue(); } });
     });
     $('#btn-add-rev').onclick = () => { state.revenue.push({ id: uid(), code: '', basis: '', formula: '', prev: 0, dept: '' }); save(); renderRevenue(); };
-    $('#btn-rev-basicop').onclick = () => { reflectBasicOp(); renderRevenue(); };
   }
 
   /* ================= ⑤ 세출 ================= */
@@ -783,6 +857,7 @@
     const q = $('#exp-search').value.trim().toLowerCase();
     const d = $('#exp-filter-dept').value; const p = $('#exp-filter-policy').value;
     return state.expense.filter((e) => {
+      if (focusIds && !focusIds.ids.has(e.id)) return false;
       if (d && (e.dept || '(미지정)') !== d) return false;
       const m = subMeta(e.s);
       if (p && (!m || m.p !== p)) return false;
@@ -808,10 +883,37 @@
       '<th class="num">' + (adj ? '요구액 → 조정액' : '요구액') + '</th><th class="num">전년도 · 증감</th><th>재원 · ' + (guide.year >= 2027 ? '통합교부' : '총액배분') + '</th><th></th></tr></thead>';
     const fopts = fundOptions();
     const body = rows.length ? rows.map((e) => expRowHtml(e, adj, fopts)).join('') :
-      '<tr><td colspan="' + (adj ? 10 : 9) + '" class="empty">' + (state.expense.length ? '조건에 맞는 행이 없어요.' : '세출이 비어 있어요. <button class="btn small primary" id="btn-seed-alloc">' + AS + ' ' + state.allocs.length + '개로 시작하기</button>') + '</td></tr>';
+      '<tr><td colspan="' + (adj ? 10 : 9) + '" class="empty">' + (state.expense.length ? '조건에 맞는 행이 없어요.' : '<div class="empty-start"><b>세출이 비어 있어요. 어떻게 시작할까요?</b><div><label class="btn primary">작년 세출예산명세서 올려서 시작 (추천)<input type="file" id="file-prev-exp" accept=".xlsx,.xls" hidden></label>' +
+        '<button class="btn" id="btn-seed-alloc">' + AS + ' ' + state.allocs.length + '개로 시작</button></div><p class="muted small">K-에듀파인 › 예산서현황 › 세출예산명세서를 엑셀로 받아 올리면, 작년 산출식이 그대로 들어와요. 바뀐 단가·수량만 고치면 돼요.</p></div>') + '</td></tr>';
     $('#exp-table').innerHTML = head + '<tbody>' + body + '</tbody>';
+    renderExpContext();
     updateExpSum();
     const seed = $('#btn-seed-alloc'); if (seed) seed.onclick = seedAllocRows;
+    const fp = $('#file-prev-exp'); if (fp) fp.onchange = (ev) => { if (ev.target.files[0]) loadPrevFile(ev.target.files[0]); };
+  }
+  /* 세출 위 막대: ← 예산요구서, 부서 칩(한 번 눌러 부서 바꾸기), 고른 부서의 상태와 다음 처리 버튼 */
+  function renderExpContext() {
+    const el = $('#exp-context'); if (!el) return;
+    if (focusIds) {
+      el.innerHTML = '<button class="btn small ghost back" data-ctx="review">‹ 검토·총괄</button><span class="ctx-title">점검 결과 · ' + esc(focusIds.label) + '</span>' +
+        '<span class="muted small">' + filteredExpense().length + '행만 보는 중</span><button class="btn small" data-ctx="clear">전체 보기 ×</button>';
+      return;
+    }
+    const dv = $('#exp-filter-dept').value;
+    const ds = deptStats();
+    const chip = (n, label, st) => '<button class="dchip' + (dv === n ? ' on' : '') + '" data-dept="' + esc(n) + '">' + (st ? '<i class="sd s-' + st + '"></i>' : '') + esc(label) + '</button>';
+    let html = '<button class="btn small ghost back" data-ctx="requests" title="부서별 예산요구서로">‹ 예산요구서</button><div class="dchips">' + chip('', '전체', '') +
+      ds.map((d) => chip(d.name || '(미지정)', d.name || '부서 미지정', d.status)).join('') + '</div>';
+    const d = ds.find((x) => (x.name || '(미지정)') === dv);
+    if (d && d.name) {
+      const i = STATUS.findIndex((s) => s.k === d.status);
+      html += '<div class="ctx-dept"><span class="status s-' + d.status + '">' + esc(d.statusLabel) + '</span><span class="muted small">요구 <b>' + fmt(d.req) + '</b>원</span>' +
+        (d.status === 'confirmed' ? '<button class="btn small ghost" data-ctx="back">확정 취소</button>' :
+          (i > 0 ? '<button class="btn small ghost" data-ctx="back">되돌리기</button>' : '') +
+          (i < STATUS.length - 2 ? '<button class="btn small" data-ctx="next">' + esc(STATUS[i + 1].label) + (STATUS[i + 1].k === 'submitted' ? ' 처리' : '') + '</button>' : '') +
+          '<button class="btn small primary" data-ctx="confirm">확정</button>') + '</div>';
+    }
+    el.innerHTML = html;
   }
   function expRowHtml(e, adj, fopts) {
     const m = subMeta(e.s); const req = expReq(e); const cur = adj ? expAdj(e) : req;
@@ -826,13 +928,45 @@
       '<td><input data-k="dept" list="dl-depts" value="' + esc(e.dept) + '" placeholder="부서"' + t(e.dept) + ro + '><input data-k="owner" value="' + esc(e.owner) + '" placeholder="담당"' + ro + '></td>' +
       '<td><select data-k="s"' + t(e.s) + dis + '>' + subOptions(e.s) + '</select>' + (m ? '<div class="crumb"' + t(m.p + ' › ' + m.u) + '>' + esc(m.p) + ' › ' + esc(m.u) + '</div>' : '') + '</td>' +
       '<td><input data-k="item" list="dl-item-' + e.id + '" value="' + esc(e.item) + '" placeholder="세부항목"' + t(e.item) + ro + '><datalist id="dl-item-' + e.id + '">' + itemSuggestions(e.s) + '</datalist><select data-k="cost"' + t(e.cost) + dis + '>' + costOptions(e.s, e.cost) + '</select></td>' +
-      '<td><input data-k="basis" value="' + esc(e.basis) + '" placeholder="산출내역 (무엇을 사는지)"' + t(e.basis) + ro + '><input data-k="reqF" class="' + (badR ? 'invalid' : '') + '" value="' + esc(e.reqF) + '"' + t(e.reqF) + (adj || lock ? ' readonly' : '') + ' placeholder="단가×수량×횟수"></td>' +
-      (adj ? '<td><input data-k="adjF" class="' + (badA ? 'invalid' : '') + '" value="' + esc(e.adjF) + '" placeholder="비우면 요구액 그대로"><input data-k="memo" value="' + esc(e.memo) + '" placeholder="조정 사유"></td>' : '') +
+      '<td><input data-k="basis" value="' + esc(e.basis) + '" placeholder="산출내역 (무엇을 사는지)"' + t(e.basis) + ro + '>' + f3Html(e, 'req', adj || lock) + (badR ? '' : '') + '</td>' +
+      (adj ? '<td>' + f3Html(e, 'adj', false) + '<input data-k="memo" value="' + esc(e.memo) + '" placeholder="조정 사유"></td>' : '') +
       '<td class="num"><div class="amt" data-c="req">' + fmt(req) + '</div>' + (adj ? '<div class="amt2">→ <b data-c="adj" class="' + (expAdj(e) !== req ? 'changed' : '') + '">' + fmt(expAdj(e)) + '</b></div>' : '') + '</td>' +
       '<td class="num"><input data-k="prev" class="num" value="' + fmt(e.prev) + '"' + ro + prevTitle(e) + '><div class="amt2" data-c="diff">' + diffHtml(cur - (+e.prev || 0)) + '</div></td>' +
       '<td><select data-k="fund">' + fopts.map((f) => '<option' + ((e.fund || '일반재원') === f ? ' selected' : '') + '>' + esc(f) + '</option>').join('') + '</select>' +
       '<select data-k="alloc"' + t(e.alloc || '') + '><option value="">' + (guide.year >= 2027 ? '통합교부' : '총액배분') + ' 아님</option>' + state.allocs.map((a) => '<option' + (e.alloc === a.name ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></td>' +
       '<td class="row-acts"><button class="icon" data-act="dup" title="아래에 복제">⧉</button><button class="icon" data-act="del" title="삭제">×</button></td></tr>';
+  }
+  /* ---- 산출식 세 칸: 단가 × 수량 × 횟수 ----
+   * 기준은 reqF/adjF 문자열(엑셀·한글·작업파일 그대로). 세 칸 값(price, qty, qtyU, cnt, cntU /
+   * adjPrice, adjQty, adjQtyU, adjCnt, adjCntU)도 같이 적어 두어 온라인 요구서와 형식을 맞춰요. */
+  const F3 = { req: { f: 'reqF', k: ['price', 'qty', 'qtyU', 'cnt', 'cntU'] }, adj: { f: 'adjF', k: ['adjPrice', 'adjQty', 'adjQtyU', 'adjCnt', 'adjCntU'] } };
+  function setF3(e, stage, o) {
+    const d = F3[stage]; const f = C.joinFormula(o);
+    e[d.f] = f;
+    [o.price, o.qty, o.qtyU, o.cnt, o.cntU].forEach((v, i) => { e[d.k[i]] = f ? (v == null ? (i === 1 || i === 3 ? 1 : '') : v) : null; });
+    if (f && !e[d.k[4]]) e[d.k[4]] = '회';
+  }
+  function syncF3(e) { ['req', 'adj'].forEach((st) => { const o = C.splitFormula(e[F3[st].f]); if (o && o.price != null) setF3(e, st, o); }); }
+  function f3Html(e, stage, ro) {
+    const text = e[F3[stage].f] || '';
+    const o = C.splitFormula(text);
+    const r = ro ? ' readonly' : '';
+    if (!o) { // 예전에 + 나 괄호로 쓴 식: 그대로 두되 세 칸으로 바꿀 수 있게
+      return '<div class="f3 legacy"><input data-k="' + F3[stage].f + '" value="' + esc(text) + '" title="' + esc(text) + '"' + r + (C.evalFormula(text) == null ? ' class="invalid"' : '') + '>' +
+        (ro ? '' : '<button class="link small" data-act="to-f3" data-stage="' + stage + '" title="계산된 금액을 단가 칸에 넣고 세 칸으로 바꿔요">세 칸으로</button>') + '</div>';
+    }
+    const qv = o.qty == null || (o.qty === 1 && !o.qtyU) ? '' : fmt(o.qty) + (o.qtyU || '');
+    const cv = o.cnt == null || (o.cnt === 1 && o.cntU === '회') ? '' : fmt(o.cnt) + o.cntU;
+    return '<div class="f3" data-stage="' + stage + '">' +
+      '<label class="f3-p"><input data-f3="price" inputmode="numeric" value="' + (o.price == null ? '' : fmt(o.price)) + '" placeholder="' + (stage === 'adj' ? '비우면 요구대로' : '단가') + '"' + r + '><i>원</i></label><b>×</b>' +
+      '<input data-f3="qty" value="' + esc(qv) + '" placeholder="수량 1" title="예: 25명, 3개"' + r + '><b>×</b>' +
+      '<input data-f3="cnt" value="' + esc(cv) + '" placeholder="1회" title="예: 2회, 12월"' + r + '></div>';
+  }
+  function readF3(box) {
+    const g = (k) => $('[data-f3=' + k + ']', box).value;
+    const p = String(g('price')).replace(/[^\d.]/g, '');
+    const q = C.numUnit(g('qty'), ''); const c = C.numUnit(g('cnt'), '회');
+    return { price: p === '' ? null : +p, qty: q.n == null ? 1 : q.n, qtyU: q.n == null ? '' : q.u, cnt: c.n == null ? 1 : c.n, cntU: c.n == null ? '회' : c.u };
   }
   const diffHtml = (d) => (d === 0 ? '<span class="muted">0</span>' : '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '+' : '−') + fmt(Math.abs(d)) + '</span>');
   function itemSuggestions(sub) {
@@ -849,8 +983,10 @@
     const tbl = $('#exp-table');
     tbl.addEventListener('input', (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr || e.target.tagName === 'SELECT' || e.target.readOnly) return;
-      const x = state.expense.find((r) => r.id === tr.dataset.id); const k = e.target.dataset.k; if (!k) return;
-      if (k === 'prev') x.prev = +e.target.value.replace(/[^\d-]/g, '') || 0; else x[k] = e.target.value;
+      const x = state.expense.find((r) => r.id === tr.dataset.id); const box = e.target.closest('.f3[data-stage]');
+      const k = e.target.dataset.k || (box ? 'f3' : ''); if (!k) return;
+      if (k === 'f3') setF3(x, box.dataset.stage, readF3(box));
+      else if (k === 'prev') x.prev = +e.target.value.replace(/[^\d-]/g, '') || 0; else x[k] = e.target.value;
       if (k === 'reqF' || k === 'adjF') e.target.classList.toggle('invalid', !!x[k] && evalFormula(x[k]) == null);
       $('[data-c=req]', tr).textContent = fmt(expReq(x));
       const ac = $('[data-c=adj]', tr); if (ac) { ac.textContent = fmt(expAdj(x)); ac.classList.toggle('changed', expAdj(x) !== expReq(x)); }
@@ -867,11 +1003,18 @@
         save(); tr.outerHTML = expRowHtml(x, state.stage === 'adj', fundOptions()); updateExpSum();
       }
       if (k === 'prev') e.target.value = fmt(x.prev);
+      if (e.target.dataset.f3 === 'price' && e.target.value) e.target.value = fmt(+e.target.value.replace(/[^\d.]/g, ''));
       if (k === 'dept') { renderExpenseFilters(); if (isLocked(x.dept)) toast(x.dept + '는 확정된 부서예요. 새 행은 확정 취소 후 추가하는 게 좋아요.'); }
     });
     tbl.addEventListener('click', (e) => {
       const act = e.target.dataset.act; if (!act) return;
       const id = e.target.closest('tr').dataset.id; const idx = state.expense.findIndex((x) => x.id === id);
+      if (act === 'to-f3') {
+        const x = state.expense[idx]; const st = e.target.dataset.stage; const v = C.evalFormula(x[F3[st].f]);
+        if (!x.memo && x[F3[st].f]) x.memo = '예전 식: ' + x[F3[st].f];
+        setF3(x, st, { price: v == null ? null : v, qty: 1, qtyU: '', cnt: 1, cntU: '회' });
+        save(); renderExpense(); toast('세 칸으로 바꿨어요. 예전 식은 메모에 남겨 두었어요.'); return;
+      }
       if (state.expense[idx].dept && isLocked(state.expense[idx].dept)) { toast('확정된 부서의 행이에요. 예산요구서 탭에서 확정을 취소한 뒤 고치세요.'); return; }
       if (act === 'del') {
         const [removed] = state.expense.splice(idx, 1); save(); renderExpense();
@@ -885,10 +1028,20 @@
       save(); renderExpense();
       const last = $('#exp-table tbody tr:last-child select[data-k=s]'); if (last) last.focus();
     };
+    $('#exp-context').addEventListener('click', (e) => {
+      const c = e.target.closest('[data-ctx],[data-dept]'); if (!c) return;
+      if (c.dataset.dept != null) { $('#exp-filter-dept').value = c.dataset.dept; renderExpense(); return; }
+      const a = c.dataset.ctx;
+      if (a === 'requests' || a === 'review') { focusIds = null; showTab(a); return; }
+      if (a === 'clear') { focusIds = null; renderExpense(); return; }
+      const name = $('#exp-filter-dept').value; const i = STATUS.findIndex((s) => s.k === statusOf(name));
+      const to = a === 'confirm' ? STATUS.length - 1 : a === 'next' ? i + 1 : i - 1;
+      if (setDeptStatus(name, to)) { save(); renderExpense(); toast(name + ': ' + STATUS[Math.max(0, Math.min(STATUS.length - 1, to))].label + (to >= STATUS.length - 1 ? ' · 이 부서 행은 이제 잠겨요.' : '')); }
+    });
     $('#stage-seg').addEventListener('click', (e) => { const b = e.target.closest('button[data-stage]'); if (!b) return; state.stage = b.dataset.stage; save(); renderExpense(); });
     ['#exp-search', '#exp-filter-dept', '#exp-filter-policy'].forEach((s) => $(s).addEventListener(s === '#exp-search' ? 'input' : 'change', renderExpense));
   }
-  const newExp = (o) => Object.assign({ id: uid(), p: '', u: '', s: '', item: '', cost: '', basis: '', reqF: '', adjF: '', prev: 0, dept: '', owner: '', fund: '일반재원', alloc: '', memo: '' }, o || {});
+  const newExp = (o) => { const e = Object.assign({ id: uid(), p: '', u: '', s: '', item: '', cost: '', basis: '', reqF: '', adjF: '', prev: 0, dept: '', owner: '', fund: '일반재원', alloc: '', memo: '' }, o || {}); syncF3(e); return e; };
   function seedAllocRows() {
     state.allocs.forEach((a) => { if (!state.expense.some((e) => e.alloc === a.name)) state.expense.push(newExp({ alloc: a.name, basis: a.name, reqF: fmt(a.amount) + '원', item: a.name.replace(/\s+/g, '').slice(0, 20) })); });
     save(); renderExpense(); toast(AS + ' 행을 만들었어요. 부서, 세부사업, 원가통계비목을 골라 주세요.');
@@ -900,7 +1053,7 @@
     const out = []; const rt = revTotal(); const et = expTotal(); const stageName = state.stage === 'adj' ? '조정액' : '요구액';
     if (!state.revenue.length) out.push({ lv: 'warn', msg: '세입이 비어 있어요.' });
     if (!state.expense.length) out.push({ lv: 'warn', msg: '세출이 비어 있어요.' });
-    if (rt !== et) out.push({ lv: 'bad', msg: '세입(' + fmt(rt) + '원)과 세출 ' + stageName + '(' + fmt(et) + '원)이 달라요. 차액 ' + fmt(rt - et) + '원' + (rt > et ? '을 더 편성하거나 예비비로 두세요.' : '만큼 세출을 줄이세요.') });
+    if (rt !== et) out.push({ go: 'expense', lv: 'bad', msg: '세입(' + fmt(rt) + '원)과 세출 ' + stageName + '(' + fmt(et) + '원)이 달라요. 차액 ' + fmt(rt - et) + '원' + (rt > et ? '을 더 편성하거나 예비비로 두세요.' : '만큼 세출을 줄이세요.') });
     else if (rt) out.push({ lv: 'ok', msg: '세입과 세출 ' + stageName + '이 ' + fmt(rt) + '원으로 같아요.' });
     const fr = {}; const fe = {};
     state.revenue.forEach((r) => { const f = revFund(r); fr[f] = (fr[f] || 0) + revAmount(r); });
@@ -911,7 +1064,7 @@
       else if (a > b) out.push({ lv: 'warn', msg: '[' + f + '] 세입 중 ' + fmt(a - b) + '원이 세출에 편성되지 않았어요.' });
     });
     const lim = bizLimit(state.school, guide); const biz = bizUsed();
-    if (biz > lim) out.push({ lv: 'bad', msg: '일반업무추진비 ' + fmt(biz) + '원이 한도 ' + fmt(lim) + '원을 넘어요.' });
+    if (biz > lim) out.push({ ids: state.expense.filter((e) => e.cost === '일반업무추진비').map((e) => e.id), lv: 'bad', msg: '일반업무추진비 ' + fmt(biz) + '원이 한도 ' + fmt(lim) + '원을 넘어요.' });
     else if (biz) out.push({ lv: 'ok', msg: '일반업무추진비 ' + fmt(biz) + '원 · 한도 ' + fmt(lim) + '원 이내' });
     const kr = guide.keyRules;
     if (kr && state.expense.length) {
@@ -924,33 +1077,45 @@
         : { lv: 'warn', msg: '학생자치 예산 ' + fmt(gov) + '원이 필수 ' + kr.studentGovPct + '%(' + fmt(govNeed) + '원)보다 ' + fmt(govNeed - gov) + '원 적어요. 학생회 공약이행비 편성도 권장돼요.' });
       const unitPrice = (f) => { const m = String(f || '').match(/([\d,]+)\s*원/); return m ? +m[1].replace(/,/g, '') : 0; };
       const meal = state.expense.filter((e) => /식사|다과|간담회/.test((e.item || '') + (e.basis || '')) && unitPrice(e.reqF) > kr.mealPerPerson);
-      if (meal.length) out.push({ lv: 'info', msg: '회의·간담회 식사 단가가 1인 ' + fmt(kr.mealPerPerson) + '원을 넘는 행 ' + meal.length + '개 (#' + meal.map((e) => state.expense.indexOf(e) + 1).slice(0, 15).join(', ') + ') — 넘기면 증빙에 사유를 적어야 해요.' });
+      if (meal.length) out.push({ ids: meal.map((e) => e.id), lv: 'info', msg: '회의·간담회 식사 단가가 1인 ' + fmt(kr.mealPerPerson) + '원을 넘는 행 ' + meal.length + '개 (#' + meal.map((e) => state.expense.indexOf(e) + 1).slice(0, 15).join(', ') + ') — 넘기면 증빙에 사유를 적어야 해요.' });
     }
     const linked = allocLinkedSums();
     const miss = state.allocs.filter((a) => !linked[a.name]); const short = state.allocs.filter((a) => linked[a.name] && linked[a.name] < a.amount);
     if (kr && state.expense.some((e) => e.fund === '목적사업비')) out.push({ lv: 'info', msg: '목적사업비 집행잔액이 ' + fmt(kr.residualNoReturn) + '원 미만이면 반납 없이 다른 용도로 쓸 수 있어요(2027 지침).' });
     if (kr) out.push({ lv: 'info', msg: '업무추진비·소모성 경비·간식비 같은 간접교육비는 최소로 편성하세요(2027 지침).' });
-    if (miss.length) out.push({ lv: 'warn', msg: '세출에 연결되지 않은 ' + AS + ' ' + miss.length + '개: ' + miss.map((a) => a.name).join(', ') });
-    if (short.length) out.push({ lv: 'warn', msg: '교부액보다 적게 편성된 ' + AS + ': ' + short.map((a) => a.name).join(', ') });
+    if (miss.length) out.push({ go: 'basicop', lv: 'warn', msg: '세출에 연결되지 않은 ' + AS + ' ' + miss.length + '개: ' + miss.map((a) => a.name).join(', ') });
+    if (short.length) out.push({ ids: state.expense.filter((e) => short.some((a) => a.name === e.alloc)).map((e) => e.id), lv: 'warn', msg: '교부액보다 적게 편성된 ' + AS + ': ' + short.map((a) => a.name).join(', ') });
     const no = (arr) => arr.map((e) => state.expense.indexOf(e) + 1).slice(0, 15).join(', ') + (arr.length > 15 ? ' 외' : '');
     const noSub = state.expense.filter((e) => !e.s); const noCost = state.expense.filter((e) => !e.cost);
     const badF = state.expense.filter((e) => (e.reqF && evalFormula(e.reqF) == null) || (e.adjF && evalFormula(e.adjF) == null));
     const zero = state.expense.filter((e) => !expCur(e));
-    if (noSub.length) out.push({ lv: 'bad', msg: '세부사업이 빈 행 ' + noSub.length + '개 (#' + no(noSub) + ')' });
-    if (noCost.length) out.push({ lv: 'bad', msg: '원가통계비목이 빈 행 ' + noCost.length + '개 (#' + no(noCost) + ')' });
-    if (badF.length) out.push({ lv: 'bad', msg: '계산할 수 없는 산출식 ' + badF.length + '개 (#' + no(badF) + ')' });
-    if (zero.length) out.push({ lv: 'warn', msg: '금액이 0원인 행 ' + zero.length + '개 (#' + no(zero) + ')' });
-    if (state.revenue.some((r) => !r.code)) out.push({ lv: 'bad', msg: '과목이 빈 세입 행이 있어요.' });
+    if (noSub.length) out.push({ ids: noSub.map((e) => e.id), lv: 'bad', msg: '세부사업이 빈 행 ' + noSub.length + '개 (#' + no(noSub) + ')' });
+    if (noCost.length) out.push({ ids: noCost.map((e) => e.id), lv: 'bad', msg: '원가통계비목이 빈 행 ' + noCost.length + '개 (#' + no(noCost) + ')' });
+    if (badF.length) out.push({ ids: badF.map((e) => e.id), lv: 'bad', msg: '계산할 수 없는 산출식 ' + badF.length + '개 (#' + no(badF) + ')' });
+    if (zero.length) out.push({ ids: zero.map((e) => e.id), lv: 'warn', msg: '금액이 0원인 행 ' + zero.length + '개 (#' + no(zero) + ')' });
+    if (state.revenue.some((r) => !r.code)) out.push({ go: 'revenue', lv: 'bad', msg: '과목이 빈 세입 행이 있어요.' });
     const ds = deptStats().filter((d) => d.rows.length || d.revRows.length); const unconf = ds.filter((d) => d.status !== 'confirmed');
-    if (unconf.length) out.push({ lv: 'info', msg: '확정되지 않은 부서 요구서 ' + unconf.length + '개: ' + unconf.map((d) => d.name + '(' + d.statusLabel + ')').join(', ') });
+    if (unconf.length) out.push({ go: 'requests', lv: 'info', msg: '확정되지 않은 부서 요구서 ' + unconf.length + '개: ' + unconf.map((d) => d.name + '(' + d.statusLabel + ')').join(', ') });
     const hasPrev = state.expense.some((e) => +e.prev);
     const fresh = state.expense.filter((e) => !(+e.prev) && expCur(e) && e.item && e.s);
-    if (hasPrev && fresh.length) out.push({ lv: 'info', msg: '전년도 예산이 없는 세부항목 ' + fresh.length + '개 — K-에듀파인에 먼저 만들어야 할 수 있어요.' });
+    if (hasPrev && fresh.length) out.push({ ids: fresh.map((e) => e.id), lv: 'info', msg: '전년도 예산이 없는 세부항목 ' + fresh.length + '개 — K-에듀파인에 먼저 만들어야 할 수 있어요.' });
     const big = state.expense.filter((e) => +e.prev && Math.abs(expCur(e) - e.prev) >= 1000000 && Math.abs(expCur(e) - e.prev) / e.prev >= 0.5);
-    if (big.length) out.push({ lv: 'info', msg: '전년 대비 50% 이상·100만원 이상 바뀐 행 ' + big.length + '개 (#' + no(big) + ')' });
+    if (big.length) out.push({ ids: big.map((e) => e.id), lv: 'info', msg: '전년 대비 50% 이상·100만원 이상 바뀐 행 ' + big.length + '개 (#' + no(big) + ')' });
     const reserve = sum(state.expense.filter((e) => e.cost === '예비비'), expCur);
     out.push({ lv: 'info', msg: reserve ? '예비비 ' + fmt(reserve) + '원 (세출의 ' + (et ? ((reserve / et) * 100).toFixed(1) : 0) + '%)' : '예비비가 없어요. 학교 여건에 맞게 검토하세요.' });
     return out;
+  }
+  // 점검 결과를 누르면: 그 행들만 세출 표에 모아 보여 주거나, 고칠 화면으로 가요
+  let lastChecks = [];
+  let focusIds = null;
+  function goCheck(i) {
+    const c = lastChecks[i]; if (!c) return;
+    if (c.ids && c.ids.length) {
+      focusIds = { ids: new Set(c.ids), label: c.msg.replace(/\s*\(#.*$/, '').replace(/ —.*$/, '') };
+      $('#exp-search').value = ''; $('#exp-filter-dept').value = ''; $('#exp-filter-policy').value = '';
+      showTab('expense');
+      const first = $('#exp-table tbody tr[data-id]'); if (first) { first.classList.add('flash'); setTimeout(() => first.classList.remove('flash'), 1600); }
+    } else if (c.go) showTab(c.go);
   }
   function renderReview() {
     const rt = revTotal(); const et = expTotal(); const prevT = sum(state.expense, (e) => +e.prev);
@@ -958,7 +1123,9 @@
     $('#kpis').innerHTML = [['세입 합계', fmt(rt)], ['세출 합계 · ' + (state.stage === 'adj' ? '조정' : '요구'), fmt(et)], ['차액', fmt(rt - et), rt === et ? 'ok' : 'bad'], ['전년 대비', prevT ? (((et - prevT) / prevT) * 100).toFixed(1) + '%' : '—'], ['확인 필요', nBad ? '오류 ' + nBad + '건' : '오류 없음', nBad ? 'bad' : 'ok']]
       .map(([l, v, c]) => '<div class="stat ' + (c || '') + '"><b>' + v + '</b><span>' + l + '</span></div>').join('');
     const icon = { bad: '!', warn: '!', info: 'i', ok: ICON.check };
-    $('#check-list').innerHTML = checks.map((c) => '<li class="' + c.lv + '"><span class="ci">' + icon[c.lv] + '</span>' + esc(c.msg) + '</li>').join('');
+    lastChecks = checks;
+    $('#check-list').innerHTML = checks.map((c, i) => { const go = (c.ids && c.ids.length) || c.go;
+      return '<li class="' + c.lv + (go ? ' go' : '') + '"' + (go ? ' data-check="' + i + '" role="button" tabindex="0" title="눌러서 고칠 곳으로 가기"' : '') + '><span class="ci">' + icon[c.lv] + '</span><span class="cm">' + esc(c.msg) + '</span>' + (go ? '<span class="go-arrow">' + (c.ids && c.ids.length ? c.ids.length + '행 보기 ' : '고치러 가기 ') + '›</span>' : '') + '</li>'; }).join('');
     const pol = guide.programs.map((p) => { const rows = state.expense.filter((e) => (subMeta(e.s) || {}).p === p.name); return { name: p.name, prev: sum(rows, (e) => +e.prev), req: sum(rows, expReq), adj: sum(rows, expAdj) }; });
     const unknown = state.expense.filter((e) => !subMeta(e.s));
     if (unknown.length) pol.push({ name: '(세부사업 미지정)', prev: sum(unknown, (e) => +e.prev), req: sum(unknown, expReq), adj: sum(unknown, expAdj) });
@@ -1118,9 +1285,12 @@
   const renders = { progress: renderProgress, requests: renderRequests, basicop: renderBasicOp, revenue: renderRevenue, expense: renderExpense, review: renderReview, settings: renderSettings };
   let curTab = 'progress';
   function showTab(t) {
+    // 기본운영비는 세입 화면 안으로 합쳤어요(펼친 상태로 열기)
+    if (t === 'basicop') { t = 'revenue'; const f = $('#bo-fold'); if (f) f.open = true; }
     if (!renders[t]) t = 'progress';
     curTab = t;
     $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+    $('#btn-settings').classList.toggle('on', t === 'settings');
     $$('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
     renders[t]();
     try { sessionStorage.setItem('honam-tab', t); } catch (e) { /* 무시 */ }
@@ -1138,8 +1308,10 @@
 
   function init() {
     $('#alloc-title').textContent = AN; $('#alloc-sum-title').textContent = AS + ' 편성 현황';
+    state.expense.forEach(syncF3); // 산출식 세 칸 값을 채워 둬요(온라인 요구서와 같은 형식)
     renderHeader();
     bindProgress(); bindRequests(); bindBasicOp(); bindRevenue(); bindExpense(); bindSettings();
+    $('#btn-settings').addEventListener('click', () => showTab('settings'));
     $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
     // 로고: 처음 화면(편성 진행)으로, 다음 할 일 단계를 열어 둬요.
     $('#brand').addEventListener('click', (e) => {
@@ -1147,6 +1319,17 @@
       const nx = S.STEPS.find((x) => !stepDone(x)); if (nx) { state.selStep = nx.id; save(); }
       showTab('progress');
     });
+    $('#btn-undo').onclick = undo; $('#btn-redo').onclick = redo;
+    document.addEventListener('keydown', (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase(); if (k !== 'z' && k !== 'y') return;
+      // 글자를 고치는 중이면 입력칸 자체의 되돌리기를 써요
+      const a = document.activeElement;
+      if (a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/checkbox|radio|file|button/.test(a.type)))) return;
+      e.preventDefault();
+      if (k === 'y' || e.shiftKey) redo(); else undo();
+    });
+    hist.last = snap(); updateUndoButtons();
     window.addEventListener('popstate', () => { const h = location.hash.slice(1); if (renders[h] && h !== curTab) showTab(h); });
     let theme = 'system';
     try { theme = localStorage.getItem('honam-theme') || 'system'; } catch (e) { /* 무시 */ }
@@ -1183,6 +1366,8 @@
     $('#btn-export-req2').onclick = () => exportRequestForm();
     $('#file-req').addEventListener('change', (e) => { importRequests(Array.from(e.target.files)); e.target.value = ''; });
     $('#btn-rollover').onclick = rollover;
+    $('#check-list').addEventListener('click', (e) => { const li = e.target.closest('[data-check]'); if (li) goCheck(+li.dataset.check); });
+    $('#check-list').addEventListener('keydown', (e) => { const li = e.target.closest('[data-check]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); goCheck(+li.dataset.check); } });
     $('#btn-print').onclick = () => { showTab('review'); setTimeout(() => window.print(), 100); };
     $('#btn-reset').onclick = () => { if (confirm('이 브라우저의 작업을 지우고 처음부터 시작할까요?')) { state = defaultState(); save(); renderAll(); toast('초기화했어요.'); } };
     $('#doc-close').onclick = closeDoc; $('#doc-hwpx').onclick = downloadHwpx; $('#doc-print').onclick = printDoc;
