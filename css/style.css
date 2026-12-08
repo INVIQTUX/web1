@@ -766,3 +766,14 @@ details[open] > summary .fold-more[data-open]::before { content: attr(data-open)
 .req-table tr.req-row.s-confirmed td:first-child b { color: var(--green, #34c759); }
 .prev-card.flash { animation: prev-flash 1.4s ease; }
 @keyframes prev-flash { 0%, 60% { box-shadow: 0 0 0 3px var(--blue); } 100% { box-shadow: none; } }
+
+/* 세출 행 끌기 */
+#exp-table .c-idx { white-space: nowrap; }
+#exp-table .grip { display: inline-block; width: 12px; margin-right: 2px; color: var(--text-3); cursor: grab; touch-action: none; user-select: none; letter-spacing: -3px; font-size: 12px; opacity: .3; }
+#exp-table tr:hover .grip { opacity: 1; }
+#exp-table .grip:hover { color: var(--blue); }
+@media (hover: none) { #exp-table .grip { opacity: .8; width: 20px; font-size: 15px; } }
+#exp-table tr.dragging td { opacity: .45; }
+body.rq-dragging, body.rq-dragging * { cursor: grabbing !important; user-select: none; }
+.drop-line { position: fixed; z-index: 400; height: 3px; border-radius: 2px; background: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent); pointer-events: none; }
+.drop-line::before { content: ''; position: absolute; left: -4px; top: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--blue); }

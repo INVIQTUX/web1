@@ -39,6 +39,7 @@
       watchRows(y, dept, cb) { return watch(() => cb(Object.entries(yr(y).rows).map(([id, r]) => Object.assign({ id }, r)).filter((r) => !dept || r.dept === dept))); },
       async addRows(y, list) { const ids = list.map((r) => { const id = r.id || uid(); const o = Object.assign({}, r, { updatedBy: me.email, updatedAt: now() }); delete o.id; yr(y).rows[id] = o; return id; }); commit(); return ids; },
       async updateRow(y, id, patch) { const r = yr(y).rows[id]; if (!r) return; Object.assign(r, patch, { updatedBy: me.email, updatedAt: now() }); commit(); },
+      async updateRows(y, list) { list.forEach(([id, patch]) => { const r = yr(y).rows[id]; if (r) Object.assign(r, patch, { updatedBy: me.email, updatedAt: now() }); }); commit(); },
       async deleteRows(y, ids) { ids.forEach((id) => delete yr(y).rows[id]); commit(); },
       watchStatus(y, cb) { return watch(() => cb(Object.assign({}, yr(y).status))); },
       async setStatus(y, dept, data) { yr(y).status[dept] = Object.assign({}, yr(y).status[dept], data, { by: me.email, at: now() }); commit(); },
@@ -107,6 +108,13 @@
         return ids;
       },
       async updateRow(y, id, patch) { await F.updateDoc(F.doc(fs, 'years', String(y), 'rows', id), Object.assign({}, patch, { updatedBy: me(), updatedAt: F.serverTimestamp() })); },
+      async updateRows(y, list) {
+        for (let i = 0; i < list.length; i += 400) {
+          const b = F.writeBatch(fs);
+          list.slice(i, i + 400).forEach(([id, patch]) => b.update(F.doc(fs, 'years', String(y), 'rows', id), Object.assign({}, patch, { updatedBy: me(), updatedAt: F.serverTimestamp() })));
+          await b.commit();
+        }
+      },
       async deleteRows(y, ids) { const b = F.writeBatch(fs); ids.forEach((id) => b.delete(F.doc(fs, 'years', String(y), 'rows', id))); await b.commit(); },
       watchStatus(y, cb, err, dept) {
         if (dept) return F.onSnapshot(F.doc(fs, 'years', String(y), 'status', dept), (d) => cb(d.exists() ? { [dept]: d.data() } : {}), err);
