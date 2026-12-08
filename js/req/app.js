@@ -44,7 +44,14 @@
   const editable = (id) => st.admin || statusOf(id) === 'draft';
 
   /* ---------------- 공통 ---------------- */
+  const toastActs = {};
   function toast(msg, action) {
+    // 같은 탭 안 창일 때는 편성 도우미 화면에 띄워요(창이 길어 아래 알림이 화면 밖에 있을 수 있어서)
+    if (EMBED && !document.body.classList.contains('rq-sheet')) {
+      const id = String(Date.now()) + Math.random(); if (action) toastActs[id] = action.fn;
+      tellParent({ rq: 'toast', msg, label: action ? action.label : '', id });
+      return;
+    }
     const t = $('#toast');
     t.innerHTML = '<span>' + esc(msg) + '</span>' + (action ? '<button class="link">' + esc(action.label) + '</button>' : '');
     t.classList.add('show');
@@ -197,6 +204,12 @@
     $('#dv-guide').hidden = st.admin;
     if (!v) return;
     if (v === 'all') renderAll(); else if (v === 'admin') renderAdmin(); else { if (sheet) renderAll(); renderDept(v); }
+    if (isDept && v !== lastView && openChatDefault) openChatDefault();
+    lastView = v;
+    // 부서마다 창 색을 아주 옅게 다르게(어느 부서 창인지 한눈에)
+    const di = depts().findIndex((d) => d.id === v);
+    document.body.style.setProperty('--dept-hue', di >= 0 ? String((di * 137 + 250) % 360) : '');
+    document.body.classList.toggle('dept-tint', isDept && di >= 0);
     measureBars(); placeChat();
     renderTabs();
   }
@@ -504,9 +517,18 @@
   }
 
   // 편성 도우미 세출 탭에서 부서가 정해진 행을 부서별 요구서의 시작 행으로 넣는다
-  async function seedFromAdmin() {
+  async function seedFromAdmin(skipAsk) {
     const a = adminState();
     const expense = (a && a.expense) || [];
+    if (!expense.length) {
+      toast('작년 예산 자료가 아직 없어요. 먼저 에듀파인 세출예산명세서나 사업관리카드 엑셀을 올려 주세요.', EMBED ? { label: '작년 자료 올리기', fn: () => tellParent({ rq: 'req-mode', mode: 'offline' }) } : null);
+      return;
+    }
+    if (!skipAsk) {
+      const byName0 = new Set(depts().map((d) => C.key(d.name)));
+      const loose = expense.filter((e) => !byName0.has(C.key(e.dept)) && (e.s || e.item));
+      if (loose.length) { openDeptPicker(loose, expense); return; }
+    }
     publishPrevCosts();
     const byName = {}; depts().forEach((d) => (byName[C.key(d.name)] = d.id));
     const bySrc = {}; st.rows.forEach((r) => { if (r.srcId) bySrc[r.srcId] = r; });
@@ -546,8 +568,7 @@
       if (r.deleted || r.cost || filled.has(r.id) || statusOf(r.dept) !== 'draft' || !(r.s || r.item || r.basis)) return;
       const g = suggest(r); if (g && g.cost) fills.push([r.id, { cost: g.cost, costAuto: true, costCheck: !!g.check, costWhy: g.why || '' }]);
     });
-    if (!list.length && !fills.length && !expense.length) { toast('이 브라우저의 편성 도우미에 작년 예산이 없어요. 편성 도우미 → 예산요구서(엑셀 · 구글 시트) → 작년 세출예산명세서 올리기를 먼저 해 주세요.'); return; }
-    if (!list.length && !fills.length) { toast('새로 넣을 줄이 없어요' + (noDept ? ' (부서가 정해지지 않은 ' + noDept + '줄은 건너뜀)' : '') + '.'); return; }
+    if (!list.length && !fills.length) { toast('이미 다 채워져 있어요. 새로 넣을 줄이 없어요' + (noDept ? ' (부서를 안 정한 ' + noDept + '줄은 건너뜀)' : '') + '.'); return; }
     const order = {}; list.forEach((r) => { order[r.dept] = (order[r.dept] || Math.max(0, ...deptRows(r.dept).map((x) => x.order || 0))) + 1; r.order = order[r.dept]; });
     try {
       if (list.length) await store.addRows(st.year, list);
@@ -555,6 +576,40 @@
       toast((list.length ? list.length + '줄을 부서별 요구서에 넣었어요.' : '') + (fills.length ? (list.length ? ' ' : '') + '이미 있던 ' + fills.length + '줄의 빈 칸(원가통계비목·단위 등)을 채웠어요.' : '') + (need ? ' 산출식을 3칸으로 못 나눈 ' + need + '줄은 "다시 입력" 표시가 있어요.' : '') + (noDept ? ' 부서가 정해지지 않은 ' + noDept + '줄은 건너뛰었어요.' : ''));
     } catch (e) { fail(e); }
   }
+
+  /** 작년 행에 부서가 없을 때: 세부사업마다 부서를 한 번에 정해요(사업관리카드·명세서에는 부서가 없어서) */
+  function openDeptPicker(loose, expense) {
+    const groups = new Map();
+    loose.forEach((e) => { const k = C.key(e.s || e.item); const g = groups.get(k) || { name: e.s || e.item, n: 0, sum: 0 }; g.n++; g.sum += +e.prev || 0; groups.set(k, g); });
+    // 짐작: 같은 세부사업에 이미 부서가 있는 줄(세출 탭·온라인 요구서)
+    const guess = {}; const names = depts().map((d) => d.name);
+    expense.forEach((e) => { if (e.dept && names.includes(e.dept)) guess[C.key(e.s)] = guess[C.key(e.s)] || e.dept; });
+    st.rows.forEach((r) => { if (live(r) && r.s) guess[C.key(r.s)] = guess[C.key(r.s)] || deptName(r.dept); });
+    const opts = (k) => '<option value="">(나중에)</option>' + names.map((n) => '<option' + (guess[k] === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+    const list = [...groups.entries()].sort((a, b) => b[1].sum - a[1].sum);
+    const m = $('#dp-modal');
+    $('#dp-list').innerHTML = list.map(([k, g]) => '<tr data-name="' + esc(g.name) + '"><td>' + esc(g.name) + '</td><td class="num">' + g.n + '줄</td><td class="num">' + fmt(g.sum) + '</td><td><select>' + opts(k) + '</select></td></tr>').join('');
+    $('#dp-count').textContent = '세부사업 ' + list.length + '개 · ' + loose.length + '줄';
+    m.hidden = false; tellParent({ rq: 'modal', open: true });
+    const close = () => { m.hidden = true; if (!document.body.classList.contains('rq-sheet')) tellParent({ rq: 'modal', open: false }); };
+    $('#dp-cancel').onclick = close;
+    $('#dp-skip').onclick = () => { close(); seedFromAdmin(true); };
+    $('#dp-ok').onclick = () => {
+      const map = {}; document.querySelectorAll('#dp-list tr').forEach((tr) => { const v = tr.querySelector('select').value; if (v) map[tr.dataset.name] = v; });
+      if (!Object.keys(map).length) { close(); seedFromAdmin(true); return; }
+      if (!EMBED) { toast('편성 도우미 안의 예산요구서 탭에서 해 주세요(부서는 세출 탭에 저장돼요).'); return; }
+      $('#dp-ok').disabled = true;
+      pendingDepts = () => { $('#dp-ok').disabled = false; close(); seedFromAdmin(true); };
+      tellParent({ rq: 'set-depts', map });
+    };
+  }
+  let pendingDepts = null;
+  let openChatDefault = null; let lastView = '';
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.rq === 'toast-act' && toastActs[e.data.id]) { toastActs[e.data.id](); delete toastActs[e.data.id]; }
+    if (e.data.rq === 'depts-set' && pendingDepts) { const f = pendingDepts; pendingDepts = null; f(); }
+  });
 
   // 편성 도우미(index.html)로 보내기: 같은 사이트 브라우저 저장소를 통해 넘기고, 편성 도우미가 열릴 때 반영
   function sendToAdmin() {
@@ -699,8 +754,10 @@
     $('#pv-approval').oninput = () => ($('#pv-paper').innerHTML = printHtml(st.view, $('#pv-approval').value));
     $('#pv-print').onclick = doPrint;
     const CHAT_KEY = 'honam-req-chat-open';
-    const setChat = (open) => { $('.rq-body').classList.toggle('chat-open', open); localStorage.setItem(CHAT_KEY, open ? '1' : '0'); if (open) { const last = st.chat.slice(-1)[0]; if (last) localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; renderTabs(); renderChatBadge(); tellUnread(); if (document.body.classList.contains('rq-sheet')) renderAll(); } };
-    setChat(localStorage.getItem(CHAT_KEY) != null ? localStorage.getItem(CHAT_KEY) === '1' : window.innerWidth >= 1700);
+    const setChat = (open) => { $('.rq-body').classList.toggle('chat-open', open); $('#dv-chat-btn').classList.toggle('on', open); $('#dv-chat-btn').setAttribute('aria-pressed', open ? 'true' : 'false'); localStorage.setItem(CHAT_KEY, open ? '1' : '0'); if (open) { const last = st.chat.slice(-1)[0]; if (last) localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; renderTabs(); renderChatBadge(); tellUnread(); if (document.body.classList.contains('rq-sheet')) renderAll(); } };
+    // 부서 창을 열 때마다 대화방은 기본으로 열려 있어요(닫으면 그 창에서만 닫혀요)
+    openChatDefault = () => { setChat(true); placeChat(); };
+    setChat(true);
     $('#dv-chat-btn').onclick = () => { setChat(!$('.rq-body').classList.contains('chat-open')); placeChat(); };
     bindChatWindow();
     $('#dv-chat-close').onclick = () => setChat(false);
@@ -717,7 +774,7 @@
       const d = b.closest('tr').dataset.d;
       store.setStatus(st.year, d, { state: b.dataset.act === 'confirm' ? 'confirmed' : 'draft' }).then(() => toast(deptName(d) + ': ' + (b.dataset.act === 'confirm' ? '확정했어요. 이제 잠겨요.' : '다시 고칠 수 있게 돌려보냈어요.')), fail);
     });
-    $('#av-seed').onclick = seedFromAdmin;
+    $('#av-seed').onclick = () => seedFromAdmin(false);
     $('#av-send').onclick = sendToAdmin;
 
     // 관리

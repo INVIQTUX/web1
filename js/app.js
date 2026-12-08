@@ -1556,6 +1556,20 @@
     if (!state.savedAt) save();
     importOnline();
     window.addEventListener('storage', (e) => { if (e.key === HANDOFF_KEY && e.newValue) importOnline(); });
+    // 온라인 요구서(같은 탭 안 창)가 보내는 부탁: 알림 띄우기, 세부사업별 부서 정하기
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin || !e.data || !e.data.rq || !e.source) return;
+      const reply = (m) => { try { e.source.postMessage(Object.assign({ rq: '' }, m), location.origin); } catch (er) { /* 무시 */ } };
+      if (e.data.rq === 'toast') toast(e.data.msg, e.data.label ? { label: e.data.label, fn: () => reply({ rq: 'toast-act', id: e.data.id }) } : null);
+      if (e.data.rq === 'set-depts') {
+        const map = {}; Object.entries(e.data.map || {}).forEach(([k, v]) => (map[pbKey(k)] = v)); let n = 0;
+        state.expense.forEach((x) => { const d = map[pbKey(x.s || x.item)]; if (d && !x.dept && !isLocked(d)) { x.dept = d; n++; } });
+        save(); try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (er) { /* 무시 */ }
+        if (curTab === 'expense') renderExpense();
+        reply({ rq: 'depts-set', n });
+      }
+      if (e.data.rq === 'req-mode') { const b = document.querySelector('[data-req-mode="' + e.data.mode + '"]'); if (b) b.click(); }
+    });
     window.addEventListener('focus', importOnline);
   }
   window.__app = { get state() { return state; }, runChecks, boResult, revTotal, expTotal, deptStats, progress };
