@@ -44,7 +44,14 @@
   const editable = (id) => st.admin || statusOf(id) === 'draft';
 
   /* ---------------- 공통 ---------------- */
+  const toastActs = {};
   function toast(msg, action) {
+    // 같은 탭 안 창일 때는 편성 도우미 화면에 띄워요(창이 길어 아래 알림이 화면 밖에 있을 수 있어서)
+    if (EMBED && !document.body.classList.contains('rq-sheet')) {
+      const id = String(Date.now()) + Math.random(); if (action) toastActs[id] = action.fn;
+      tellParent({ rq: 'toast', msg, label: action ? action.label : '', id });
+      return;
+    }
     const t = $('#toast');
     t.innerHTML = '<span>' + esc(msg) + '</span>' + (action ? '<button class="link">' + esc(action.label) + '</button>' : '');
     t.classList.add('show');
@@ -197,6 +204,12 @@
     $('#dv-guide').hidden = st.admin;
     if (!v) return;
     if (v === 'all') renderAll(); else if (v === 'admin') renderAdmin(); else { if (sheet) renderAll(); renderDept(v); }
+    if (isDept && v !== lastView && openChatDefault) openChatDefault();
+    lastView = v;
+    // 부서마다 창 색을 아주 옅게 다르게(어느 부서 창인지 한눈에)
+    const di = depts().findIndex((d) => d.id === v);
+    document.body.style.setProperty('--dept-hue', di >= 0 ? String((di * 137 + 250) % 360) : '');
+    document.body.classList.toggle('dept-tint', isDept && di >= 0);
     measureBars(); placeChat();
     renderTabs();
   }
@@ -488,25 +501,53 @@
   }
 
   /* ================= 전체 현황 ================= */
+  const peopleOf = (id) => st.allowList.filter((x) => (x.depts || []).includes(id));
+  /** 부서·부서장·담당자 목록(에듀파인 사업담당 권한 줄 때 참고) */
+  function peopleTable() {
+    const out = [['부서', '부서장', '담당자', '이메일']];
+    depts().forEach((d) => { const ps = peopleOf(d.id); if (!ps.length) out.push([d.name, d.head || '', '(미지정)', '']); ps.forEach((x) => out.push([d.name, d.head || '', x.name || '', x.email])); });
+    return out;
+  }
+  function renderPeople(list) {
+    const el = $('#av-people'); if (!el) return;
+    const miss = list.filter((x) => !x.people.length);
+    el.className = 'rq-people' + (miss.length ? ' warn' : '');
+    el.innerHTML = '<div><b>담당자</b> ' + (list.length - miss.length) + '/' + list.length + '개 부서 지정됨' +
+      (miss.length ? ' · <span class="bad-text">아직 없는 부서: ' + miss.map((x) => esc(x.d.name)).join(', ') + '</span>' : '') +
+      '<div class="muted small">담당자만 그 부서 요구서를 쓸 수 있어요. 나중에 에듀파인 사업담당 권한을 줄 때도 이 목록을 보세요.</div></div>' +
+      '<div class="actions">' + (miss.length ? '<a class="btn small primary" href="#admin">관리에서 정하기</a>' : '') +
+      '<button class="btn small" data-pp="copy" title="엑셀에 바로 붙여 넣을 수 있게 복사해요">목록 복사</button><button class="btn small ghost" data-pp="csv" title="엑셀에서 열리는 파일로 받아요">파일로 받기</button></div>';
+  }
   function renderAll() {
-    const list = depts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amt(r), 0), p: rows.reduce((a, r) => a + (+r.prev || 0), 0), s: statusOf(d.id), people: st.allowList.filter((x) => (x.depts || []).includes(d.id)).length }; });
+    const list = depts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amt(r), 0), p: rows.reduce((a, r) => a + (+r.prev || 0), 0), s: statusOf(d.id), people: peopleOf(d.id) }; });
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0);
     $('#av-stats').innerHTML = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (T - P > 0 ? 'up' : T - P < 0 ? 'down' : '') + '">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</span>', '작년보다');
-    $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th class="num">담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
+    renderPeople(list);
+    const who2 = (ps) => ps.length ? '<span title="' + esc(ps.map((x) => (x.name || '') + ' ' + x.email).join('\n')) + '">' + esc(ps.slice(0, 2).map((x) => x.name || x.email.split('@')[0]).join(', ')) + (ps.length > 2 ? ' 외 ' + (ps.length - 2) : '') + '</span>' : '<a class="pill need" href="#admin" data-stop="1">미지정</a>';
+    $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th>담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
       list.map((x) => {
         const last = x.rows.map((r) => r.updatedAt || '').sort().slice(-1)[0];
         const lastBy = last ? (x.rows.find((r) => r.updatedAt === last) || {}).updatedBy : '';
         const who = lastBy ? (st.allowList.find((a) => a.email === lastBy) || {}).name || lastBy : '';
-        return '<tr data-d="' + x.d.id + '"><td><a href="#' + x.d.id + '"><b>' + esc(x.d.name) + '</b></a>' + (st.unread[x.d.id] ? ' <em class="badge" title="안 읽은 대화 ' + st.unread[x.d.id] + '개">💬 ' + st.unread[x.d.id] + '</em>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="num">' + (x.people || '<span class="bad-text">0</span>') + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
+        return '<tr data-d="' + x.d.id + '"><td><a href="#' + x.d.id + '"><b>' + esc(x.d.name) + '</b></a>' + (st.unread[x.d.id] ? ' <em class="badge" title="안 읽은 대화 ' + st.unread[x.d.id] + '개">💬 ' + st.unread[x.d.id] + '</em>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="who">' + who2(x.people) + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
           '<td><span class="pill ' + STATUS[x.s][1] + '">' + STATUS[x.s][0] + '</span></td><td class="muted small">' + (last ? esc(who) + ' · ' + new Date(last).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</td>' +
           '<td class="actions">' + (x.s === 'submitted' ? '<button class="btn small primary" data-act="confirm">확정</button><button class="btn small ghost" data-act="draft">돌려보내기</button>' : x.s === 'confirmed' ? '<button class="btn small ghost" data-act="draft">확정 취소</button>' : '') + '</td></tr>';
       }).join('') + '</tbody><tfoot><tr><td colspan="4">합계</td><td class="num"><b>' + fmt(T) + '</b></td><td class="num">' + fmt(P) + '</td><td class="num">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</td><td colspan="3"></td></tr></tfoot>';
   }
 
   // 편성 도우미 세출 탭에서 부서가 정해진 행을 부서별 요구서의 시작 행으로 넣는다
-  async function seedFromAdmin() {
+  async function seedFromAdmin(skipAsk) {
     const a = adminState();
     const expense = (a && a.expense) || [];
+    if (!expense.length) {
+      toast('작년 예산 자료가 아직 없어요. 먼저 에듀파인 세출예산명세서나 사업관리카드 엑셀을 올려 주세요.', EMBED ? { label: '작년 자료 올리는 곳 보기', fn: () => tellParent({ rq: 'show-prev' }) } : null);
+      return;
+    }
+    if (!skipAsk) {
+      const byName0 = new Set(depts().map((d) => C.key(d.name)));
+      const loose = expense.filter((e) => !byName0.has(C.key(e.dept)) && (e.s || e.item));
+      if (loose.length) { openDeptPicker(loose, expense); return; }
+    }
     publishPrevCosts();
     const byName = {}; depts().forEach((d) => (byName[C.key(d.name)] = d.id));
     const bySrc = {}; st.rows.forEach((r) => { if (r.srcId) bySrc[r.srcId] = r; });
@@ -546,8 +587,7 @@
       if (r.deleted || r.cost || filled.has(r.id) || statusOf(r.dept) !== 'draft' || !(r.s || r.item || r.basis)) return;
       const g = suggest(r); if (g && g.cost) fills.push([r.id, { cost: g.cost, costAuto: true, costCheck: !!g.check, costWhy: g.why || '' }]);
     });
-    if (!list.length && !fills.length && !expense.length) { toast('이 브라우저의 편성 도우미에 작년 예산이 없어요. 편성 도우미 → 예산요구서(엑셀 · 구글 시트) → 작년 세출예산명세서 올리기를 먼저 해 주세요.'); return; }
-    if (!list.length && !fills.length) { toast('새로 넣을 줄이 없어요' + (noDept ? ' (부서가 정해지지 않은 ' + noDept + '줄은 건너뜀)' : '') + '.'); return; }
+    if (!list.length && !fills.length) { toast('이미 다 채워져 있어요. 새로 넣을 줄이 없어요' + (noDept ? ' (부서를 안 정한 ' + noDept + '줄은 건너뜀)' : '') + '.'); return; }
     const order = {}; list.forEach((r) => { order[r.dept] = (order[r.dept] || Math.max(0, ...deptRows(r.dept).map((x) => x.order || 0))) + 1; r.order = order[r.dept]; });
     try {
       if (list.length) await store.addRows(st.year, list);
@@ -555,6 +595,40 @@
       toast((list.length ? list.length + '줄을 부서별 요구서에 넣었어요.' : '') + (fills.length ? (list.length ? ' ' : '') + '이미 있던 ' + fills.length + '줄의 빈 칸(원가통계비목·단위 등)을 채웠어요.' : '') + (need ? ' 산출식을 3칸으로 못 나눈 ' + need + '줄은 "다시 입력" 표시가 있어요.' : '') + (noDept ? ' 부서가 정해지지 않은 ' + noDept + '줄은 건너뛰었어요.' : ''));
     } catch (e) { fail(e); }
   }
+
+  /** 작년 행에 부서가 없을 때: 세부사업마다 부서를 한 번에 정해요(사업관리카드·명세서에는 부서가 없어서) */
+  function openDeptPicker(loose, expense) {
+    const groups = new Map();
+    loose.forEach((e) => { const k = C.key(e.s || e.item); const g = groups.get(k) || { name: e.s || e.item, n: 0, sum: 0 }; g.n++; g.sum += +e.prev || 0; groups.set(k, g); });
+    // 짐작: 같은 세부사업에 이미 부서가 있는 줄(세출 탭·온라인 요구서)
+    const guess = {}; const names = depts().map((d) => d.name);
+    expense.forEach((e) => { if (e.dept && names.includes(e.dept)) guess[C.key(e.s)] = guess[C.key(e.s)] || e.dept; });
+    st.rows.forEach((r) => { if (live(r) && r.s) guess[C.key(r.s)] = guess[C.key(r.s)] || deptName(r.dept); });
+    const opts = (k) => '<option value="">(나중에)</option>' + names.map((n) => '<option' + (guess[k] === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+    const list = [...groups.entries()].sort((a, b) => b[1].sum - a[1].sum);
+    const m = $('#dp-modal');
+    $('#dp-list').innerHTML = list.map(([k, g]) => '<tr data-name="' + esc(g.name) + '"><td>' + esc(g.name) + '</td><td class="num">' + g.n + '줄</td><td class="num">' + fmt(g.sum) + '</td><td><select>' + opts(k) + '</select></td></tr>').join('');
+    $('#dp-count').textContent = '세부사업 ' + list.length + '개 · ' + loose.length + '줄';
+    m.hidden = false; tellParent({ rq: 'modal', open: true });
+    const close = () => { m.hidden = true; if (!document.body.classList.contains('rq-sheet')) tellParent({ rq: 'modal', open: false }); };
+    $('#dp-cancel').onclick = close;
+    $('#dp-skip').onclick = () => { close(); seedFromAdmin(true); };
+    $('#dp-ok').onclick = () => {
+      const map = {}; document.querySelectorAll('#dp-list tr').forEach((tr) => { const v = tr.querySelector('select').value; if (v) map[tr.dataset.name] = v; });
+      if (!Object.keys(map).length) { close(); seedFromAdmin(true); return; }
+      if (!EMBED) { toast('편성 도우미 안의 예산요구서 탭에서 해 주세요(부서는 세출 탭에 저장돼요).'); return; }
+      $('#dp-ok').disabled = true;
+      pendingDepts = () => { $('#dp-ok').disabled = false; close(); seedFromAdmin(true); };
+      tellParent({ rq: 'set-depts', map });
+    };
+  }
+  let pendingDepts = null;
+  let openChatDefault = null; let lastView = '';
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.rq === 'toast-act' && toastActs[e.data.id]) { toastActs[e.data.id](); delete toastActs[e.data.id]; }
+    if (e.data.rq === 'depts-set' && pendingDepts) { const f = pendingDepts; pendingDepts = null; f(); }
+  });
 
   // 편성 도우미(index.html)로 보내기: 같은 사이트 브라우저 저장소를 통해 넘기고, 편성 도우미가 열릴 때 반영
   function sendToAdmin() {
@@ -699,8 +773,10 @@
     $('#pv-approval').oninput = () => ($('#pv-paper').innerHTML = printHtml(st.view, $('#pv-approval').value));
     $('#pv-print').onclick = doPrint;
     const CHAT_KEY = 'honam-req-chat-open';
-    const setChat = (open) => { $('.rq-body').classList.toggle('chat-open', open); localStorage.setItem(CHAT_KEY, open ? '1' : '0'); if (open) { const last = st.chat.slice(-1)[0]; if (last) localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; renderTabs(); renderChatBadge(); tellUnread(); if (document.body.classList.contains('rq-sheet')) renderAll(); } };
-    setChat(localStorage.getItem(CHAT_KEY) != null ? localStorage.getItem(CHAT_KEY) === '1' : window.innerWidth >= 1700);
+    const setChat = (open) => { $('.rq-body').classList.toggle('chat-open', open); $('#dv-chat-btn').classList.toggle('on', open); $('#dv-chat-btn').setAttribute('aria-pressed', open ? 'true' : 'false'); localStorage.setItem(CHAT_KEY, open ? '1' : '0'); if (open) { const last = st.chat.slice(-1)[0]; if (last) localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; renderTabs(); renderChatBadge(); tellUnread(); if (document.body.classList.contains('rq-sheet')) renderAll(); } };
+    // 부서 창을 열 때마다 대화방은 기본으로 열려 있어요(닫으면 그 창에서만 닫혀요)
+    openChatDefault = () => { setChat(true); placeChat(); };
+    setChat(true);
     $('#dv-chat-btn').onclick = () => { setChat(!$('.rq-body').classList.contains('chat-open')); placeChat(); };
     bindChatWindow();
     $('#dv-chat-close').onclick = () => setChat(false);
@@ -713,11 +789,22 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('rq-sheet') && $('#pv-modal').hidden) closeSheet(); });
     $('#av-table').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-act]');
+      if (e.target.closest('[data-stop]')) return;
       if (!b) { const tr = e.target.closest('tr[data-d]'); if (tr) { e.preventDefault(); go(tr.dataset.d); } return; }
       const d = b.closest('tr').dataset.d;
       store.setStatus(st.year, d, { state: b.dataset.act === 'confirm' ? 'confirmed' : 'draft' }).then(() => toast(deptName(d) + ': ' + (b.dataset.act === 'confirm' ? '확정했어요. 이제 잠겨요.' : '다시 고칠 수 있게 돌려보냈어요.')), fail);
     });
-    $('#av-seed').onclick = seedFromAdmin;
+    $('#av-seed').onclick = () => seedFromAdmin(false);
+    $('#av-people').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pp]'); if (!b) return;
+      const t = peopleTable();
+      if (b.dataset.pp === 'copy') copy(t.map((r) => r.join('\t')).join('\n'), '담당자 목록을 복사했어요. 엑셀에 붙여 넣으세요.');
+      else {
+        const csv = '\ufeff' + t.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = st.year + '_부서별_담당자.csv'; document.body.appendChild(a); a.click(); a.remove();
+        toast('담당자 목록 파일을 받았어요.');
+      }
+    });
     $('#av-send').onclick = sendToAdmin;
 
     // 관리

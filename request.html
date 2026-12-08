@@ -8,8 +8,8 @@
 <title>예산요구서 · 호남중 본예산</title>
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
-<link rel="stylesheet" href="css/style.css?v=26">
-<link rel="stylesheet" href="css/request.css?v=12">
+<link rel="stylesheet" href="css/style.css?v=27">
+<link rel="stylesheet" href="css/request.css?v=15">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -94,7 +94,8 @@
         <button class="btn primary" id="av-send" title="부서들이 쓴 요구 내용을 편성 도우미 세출 탭에 넣어요. 조정액과 메모는 그대로 둬요.">세출 탭에 반영하기</button>
       </div>
     </div>
-    <p class="rq-help"><b>작년 예산으로 부서별 표 채우기</b> 편성 도우미 세출 탭의 작년 행(부서가 정해진 것)을 각 부서 요구서에 미리 넣어요. 선생님들은 바뀐 것만 고치면 돼요. · <b>세출 탭에 반영하기</b> 부서들이 쓴 내용을 세출 탭으로 옮겨요(조정액·메모는 그대로).</p>
+    <p class="rq-help"><b>작년 예산으로 부서별 표 채우기</b> 작년 예산 자료를 각 부서 요구서에 미리 넣어요(부서가 없으면 세부사업마다 부서를 골라요). 선생님들은 바뀐 것만 고치면 돼요. · <b>세출 탭에 반영하기</b> 부서들이 쓴 내용을 세출 탭으로 옮겨요(조정액·메모는 그대로).</p>
+    <div class="rq-people" id="av-people"></div>
     <div class="card"><table class="grid rq-sum" id="av-table"></table></div>
   </section>
 
@@ -131,6 +132,14 @@
     <div class="rq-pv-body"><div id="pv-paper"></div></div>
   </div>
 </div>
+<div class="modal" id="dp-modal" hidden>
+  <div class="modal-card rq-dp-card">
+    <header><b>세부사업마다 부서 정하기</b> <span class="muted small" id="dp-count"></span>
+      <p class="muted small">작년 자료(에듀파인 엑셀)에는 부서가 없어요. 세부사업마다 맡을 부서를 고르면, 그 부서 요구서에 작년 줄이 들어가요. 고른 부서는 세출 탭에도 저장돼요.</p></header>
+    <div class="rq-dp-body"><table class="grid"><thead><tr><th>세부사업</th><th class="num">줄</th><th class="num">작년(원)</th><th>부서</th></tr></thead><tbody id="dp-list"></tbody></table></div>
+    <footer><button class="btn ghost" id="dp-cancel">닫기</button><button class="btn" id="dp-skip">부서 있는 줄만 채우기</button><button class="btn primary" id="dp-ok">정하고 채우기</button></footer>
+  </div>
+</div>
 <div id="rq-print"></div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -144,6 +153,6 @@
 <script src="data/firebase-config.js?v=2"></script>
 <script src="js/req/core.js?v=4"></script>
 <script src="js/req/store.js?v=4"></script>
-<script src="js/req/app.js?v=11"></script>
+<script src="js/req/app.js?v=13"></script>
 </body>
 </html>

@@ -81,7 +81,7 @@
     try { localStorage.setItem(MODE_KEY, m); } catch (e) { /* 무시 */ }
     document.querySelectorAll('[data-req-mode]').forEach((b) => { b.classList.toggle('on', b.dataset.reqMode === m); b.setAttribute('aria-selected', b.dataset.reqMode === m); });
     $('#req-online').hidden = m !== 'online'; $('#req-offline').hidden = m === 'online';
-    $('#req-switch-hint').textContent = m === 'online' ? '선생님들이 학교 구글 계정으로 들어와 함께 써요. 쓰는 즉시 여기 모여요.' : '인터넷이 안 되거나 엑셀로 주고받을 때 써요.';
+    $('#req-switch-hint').textContent = m === 'online' ? '선생님들이 학교 구글 계정으로 들어와 함께 써요. 쓰는 즉시 여기 모여요.' : '인터넷이 안 되는 부서만 엑셀 파일로 주고받을 때 써요.';
     $('#req-newwin').hidden = m !== 'online';
     if (m === 'online') load();
   }

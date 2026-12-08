@@ -2,7 +2,7 @@
  * 서식은 xlsx-js-style(SheetJS 기반)로 넣는다.
  * 교직원은 노란 칸(산출내역·산출식·담당·비고)만 채우고, 요구액·증감은 엑셀 수식이 계산한다.
  * 산출식 계산: "10,000원*30명*2회"처럼 *(또는 ×, x)로 이은 숫자를 곱하고, +로 이은 덩어리(최대 3개)를 더한다.
- * 괄호·쉼표·단위 글자는 무시한다. 숨긴 보조 열(L~AJ)에서 나눠 계산한다(구글 시트도 같은 수식).
+ * 괄호·쉼표·단위 글자는 무시한다. 숨긴 보조 열(L~AJ)에서 나눠 계산한다.
  */
 (function (root) {
   'use strict';
@@ -64,7 +64,7 @@
     { k: 'note', h: '비고', w: 18, input: true },
     { k: 'id', h: 'ID', w: 9 }
   ];
-  /* 산출식 계산 — 엑셀(모든 버전)과 구글 시트에서 똑같이 도는 기본 함수만 쓴다.
+  /* 산출식 계산 — 엑셀(모든 버전)에서 똑같이 도는 기본 함수만 쓴다.
    * 배열 상수({1;2;3})나 REGEX 같은 함수는 엑셀 버전에 따라 "내용에 문제가 있습니다"로 수식이 지워져서 쓰지 않는다.
    * 숨긴 보조 열: L 정리 · M~O 덧셈 덩어리 1~3 · 덩어리마다 곱하기 조각 6개(숫자부터 잘라 둠) · 덩어리 값 3개 */
   const HELP_FROM = 11; // L열부터
@@ -178,7 +178,7 @@
     put(ws, 'B1', ctx.school.name + ' ' + ctx.year + '학년도 예산요구서 작성 안내', S.gTitle);
     put(ws, 'B2', '제출 기한  ' + ctx.deadline + '   ·   제출처  행정실', S.due);
     const steps = [
-      ['내 부서 시트를 엽니다.', '아래쪽 시트 탭에서 부서 이름을 누르세요.' + (ctx.google ? ' 학교 구글 계정으로 로그인한 상태여야 해요.' : '')],
+      ['내 부서 시트를 엽니다.', '아래쪽 시트 탭에서 부서 이름을 누르세요.'],
       ['맨 위 노란 칸에 담당자 이름을 적습니다.', ''],
       ['노란 칸만 채웁니다.', '산출내역(무엇을 사는지), 산출식, 담당, 비고'],
       ['산출식은 단가*수량*횟수로 적습니다.', '예) 10,000원*30명*2회   ·   여러 덩어리는 + 로 이어요: (5,000원*10명)+12,000원   ·   쉼표와 원·명·회 같은 단위, 괄호는 그대로 적어도 돼요. ×, x 도 됩니다.'],
@@ -187,7 +187,7 @@
       ...(ctx.prev && ctx.prev.items && ctx.prev.items.length ? [['막막하면 "작년 예산" 시트를 먼저 보세요.', '작년 세부항목별 예산과 산출기초가 있어요. 필터 단추로 내 사업을 찾아 참고해요. 전년도 예산 칸에도 작년 금액이 들어가 있어요.']] : []),
       ['새 사업은 아래쪽 노란 빈 줄에 적습니다.', '세부사업·원가통계비목 이름은 "사업목록"·"원가통계비목" 시트에서 복사해 붙여 넣으세요.'],
       ['필요 없는 사업은 산출식을 지우면 됩니다.', '행을 지우지 말고 산출식만 비워 주세요.'],
-      ctx.google ? ['따로 저장하거나 보낼 필요가 없어요.', '구글 시트는 자동으로 저장돼요. 다 썼으면 행정실에 말씀만 해 주세요. 내 부서 탭만 고칠 수 있어요.'] : ['다 쓰면 저장해서 행정실에 보냅니다.', '파일 이름은 바꿔도 괜찮아요.']
+      ['다 쓰면 저장해서 행정실에 보냅니다.', '파일 이름은 바꿔도 괜찮아요.']
     ];
     steps.forEach(([a, b], i) => {
       const r = 4 + i * 2;
@@ -247,55 +247,6 @@
     return ws;
   }
 
-  function permSheet(ctx) {
-    const ws = {};
-    put(ws, 'A1', '부서', S.lHead); put(ws, 'B1', '편집할 선생님 이메일 (여러 명은 쉼표로)', S.lHead); put(ws, 'C1', '메모', S.lHead);
-    ctx.depts.forEach((d, i) => { put(ws, 'A' + (i + 2), d.name, S.cell); put(ws, 'B' + (i + 2), '', S.input); put(ws, 'C' + (i + 2), '', S.cell); });
-    const n = ctx.depts.length + 3;
-    put(ws, 'A' + n, '※ 학교 계정 이메일(예: 아이디@ai.jbedu.kr)을 적고, 메뉴 "예산요구서 → 부서 탭 잠그기·공유하기"를 누르면 각 부서 탭은 그 선생님만 고칠 수 있어요.', S.foot);
-    ws['!ref'] = 'A1:C' + n;
-    ws['!cols'] = [{ wch: 16 }, { wch: 60 }, { wch: 24 }];
-    ws['!rows'] = [{ hpt: 24 }];
-    return ws;
-  }
-
-  const APPS_SCRIPT = [
-    '/** 호남중 예산요구서 — 부서 탭 잠그기·공유하기',
-    ' *  "권한 목록" 탭에 적은 선생님만 자기 부서 탭을 고칠 수 있게 하고, 그 선생님들에게만 파일을 공유합니다. */',
-    'function onOpen() {',
-    "  SpreadsheetApp.getUi().createMenu('예산요구서').addItem('부서 탭 잠그기·공유하기', 'lockDeptSheets').addToUi();",
-    '}',
-    '',
-    'function lockDeptSheets() {',
-    '  const ss = SpreadsheetApp.getActive();',
-    '  const me = Session.getEffectiveUser().getEmail();',
-    "  const list = ss.getSheetByName('권한 목록');",
-    "  if (!list) throw new Error('권한 목록 탭이 없어요.');",
-    '  const rows = list.getRange(2, 1, Math.max(list.getLastRow() - 1, 1), 2).getValues();',
-    '  const everyone = new Set();',
-    '  const lock = (sh, editors, memo) => {',
-    '    sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach((p) => p.remove());',
-    '    const p = sh.protect().setDescription(memo);',
-    '    if (p.canDomainEdit()) p.setDomainEdit(false);',
-    '    const others = p.getEditors().map((u) => u.getEmail()).filter((e) => e && e !== me);',
-    '    if (others.length) p.removeEditors(others);',
-    '    if (editors.length) p.addEditors(editors);',
-    '  };',
-    '  let n = 0;',
-    '  rows.forEach(([dept, emails]) => {',
-    '    const sh = ss.getSheetByName(String(dept).trim());',
-    "    const people = String(emails).split(/[,;\s]+/).map((e) => e.trim()).filter((e) => e.includes('@'));",
-    '    if (!sh || !people.length) return;',
-    "    lock(sh, people, dept + ' 선생님만 편집');",
-    '    people.forEach((e) => everyone.add(e));',
-    '    n++;',
-    '  });',
-    "  ['작성 안내', '사업목록', '원가통계비목', '작년 예산', '권한 목록'].forEach((name) => { const sh = ss.getSheetByName(name); if (sh) lock(sh, [], '행정실만 편집'); });",
-    '  if (everyone.size) ss.addEditors(Array.from(everyone));',
-    "  SpreadsheetApp.getUi().alert(n + '개 부서 탭을 잠그고, 선생님 ' + everyone.size + '명에게만 파일을 공유했어요.');",
-    '}'
-  ].join('\n');
-
   /** ctx: { X, school, year, deadline, depts:[{name, head}], rowsByDept:{name:[expense]}, subIndex, cost, expReq, blankRows } */
   function build(ctx) {
     const X = ctx.X; const wb = X.utils.book_new();
@@ -304,7 +255,6 @@
     X.utils.book_append_sheet(wb, listSheet(X, ['정책사업', '단위사업', '세부사업', '사업 해설', '세부항목 예시'], ctx.subIndex.map((x) => [x.p, x.u, x.s, x.desc, x.items]), [18, 20, 24, 60, 40]), '사업목록');
     X.utils.book_append_sheet(wb, listSheet(X, ['목', '원가통계비목', '코드'], ctx.cost.map((c) => [c.mok, c.name, c.code]), [18, 24, 12]), '원가통계비목');
     if (ctx.prev && ctx.prev.items && ctx.prev.items.length) X.utils.book_append_sheet(wb, prevSheet(ctx), '작년 예산');
-    if (ctx.google) X.utils.book_append_sheet(wb, permSheet(ctx), '권한 목록');
     return wb;
   }
 
@@ -375,5 +325,5 @@
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
 
-  root.ReqForm = { build, parse, write, APPS_SCRIPT };
+  root.ReqForm = { build, parse, write };
 })(typeof window !== 'undefined' ? window : globalThis);

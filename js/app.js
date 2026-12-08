@@ -681,8 +681,7 @@
     const pb = state.prevBudget;
     const upload = '<label class="btn' + (pb ? '' : ' primary') + '">' + (pb ? '다른 파일 올리기' : '작년 예산 파일 올리기') + '<input type="file" id="file-prev" accept=".xlsx,.xls" hidden></label>';
     if (!pb) {
-      el.innerHTML = '<div class="prev-main"><b>작년 예산 자료</b><p>K-에듀파인에서 받은 <em>세출예산명세서</em>나 <em>사업관리카드(현액)</em> 엑셀을 올리면, 세부항목마다 작년 예산과 원가통계비목을 붙여 드려요. 명세서에는 산출기초(단가·수량)까지 있고, 사업관리카드에는 추경 반영 금액이 있어요. 부서 요구서에도 "작년 예산" 시트로 들어가서 선생님들이 어디서부터 쓸지 바로 볼 수 있어요.</p>' +
-        '<p class="muted small">파일 내용은 이 브라우저와 작업파일에만 저장되고 인터넷 어디에도 올라가지 않아요.</p></div><div class="prev-acts">' + upload + '</div>';
+      el.innerHTML = '<div class="prev-main"><b>작년 예산 자료</b> <span class="muted small">에듀파인 <em>세출예산명세서</em>나 <em>사업관리카드(현액)</em> 엑셀을 올리면 부서별 요구서에 작년 줄과 원가통계비목이 미리 들어가요. 파일은 이 브라우저에만 저장돼요.</span></div><div class="prev-acts">' + upload + '</div>';
       return;
     }
     const matched = state.expense.filter((e) => prevMatch(e)).length;
@@ -788,25 +787,25 @@
       '<div class="stat"><b>' + fmt(sum(ds, (d) => d.req) - sum(ds, (d) => d.prev)) + '</b><span>작년보다(원)</span></div>' +
       '<div class="flow">' + STATUS.map((s, i) => '<span class="flow-step">' + (i + 1) + '. ' + s.label + '</span>').join('<i>' + ICON.chev + '</i>') + '</div>';
     const ordered = active.concat(ds.filter((d) => !active.includes(d)));
-    $('#req-cards').innerHTML = ordered.map((d) => {
-      const has = d.rows.length || d.revRows.length;
-      const si = STATUS.findIndex((s) => s.k === d.status);
-      const top = d.rows.slice().sort((a, b) => expReq(b) - expReq(a)).slice(0, 5);
-      const info = d.info;
-      return '<article class="req-card s-' + d.status + (has ? '' : ' compact') + '" data-dept="' + esc(d.name) + '">' +
-        '<header><div><h3>' + (d.name ? esc(d.name) : '부서 미지정') + (d.status === 'confirmed' ? ' <span class="lock">' + ICON.lock + '</span>' : '') + '</h3><small>' + (d.name ? '부서장 ' + esc(d.head || '미지정') : '세출 탭에서 부서를 정해 주세요') + '</small></div><span class="status">' + esc(d.statusLabel) + '</span></header>' +
-        '<div class="steps-bar">' + STATUS.map((s, i) => '<i class="' + (i <= si ? 'on' : '') + '"></i>').join('') + '</div>' +
-        (has ? '<dl><div><dt>요구 금액</dt><dd>' + fmt(d.req) + '</dd></div><div><dt>전년도</dt><dd>' + fmt(d.prev) + '</dd></div><div><dt>작년보다</dt><dd class="' + (d.req - d.prev > 0 ? 'up' : d.req - d.prev < 0 ? 'down' : '') + '">' + fmt(d.req - d.prev) + '</dd></div><div><dt>수입(세입) 요구</dt><dd>' + fmt(d.rev) + '</dd></div></dl>' : '') +
-        (d.rows.length ? '<ul class="req-top">' + top.map((e) => '<li><span>' + esc(e.item || e.s || '(미입력)') + '</span><b>' + fmt(expReq(e)) + '</b></li>').join('') + (d.rows.length > 5 ? '<li class="more">외 ' + (d.rows.length - 5) + '건</li>' : '') + '</ul>' : '<p class="empty-note">' + (has ? '세출 요구 없이 세입만 있어요.' : '아직 요구 내역이 없어요. 요구서를 받으면 여기에 쌓여요.') + '</p>') +
-        (info.by ? '<p class="trail">' + esc((STATUS.find((s) => s.k === d.status) || {}).label) + ' · ' + esc(info.by) + ' · ' + esc(info.at) + '</p>' : '') +
-        '<footer><div class="req-open"><button class="btn small" data-act="view" title="이 부서가 요구한 항목을 한 줄씩 보고 고쳐요">상세보기 ›</button><button class="btn ghost small" data-act="form" title="이 부서 요구서만 엑셀 파일로 받아요">엑셀로 받기</button></div>' +
-        (!has && d.status === 'draft' ? '' : '<div class="req-admin"><span class="muted small">행정실 처리</span>' +
+    const T = { req: 0, prev: 0 };
+    $('#req-cards').innerHTML = '<div class="card"><table class="grid req-table"><thead><tr><th>부서</th><th>부서장</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>행정실 처리</th><th></th></tr></thead><tbody>' +
+      ordered.map((d) => {
+        const has = d.rows.length || d.revRows.length; T.req += d.req; T.prev += d.prev;
+        const diff = d.req - d.prev;
+        const admin = !has && d.status === 'draft' ? '' :
           (d.status === 'draft' ? '<button class="btn small primary" data-act="next" title="부서에서 요구서를 받았으면 눌러요">받았어요</button>' :
             d.status === 'submitted' ? '<button class="btn small ghost" data-act="back" title="작성 중으로 돌려요">이전으로</button><button class="btn small primary" data-act="next" title="부서장이 내용을 확인했으면 눌러요">부서장 확인함</button>' :
               d.status === 'reviewed' ? '<button class="btn small ghost" data-act="back" title="받음 단계로 돌려요">이전으로</button><button class="btn small primary" data-act="next" title="확정하면 이 부서 내용이 잠겨서 바뀌지 않아요">확정(잠그기)</button>' :
                 '<button class="btn small ghost" data-act="back" title="잠금을 풀고 다시 고칠 수 있게 해요">잠금 풀기</button>') +
-          (d.status !== 'confirmed' && d.status !== 'reviewed' && has ? '<button class="btn small ghost" data-act="confirm" title="중간 단계 없이 바로 확정해서 잠가요">바로 확정</button>' : '') + '</div>') + '</footer></article>';
-    }).join('') || '<p class="empty-note">부서를 추가하세요.</p>';
+          (d.status !== 'confirmed' && d.status !== 'reviewed' && has ? '<button class="btn small ghost" data-act="confirm" title="중간 단계 없이 바로 확정해서 잠가요">바로 확정</button>' : '');
+        return '<tr class="req-row s-' + d.status + '" data-dept="' + esc(d.name) + '"><td><b>' + (d.name ? esc(d.name) : '부서 미지정') + '</b>' + (d.status === 'confirmed' ? ' <span class="lock">' + ICON.lock + '</span>' : '') + '</td>' +
+          '<td>' + (d.name ? esc(d.head || '') || '<span class="muted">미지정</span>' : '<span class="muted small">세출 탭에서 부서를 정해 주세요</span>') + '</td>' +
+          '<td class="num">' + d.rows.length + '</td><td class="num"><b>' + fmt(d.req) + '</b></td><td class="num">' + fmt(d.prev) + '</td>' +
+          '<td class="num ' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '+' : '') + fmt(diff) + '</td>' +
+          '<td><span class="pill">' + esc(d.statusLabel) + '</span>' + (d.info.by ? '<div class="muted small">' + esc(d.info.by) + ' · ' + esc(d.info.at) + '</div>' : '') + '</td>' +
+          '<td class="td-act">' + admin + '</td>' +
+          '<td class="td-act"><button class="btn small" data-act="view" title="이 부서가 요구한 항목을 한 줄씩 보고 고쳐요">상세보기 ›</button><button class="btn ghost small" data-act="form" title="이 부서 요구서만 엑셀 파일로 받아요">엑셀로 받기</button></td></tr>';
+      }).join('') + '</tbody><tfoot><tr><td colspan="3">합계</td><td class="num"><b>' + fmt(T.req) + '</b></td><td class="num">' + fmt(T.prev) + '</td><td class="num">' + (T.req - T.prev > 0 ? '+' : '') + fmt(T.req - T.prev) + '</td><td colspan="3"></td></tr></tfoot></table></div>';
     $('#dept-table').innerHTML = state.depts.map((d) => '<div class="dept-row" data-id="' + d.id + '"><input data-k="name" value="' + esc(d.name) + '" placeholder="부서명"><input data-k="head" value="' + esc(d.head) + '" placeholder="부서장 이름"><button class="icon" data-act="del-dept" title="삭제">×</button></div>').join('');
     $('#dl-depts').innerHTML = state.depts.map((d) => '<option value="' + esc(d.name) + '">').join('');
   }
@@ -815,7 +814,7 @@
     $('#prev-card').addEventListener('change', (e) => { if (e.target.id === 'file-prev' && e.target.files[0]) { loadPrevFile(e.target.files[0]); e.target.value = ''; } });
     $('#req-cards').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-act]'); if (!b) return;
-      const name = b.closest('.req-card').dataset.dept;
+      const name = b.closest('[data-dept]').dataset.dept;
       const d = deptStats().find((x) => x.name === name);
       const i = STATUS.findIndex((s) => s.k === statusOf(name));
       if (b.dataset.act === 'form') { exportRequestForm(name); return; }
@@ -1354,7 +1353,7 @@
     wb.SheetNames.unshift(wb.SheetNames.pop());
     XLSX.writeFile(wb, sn + '_' + Y + '학년도_본예산.xlsx');
   }
-  function exportRequestForm(only, google) {
+  function exportRequestForm(only) {
     if (!needXLSX()) return;
     const order = (e) => subIndex.findIndex((x) => x.s === e.s);
     const rowsByDept = {};
@@ -1363,8 +1362,8 @@
     let depts = state.depts.map((d) => ({ name: d.name, head: d.head }));
     if (rowsByDept['미지정'] && !only) depts.push({ name: '미지정', head: '' });
     if (only) depts = depts.filter((d) => d.name === only);
-    const wb = window.ReqForm.build({ X: XLSX, school: state.school, year: state.year, deadline: S.korDate(planDate('request')), depts, rowsByDept, subIndex, cost: guide.cost, expReq, blankRows: 15, google: !!google, prev: state.prevBudget });
-    window.ReqForm.write(XLSX, wb, state.school.name + '_' + state.year + '_예산요구서' + (only ? '_' + only : '') + (google ? '_구글시트용' : '') + '.xlsx');
+    const wb = window.ReqForm.build({ X: XLSX, school: state.school, year: state.year, deadline: S.korDate(planDate('request')), depts, rowsByDept, subIndex, cost: guide.cost, expReq, blankRows: 15, prev: state.prevBudget });
+    window.ReqForm.write(XLSX, wb, state.school.name + '_' + state.year + '_예산요구서' + (only ? '_' + only : '') + '.xlsx');
   }
   let pendingMerge = null;
   async function importRequests(files) {
@@ -1530,14 +1529,11 @@
     });
     $('#btn-export-xlsx').onclick = exportXlsx;
     $('#btn-export-req').onclick = () => exportRequestForm();
-    $('#btn-export-gsheet').onclick = () => exportRequestForm(null, true);
     // 표 머리행이 상단바 바로 아래에 붙도록 상단바 높이를 CSS에 알려 줘요.
     const topbar = document.querySelector('.topbar');
     const setTopbarH = () => document.documentElement.style.setProperty('--topbar-h', topbar.offsetHeight + 'px');
     setTopbarH();
     if (window.ResizeObserver) new ResizeObserver(setTopbarH).observe(topbar);
-    $('#gs-script').textContent = window.ReqForm.APPS_SCRIPT;
-    $('#btn-copy-gs').onclick = () => copyText(window.ReqForm.APPS_SCRIPT, '코드를 복사했어요. Apps Script 편집기에 붙여 넣으세요.');
     $('#btn-export-req2').onclick = () => exportRequestForm();
     $('#file-req').addEventListener('change', (e) => { importRequests(Array.from(e.target.files)); e.target.value = ''; });
     $('#btn-rollover').onclick = rollover;
@@ -1556,6 +1552,21 @@
     if (!state.savedAt) save();
     importOnline();
     window.addEventListener('storage', (e) => { if (e.key === HANDOFF_KEY && e.newValue) importOnline(); });
+    // 온라인 요구서(같은 탭 안 창)가 보내는 부탁: 알림 띄우기, 세부사업별 부서 정하기
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin || !e.data || !e.data.rq || !e.source) return;
+      const reply = (m) => { try { e.source.postMessage(Object.assign({ rq: '' }, m), location.origin); } catch (er) { /* 무시 */ } };
+      if (e.data.rq === 'toast') toast(e.data.msg, e.data.label ? { label: e.data.label, fn: () => reply({ rq: 'toast-act', id: e.data.id }) } : null);
+      if (e.data.rq === 'set-depts') {
+        const map = {}; Object.entries(e.data.map || {}).forEach(([k, v]) => (map[pbKey(k)] = v)); let n = 0;
+        state.expense.forEach((x) => { const d = map[pbKey(x.s || x.item)]; if (d && !x.dept && !isLocked(d)) { x.dept = d; n++; } });
+        save(); try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (er) { /* 무시 */ }
+        if (curTab === 'expense') renderExpense();
+        reply({ rq: 'depts-set', n });
+      }
+      if (e.data.rq === 'show-prev') { const c = $('#prev-card'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); } }
+      if (e.data.rq === 'req-mode') { const b = document.querySelector('[data-req-mode="' + e.data.mode + '"]'); if (b) b.click(); }
+    });
     window.addEventListener('focus', importOnline);
   }
   window.__app = { get state() { return state; }, runChecks, boResult, revTotal, expTotal, deptStats, progress };
