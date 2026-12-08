@@ -106,9 +106,48 @@
     return f && f !== '일반재원';
   }
 
+
+  /** 산출식을 단가 · 수량 · 횟수 세 칸으로 나눈다.
+   *  "30,000원×25명×2회" → { price: 30000, qty: 25, qtyU: '명', cnt: 2, cntU: '회' }
+   *  곱하기만 있는 1~3개 항이면 나누고, +·괄호·나누기가 있거나 4항 이상이면 null */
+  const COUNT_UNIT = /^(회|번|차|월|개월|일|주|학기|년|시간)$/;
+  function splitFormula(text) {
+    let s = String(text == null ? '' : text).trim().replace(/\s*=\s*[\d,]*\s*원?\s*$/, '');
+    if (!s) return { price: null, qty: null, qtyU: '', cnt: null, cntU: '회' };
+    s = s.replace(/[×xX＊*]/g, '×');
+    if (/[+＋\-－−()（）/÷]/.test(s)) return null;
+    const parts = s.split('×').map((x) => x.trim());
+    if (!parts.length || parts.length > 3) return null;
+    const term = (t) => { const m = t.match(/^([\d,]+(?:\.\d+)?)\s*([^\d,.\s]*)$/); return m ? { n: +m[1].replace(/,/g, ''), u: m[2] } : null; };
+    const ts = parts.map(term);
+    if (ts.some((t) => !t || !isFinite(t.n))) return null;
+    if (ts[0].u && !/^(원|천원)$/.test(ts[0].u)) return null;
+    const price = ts[0].u === '천원' ? ts[0].n * 1000 : ts[0].n;
+    // 두 항인데 뒤가 "2회"·"12월"처럼 횟수 단위면 횟수 칸으로
+    if (ts.length === 2 && COUNT_UNIT.test(ts[1].u)) return { price, qty: 1, qtyU: '', cnt: ts[1].n, cntU: ts[1].u };
+    return { price, qty: ts[1] ? ts[1].n : 1, qtyU: ts[1] ? ts[1].u : '', cnt: ts[2] ? ts[2].n : 1, cntU: ts[2] ? (ts[2].u || '회') : '회' };
+  }
+
+  /** 세 칸을 산출식 문자열로 합친다. 단가가 비면 빈 문자열 */
+  function joinFormula(o) {
+    if (!o || o.price == null || o.price === '' || isNaN(+o.price)) return '';
+    const n = (v, d) => (v == null || v === '' || isNaN(+v) ? d : +v);
+    const num = (v) => (Number.isInteger(v) ? v.toLocaleString('ko-KR') : String(v));
+    // 1이고 단위가 없는 칸은 빼고 합쳐요: 472,000원×1×1회 → 472,000원
+    const q = n(o.qty, 1); const c = n(o.cnt, 1); const cu = o.cntU || '회';
+    return num(+o.price) + '원' + (q === 1 && !o.qtyU ? '' : '×' + num(q) + (o.qtyU || '')) + (c === 1 && cu === '회' ? '' : '×' + num(c) + cu);
+  }
+
+  /** "25명"처럼 숫자와 단위가 붙은 입력을 나눈다 */
+  function numUnit(text, defUnit) {
+    const m = String(text == null ? '' : text).trim().match(/^([\d,]*(?:\.\d+)?)\s*(.*)$/);
+    const n = m && m[1] ? +m[1].replace(/,/g, '') : null;
+    return { n: n == null || isNaN(n) ? null : n, u: (m && m[2] ? m[2].trim() : '') || defUnit || '' };
+  }
+
   const fmt = (v) => (v == null || isNaN(v) ? '' : Math.round(v).toLocaleString('ko-KR'));
 
-  const api = { evalFormula, roundUnit, basicOp, bizLimit, committeeCount, committeeForLimit, fundOfRevenue, isSettlementFund, fmt };
+  const api = { evalFormula, roundUnit, basicOp, bizLimit, committeeCount, committeeForLimit, fundOfRevenue, isSettlementFund, fmt, splitFormula, joinFormula, numUnit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Calc = api;
 })(typeof window !== 'undefined' ? window : globalThis);
