@@ -118,7 +118,7 @@
     if (/[+＋\-－−()（）/÷]/.test(s)) return null;
     const parts = s.split('×').map((x) => x.trim());
     if (!parts.length || parts.length > 3) return null;
-    const term = (t) => { const m = t.match(/^([\d,]+(?:\.\d+)?)\s*([^\d,.\s]*)$/); return m ? { n: +m[1].replace(/,/g, ''), u: m[2] } : null; };
+    const term = (t) => { const m = t.match(/^([\d,]+(?:\.\d+)?)\s*([^\d,.\s]*)$/); return m ? { n: +m[1].replace(/,/g, ''), u: m[2] === '개교' ? '교' : m[2] } : null; };
     const ts = parts.map(term);
     if (ts.some((t) => !t || !isFinite(t.n))) return null;
     if (ts[0].u && !/^(원|천원)$/.test(ts[0].u)) return null;
