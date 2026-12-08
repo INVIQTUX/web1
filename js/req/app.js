@@ -142,7 +142,7 @@
       route(); renderTabs();
     }, fail));
     if (st.admin) {
-      unsubs.push(store.watchRows(y, null, (rows) => { st.rows = rows; renderView(); }, fail));
+      unsubs.push(store.watchRows(y, null, (rows) => { st.rows = rows; st.ready = true; renderView(); if (seedQueued) { const f = seedQueued; seedQueued = null; f(); } }, fail));
       unsubs.push(store.watchStatus(y, (s) => { st.status = s; renderView(); renderTabs(); }, fail));
       unsubs.push(store.watchRequests((list) => { st.requests = list.filter((r) => !st.allowList.some((a) => a.email === r.email)); st.reqErr = false; renderTabs(); if (st.view === 'admin') renderAdmin(); }, () => { st.reqErr = true; if (st.view === 'admin') renderAdmin(); }));
       unsubs.push(store.watchAllow((list) => { st.allowList = list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'ko')); publishPeople(); if (st.view === 'admin') renderAdmin(); else renderView(); }));
@@ -736,7 +736,36 @@
       '<div class="actions">' + (miss.length ? '<a class="btn small primary" href="#admin">관리에서 정하기</a>' : '') +
       '<button class="btn small" data-pp="copy" title="엑셀에 바로 붙여 넣을 수 있게 복사해요">목록 복사</button><button class="btn small ghost" data-pp="csv" title="엑셀에서 열리는 파일로 받아요">파일로 받기</button></div>';
   }
+  /** 작년 예산 중 아직 부서별 표에 안 들어간 줄 */
+  function seedPending() {
+    const a = adminState(); const expense = (a && a.expense) || [];
+    if (!expense.length) return { n: 0, loose: 0, total: 0 };
+    const byName = {}; depts().forEach((d) => (byName[C.key(d.name)] = d.id));
+    const src = new Set(st.rows.map((r) => r.srcId).filter(Boolean));
+    let n = 0; let loose = 0;
+    expense.forEach((e) => {
+      if (src.has(e.id) || !(e.s || e.item || e.basis)) return;
+      const d = byName[C.key(e.dept)];
+      if (!d) { loose++; return; }
+      if (statusOf(d) === 'draft') n++;
+    });
+    return { n, loose, total: expense.length };
+  }
+  function renderSeedBar() {
+    const el = $('#av-seedbar'); if (!el) return;
+    const p = seedPending();
+    // 부서 없는 줄만 남았으면(인건비 등) 한 번 닫으면 다시 안 띄워요
+    el.hidden = !(p.n || (p.loose && st.seedHide !== p.loose));
+    if (el.hidden) return;
+    el.innerHTML = p.n
+      ? '<div><b>작년 예산 ' + (p.n + p.loose) + '줄이 아직 부서별 표에 안 들어갔어요.</b>' +
+        '<div class="muted small">작년 파일은 세출 탭에 먼저 들어가요. 아래 버튼을 눌러야 선생님들 부서 창에 보여요' + (p.loose ? ' (부서가 없는 ' + p.loose + '줄은 세부사업마다 부서를 골라요)' : '') + '.</div></div>' +
+        '<div class="actions"><button class="btn small primary" data-seed="1">부서별 표에 넣기</button></div>'
+      : '<div><b>부서를 안 정한 작년 예산 ' + p.loose + '줄이 있어요.</b><div class="muted small">인건비처럼 부서가 쓰지 않는 줄이면 그냥 두어도 돼요. 넣을 줄이 있으면 부서를 골라 주세요.</div></div>' +
+        '<div class="actions"><button class="btn small" data-seed="1">부서 고르기</button><button class="btn small ghost" data-seed-hide="' + p.loose + '">닫기</button></div>';
+  }
   function renderAll() {
+    renderSeedBar();
     const list = depts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amt(r), 0), p: rows.reduce((a, r) => a + (+r.prev || 0), 0), s: statusOf(d.id), people: peopleOf(d.id) }; });
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0);
     $('#av-stats').innerHTML = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (T - P > 0 ? 'up' : T - P < 0 ? 'down' : '') + '">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</span>', '작년보다');
@@ -754,7 +783,8 @@
   }
 
   // 편성 도우미 세출 탭에서 부서가 정해진 행을 부서별 요구서의 시작 행으로 넣는다
-  async function seedFromAdmin(skipAsk) {
+  async function seedFromAdmin(skipAsk, fromUpload) {
+    if (fromUpload) seedFromUpload = true;
     const a = adminState();
     const expense = (a && a.expense) || [];
     if (!expense.length) {
@@ -809,10 +839,17 @@
     if (!list.length && !fills.length) { toast('이미 다 채워져 있어요. 새로 넣을 줄이 없어요' + (noDept ? ' (부서를 안 정한 ' + noDept + '줄은 건너뜀)' : '') + '.'); return; }
     const order = {}; list.forEach((r) => { order[r.dept] = (order[r.dept] || Math.max(0, ...deptRows(r.dept).map((x) => x.order || 0))) + 1024; r.order = order[r.dept]; });
     try {
-      if (list.length) await store.addRows(st.year, list);
+      const ids = list.length ? await store.addRows(st.year, list) : [];
       for (const [id, patch] of fills) await store.updateRow(st.year, id, patch);
-      toast((list.length ? list.length + '줄을 부서별 요구서에 넣었어요.' : '') + (fills.length ? (list.length ? ' ' : '') + '이미 있던 ' + fills.length + '줄의 빈 칸(원가통계비목·단위 등)을 채웠어요.' : '') + (need ? ' 산출식을 3칸으로 못 나눈 ' + need + '줄은 "다시 입력" 표시가 있어요.' : '') + (noDept ? ' 부서가 정해지지 않은 ' + noDept + '줄은 건너뛰었어요.' : ''));
-    } catch (e) { fail(e); }
+      const up = seedFromUpload; seedFromUpload = false;
+      toast((up ? '작년 예산 파일을 읽어 ' : '') + (list.length ? list.length + '줄을 부서별 요구서에 넣었어요.' : '') + (fills.length ? (list.length ? ' ' : '') + '이미 있던 ' + fills.length + '줄의 빈 칸(원가통계비목·단위 등)을 채웠어요.' : '') + (need ? ' 산출식을 3칸으로 못 나눈 ' + need + '줄은 "다시 입력" 표시가 있어요.' : '') + (noDept ? ' 부서가 정해지지 않은 ' + noDept + '줄은 건너뛰었어요.' : ''), ids.length ? { label: '넣은 줄 빼기', fn: () => unseed(ids) } : null);
+    } catch (e) { seedFromUpload = false; fail(e); }
+  }
+
+  let seedFromUpload = false;
+  // 방금 넣은 작년 줄 되돌리기(srcId도 지워서 세출 탭 행은 건드리지 않아요)
+  async function unseed(ids) {
+    try { await store.updateRows(st.year, ids.map((id) => [id, { deleted: true, srcId: '' }])); toast(ids.length + '줄을 부서별 표에서 뺐어요.'); } catch (e) { fail(e); }
   }
 
   /** 작년 행에 부서가 없을 때: 세부사업마다 부서를 한 번에 정해요(사업관리카드·명세서에는 부서가 없어서) */
@@ -841,11 +878,12 @@
       tellParent({ rq: 'set-depts', map });
     };
   }
-  let pendingDepts = null;
+  let pendingDepts = null; let seedQueued = null;
   let openChatDefault = null; let lastView = '';
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data) return;
     if (e.data.rq === 'toast-act' && toastActs[e.data.id]) { toastActs[e.data.id](); delete toastActs[e.data.id]; }
+    if (e.data.rq === 'seed' && st.admin) { const go = () => seedFromAdmin(false, true); if (st.ready) go(); else seedQueued = go; }
     if (e.data.rq === 'depts-set' && pendingDepts) { const f = pendingDepts; pendingDepts = null; f(); }
   });
 
@@ -1092,6 +1130,9 @@
       store.setStatus(st.year, d, { state: b.dataset.act === 'confirm' ? 'confirmed' : 'draft' }).then(() => toast(deptName(d) + ': ' + (b.dataset.act === 'confirm' ? '확정했어요. 이제 잠겨요.' : '다시 고칠 수 있게 돌려보냈어요.')), fail);
     });
     $('#av-seed').onclick = () => seedFromAdmin(false);
+    $('#av-seedbar').addEventListener('click', (e) => { const h = e.target.closest('[data-seed-hide]'); if (h) { st.seedHide = +h.dataset.seedHide; renderSeedBar(); return; } if (e.target.closest('[data-seed]')) seedFromAdmin(false); });
+    // 편성 도우미에서 작년 자료가 바뀌면 안내 막대도 다시
+    window.addEventListener('storage', (e) => { if (e.key === ADMIN_KEY && st.admin && st.view === 'all') renderSeedBar(); });
     $('#av-people').addEventListener('click', (e) => {
       const b = e.target.closest('[data-pp]'); if (!b) return;
       const t = peopleTable();

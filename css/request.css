@@ -355,6 +355,8 @@ body.dept-tint #view-dept .rq-title h2 { box-shadow: inset 0 -6px 0 hsl(var(--de
 .rq-people { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; padding: 10px 14px; border-radius: 14px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
 .rq-people.warn { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--red, #ff3b30) 55%, transparent); background: color-mix(in srgb, var(--red, #ff3b30) 6%, var(--card)); }
 .rq-people .actions { display: flex; gap: 6px; }
+.rq-seedbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; padding: 10px 14px; border-radius: 14px; background: color-mix(in srgb, var(--req, #7c5cff) 9%, var(--card)); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--req, #7c5cff) 45%, transparent); }
+.rq-seedbar[hidden] { display: none; }
 .rq-sum td.who { max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pill.need { background: color-mix(in srgb, var(--red, #ff3b30) 16%, transparent); color: var(--red, #ff3b30); text-decoration: none; font-weight: 600; }
 
