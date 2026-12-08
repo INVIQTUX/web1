@@ -147,8 +147,8 @@ body.rq-page { min-height: 100vh; }
 .rq-paste { margin-bottom: 10px; }
 .rq-paste textarea { width: 100%; font-family: inherit; font-size: 12.5px; margin-bottom: 6px; }
 .rq-steps { margin: 6px 0 4px; padding-left: 0; list-style: none; counter-reset: s; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
-.rq-steps li { counter-increment: s; background: var(--card-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 10px 40px; position: relative; font-size: 12.5px; }
-.rq-steps li::before { content: counter(s); position: absolute; left: 10px; top: 10px; width: 22px; height: 22px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+.rq-steps > li { counter-increment: s; background: var(--card-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 10px 40px; position: relative; font-size: 12.5px; }
+.rq-steps > li::before { content: counter(s); position: absolute; left: 10px; top: 10px; width: 22px; height: 22px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; }
 .rq-steps b { display: block; margin-bottom: 2px; font-size: 13px; }
 
 /* 인쇄 미리보기 */
@@ -189,7 +189,7 @@ body.rq-page { min-height: 100vh; }
 
 @media (max-width: 1500px) {
   .rq-body, .rq-body.chat-open { grid-template-columns: 180px minmax(0, 1fr); }
-  .rq-body.chat-open .rq-chat { position: fixed; top: 64px; right: 16px; bottom: 16px; width: 320px; height: auto; max-height: none; z-index: 60; box-shadow: var(--shadow-lg); }
+  .rq-body.chat-open .rq-chat { position: fixed; top: auto; right: 16px; bottom: 16px; width: 320px; height: min(560px, calc(100vh - 220px)); max-height: none; z-index: 60; box-shadow: var(--shadow-lg); }
 }
 @media (max-width: 1100px) {
   .rq-body, .rq-body.chat-open { grid-template-columns: minmax(0, 1fr); }
@@ -213,3 +213,14 @@ body.rq-page { min-height: 100vh; }
 .rq-grid .c-basis { width: 22%; min-width: 0; }
 .rq-grid .c-cost { width: 176px; min-width: 0; }
 .rq-grid .c-cost select { flex: 1; }
+
+.rq-steps ul { margin: 4px 0 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; }
+.rq-steps ul li { list-style: disc; padding: 0; background: none; border: 0; font-size: 12.5px; }
+.rq-steps em { font-style: normal; font-weight: 600; color: var(--text); background: var(--fill); padding: 0 5px; border-radius: 5px; }
+.rq-steps .find { color: var(--text-3); font-size: 11.5px; }
+.rq-steps ul li:has(.find) { list-style: none; margin-left: -16px; }
+
+.rq-requests { background: var(--orange-soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.rq-requests[hidden] { display: none; }
+.rq-req { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rq-req select { margin-left: auto; }

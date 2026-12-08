@@ -24,7 +24,7 @@
   const st = {
     year: +(params.get('y') || (adminState() || {}).year || 2027),
     user: null, allow: null, admin: false,
-    config: null, rows: [], status: {}, chat: [], allowList: [],
+    config: null, rows: [], status: {}, chat: [], allowList: [], requests: [], reqErr: false,
     view: null, // 부서 id | 'all' | 'admin'
     subFilter: '', pending: {}, wantFocus: null, unread: {}
   };
@@ -67,7 +67,7 @@
     try { const c = JSON.parse(localStorage.getItem(CFG_KEY)); if (c && c.apiKey) return c; } catch (e) { /* 무시 */ }
     return null;
   }
-  const teacherLink = (cfg) => location.origin + location.pathname + (cfg && !window.FIREBASE_CONFIG ? '#cfg=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg)))).replace(/\+/g, '-').replace(/\//g, '_') : '');
+  const teacherLink = (cfg) => (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey ? location.origin + location.pathname.replace(/request\.html$/, 'r') : location.origin + location.pathname) + (cfg && !window.FIREBASE_CONFIG ? '#cfg=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg)))).replace(/\+/g, '-').replace(/\//g, '_') : '');
 
   /* ---------------- 시작 ---------------- */
   async function start() {
@@ -78,7 +78,7 @@
     $('#dl-cnt').innerHTML = C.CNT_UNITS.map((u) => '<option value="' + u + '">').join('');
     $('#dl-subs').innerHTML = subs.map((s) => '<option value="' + esc(s.s) + '">' + esc(s.u) + '</option>').join('');
     bind();
-    const cfg = firebaseConfig();
+    const cfg = params.get('demo') ? null : firebaseConfig(); // ?demo=1 이면 체험 모드
     const emu = params.get('emu');
     store = cfg ? window.ReqStore.createFirebase(cfg, emu ? { emulator: { auth: emu.split(',')[0], firestore: emu.split(',')[1] } } : null) : window.ReqStore.createLocal();
     if (store.mode === 'local') { $('#rq-banner').hidden = false; $('#rq-banner').innerHTML = '<b>체험 모드</b> 아직 구글 파이어베이스에 연결하지 않아 이 브라우저에만 저장돼요. 선생님들과 함께 쓰려면 <a href="#" data-go="admin">관리 → 연결 설정</a>을 따라 해 주세요.'; }
@@ -102,7 +102,15 @@
         await store.setAllow(u.email, st.allow);
       }
     } catch (e) { st.allow = null; }
-    if (!st.allow) { $('#rq-denied-email').textContent = u.email; show('denied'); return; }
+    if (!st.allow) {
+      $('#rq-denied-email').textContent = u.email; show('denied');
+      $('#rq-denied-msg').textContent = '';
+      store.requestAccess(u.name || '').then(() => ($('#rq-denied-msg').textContent = '행정실에 승인 요청을 보냈어요. 승인되면 이 화면이 저절로 바뀌어요.'), () => ($('#rq-denied-msg').textContent = '행정실에 이 이메일을 알려 주세요.'));
+      // 승인되면 저절로 들어가도록 내 명단 문서를 지켜본다
+      const t = setInterval(async () => { try { if (await store.getAllow(u.email)) { clearInterval(t); onUser(u); } } catch (e) { /* 무시 */ } }, 15000);
+      unsubs.push(() => clearInterval(t));
+      return;
+    }
     st.admin = !!st.allow.admin;
     show('main');
     const y = st.year;
@@ -114,6 +122,7 @@
     if (st.admin) {
       unsubs.push(store.watchRows(y, null, (rows) => { st.rows = rows; renderView(); }, fail));
       unsubs.push(store.watchStatus(y, (s) => { st.status = s; renderView(); renderTabs(); }, fail));
+      unsubs.push(store.watchRequests((list) => { st.requests = list.filter((r) => !st.allowList.some((a) => a.email === r.email)); st.reqErr = false; renderTabs(); if (st.view === 'admin') renderAdmin(); }, () => { st.reqErr = true; if (st.view === 'admin') renderAdmin(); }));
       unsubs.push(store.watchAllow((list) => { st.allowList = list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'ko')); if (st.view === 'admin') renderAdmin(); }));
     } else {
       // 선생님: 자기 부서만 구독 (규칙이 다른 부서 읽기를 막음)
@@ -154,7 +163,7 @@
     const tab = (v, label, extra) => '<button data-v="' + v + '" class="' + (st.view === v ? 'on' : '') + '">' + label + (extra || '') + '</button>';
     const dot = (id) => { const s = statusOf(id); return s === 'confirmed' ? '<i class="dot ok"></i>' : s === 'submitted' ? '<i class="dot warn"></i>' : ''; };
     const unread = (id) => (st.unread[id] ? '<em class="badge">' + st.unread[id] + '</em>' : '');
-    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') : '') + mine.map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리') : '');
+    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') : '') + mine.map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
   }
   function renderView() {
     if (!st.config || !st.user) return;
@@ -469,6 +478,11 @@
     $('#ad-depts').innerHTML = ds.map((d) => '<div class="dept-row" data-id="' + d.id + '"><input data-k="name" value="' + esc(d.name) + '" placeholder="부서명"><input data-k="head" value="' + esc(d.head || '') + '" placeholder="부서장"><button class="icon" data-act="del-dept" title="부서 삭제">×</button></div>').join('');
     const L = st.allowList;
     $('#ad-count').textContent = L.length + '명';
+    const R = st.requests;
+    $('#ad-requests').hidden = !R.length && !st.reqErr;
+    $('#ad-requests').innerHTML = st.reqErr ? '<p class="small">승인 대기 목록을 보려면 <b>연결 설정 → 규칙 복사</b>로 보안 규칙을 한 번 더 붙여 넣어 주세요(승인 요청 기능이 새로 들어갔어요).</p>' :
+      '<b>승인 대기 ' + R.length + '명</b><span class="muted small"> 명단에 없는 계정이 로그인을 시도했어요. 학교 선생님이 맞으면 부서를 골라 승인하세요.</span>' +
+      R.map((r) => '<div class="rq-req" data-e="' + esc(r.email) + '"><b>' + esc(r.name || '(이름 없음)') + '</b><span class="muted small">' + esc(r.email) + '</span><select data-k="dept"><option value="">부서 없이</option>' + ds.map((d) => '<option value="' + d.id + '">' + esc(d.name) + '</option>').join('') + '</select><button class="btn small primary" data-act="ok">승인</button><button class="btn small ghost" data-act="no">거절</button></div>').join('');
     $('#ad-allow').innerHTML = '<thead><tr><th>이름</th><th>이메일</th>' + ds.map((d) => '<th class="c" title="' + esc(d.name) + '">' + esc(d.name.replace(/부$/, '').replace(/^(\d)학년$/, '$1학년')) + '</th>').join('') + '<th class="c">관리</th><th></th></tr></thead><tbody>' +
       L.map((p) => '<tr data-e="' + esc(p.email) + '"><td><input data-k="name" value="' + esc(p.name || '') + '"></td><td class="muted small">' + esc(p.email) + '</td>' +
         ds.map((d) => '<td class="c"><input type="checkbox" data-dept="' + d.id + '"' + ((p.depts || []).includes(d.id) ? ' checked' : '') + '></td>').join('') +
@@ -477,18 +491,20 @@
   }
   function renderConn() {
     const cfg = firebaseConfig(); const owner = localStorage.getItem(OWNER_KEY) || (store.mode === 'firebase' ? st.user.email : '');
+    const host = esc(location.hostname || 'inviqtux.github.io');
+    const find = '<span class="find">못 찾겠으면 화면 맨 위 검색창에 <code>%</code> 입력</span>';
     const steps = [
-      ['프로젝트 만들기', '<a href="https://console.firebase.google.com/" target="_blank" rel="noopener">파이어베이스 콘솔</a>에 선생님 구글 계정으로 들어가 <em>프로젝트 만들기</em>를 눌러요. 이름은 학교가 드러나지 않게(예: <code>budget-req-2027</code>), 애널리틱스는 꺼도 돼요. 요금제는 무료(Spark) 그대로 둡니다.'],
-      ['로그인 켜기', '왼쪽 <em>빌드 → Authentication → 시작하기</em>. <em>Google</em>을 사용 설정하고, <em>이메일/비밀번호</em>에서 <em>이메일 링크(비밀번호 없는 로그인)</em>도 켜요. <em>설정 → 승인된 도메인</em>에 <code>' + esc(location.hostname || 'inviqtux.github.io') + '</code>를 추가해요.'],
-      ['데이터베이스 만들기', '<em>빌드 → Firestore Database → 데이터베이스 만들기</em>. 위치는 <code>asia-northeast3 (서울)</code>, <em>프로덕션 모드</em>로 시작해요.'],
-      ['보안 규칙 붙여 넣기', '아래 관리자 이메일을 확인하고 <em>규칙 복사</em>를 누른 뒤 Firestore의 <em>규칙</em> 탭에 통째로 붙여 넣고 <em>게시</em>해요. 담당자가 바뀌어도 다시 할 필요 없어요.'],
-      ['웹 앱 설정 붙여 넣기', '<em>프로젝트 설정(톱니) → 내 앱 → 웹(&lt;/&gt;)</em>으로 앱을 등록하면 <code>firebaseConfig</code>가 나와요. 그 내용을 아래 칸에 붙여 넣고 <em>연결</em>을 눌러요.']
+      ['프로젝트 만들기', ['<a href="https://console.firebase.google.com/" target="_blank" rel="noopener">파이어베이스 콘솔</a>을 선생님 구글 계정으로 열기', '<em>프로젝트 만들기</em>(또는 <em>Firebase 프로젝트 시작하기</em>) 누르기', '이름은 <code>budget-req-2027</code>처럼 학교가 안 드러나게, Gemini·애널리틱스는 꺼도 됨', '요금제는 무료(Spark) 그대로']],
+      ['로그인 켜기', ['왼쪽 메뉴 <em>보안(Security)</em> → <em>Authentication</em> → <em>시작하기</em>', '<em>로그인 방법</em> 탭에서 <em>Google</em> 누르고 <em>사용 설정</em> 스위치 켜기 → 지원 이메일에 선생님 메일 고르고 <em>저장</em>', '<em>새 제공업체 추가</em> → <em>이메일/비밀번호</em> → 위 스위치와 <em>이메일 링크(비밀번호 없는 로그인)</em> 스위치 둘 다 켜고 <em>저장</em>', '<em>설정</em> 탭 → <em>승인된 도메인</em> → <em>도메인 추가</em>에 <code>' + host + '</code>', find.replace('%', 'Authentication')]],
+      ['데이터베이스 만들기', ['왼쪽 메뉴 <em>데이터베이스 및 스토리지(Databases &amp; Storage)</em> → <em>Firestore</em>', '<em>데이터베이스 만들기</em> 누르기 → 버전은 <em>Standard</em>', '위치는 <code>asia-northeast3 (Seoul)</code>', '<em>프로덕션 모드</em>로 시작 → <em>만들기</em>', find.replace('%', 'Firestore')]],
+      ['보안 규칙 붙여 넣기', ['아래 <em>관리자 이메일</em>이 선생님 학교 메일인지 확인하고 <em>규칙 복사</em>', 'Firestore 화면 위쪽 <em>규칙(Rules)</em> 탭 → 있던 글을 모두 지우고 붙여 넣기 → <em>게시</em>', '한 번만 하면 돼요. 담당자가 바뀌어도 다시 안 해요']],
+      ['웹 앱 연결', ['왼쪽 맨 위 <em>프로젝트 개요</em> 옆 톱니 → <em>프로젝트 설정</em>', '아래쪽 <em>내 앱</em>에서 <code>&lt;/&gt;</code>(웹) 아이콘 → 앱 이름 아무거나(예: 요구서) → <em>앱 등록</em>(호스팅 체크는 안 함)', '나오는 <code>const firebaseConfig = { … };</code> 부분을 통째로 복사해 아래 칸에 붙여 넣고 <em>연결</em>']]
     ];
     $('#ad-conn').innerHTML = '<div class="card-head"><h3>연결 설정 <small>' + (store.mode === 'firebase' ? '파이어베이스 연결됨 · ' + esc(cfg && cfg.projectId) : '체험 모드') + '</small></h3>' + (store.mode === 'local' ? '<button class="btn small ghost" id="ad-reset-demo">체험 자료 지우기</button>' : '') + '</div>' +
-      '<ol class="rq-steps">' + steps.map((s) => '<li><b>' + s[0] + '</b><span>' + s[1] + '</span></li>').join('') + '</ol>' +
+      '<ol class="rq-steps">' + steps.map((s) => '<li><b>' + s[0] + '</b><ul>' + s[1].map((x) => '<li>' + x + '</li>').join('') + '</ul></li>').join('') + '</ol>' +
       '<div class="rq-field"><label>관리자 이메일</label><input id="ad-owner" value="' + esc(owner) + '" placeholder="선생님 학교 구글 이메일"><button class="btn small" id="ad-copy-rules">규칙 복사</button></div>' +
       '<div class="rq-field top"><label>firebaseConfig</label><textarea id="ad-cfg" rows="4" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, authDomain: &quot;…&quot;, projectId: &quot;…&quot;, … };">' + (cfg ? esc(JSON.stringify(cfg, null, 1)) : '') + '</textarea><button class="btn small primary" id="ad-connect">연결</button></div>' +
-      (cfg ? '<div class="rq-field"><label>선생님용 주소</label><input readonly value="' + esc(teacherLink(cfg)) + '"><button class="btn small" id="ad-copy-link">주소 복사</button></div><p class="hint small">이 주소를 메신저로 보내면 선생님들은 로그인만 하면 돼요. 주소에 연결 정보가 들어 있어요(공개돼도 되는 값이고, 실제 접근은 허용 명단이 막아요).</p>' : '') +
+      (cfg ? '<div class="rq-field"><label>선생님용 주소</label><input readonly value="' + esc(teacherLink(cfg)) + '"><button class="btn small" id="ad-copy-link">주소 복사</button></div><p class="hint small">이 주소를 메신저로 보내면 선생님들은 로그인만 하면 돼요.' + (window.FIREBASE_CONFIG ? '' : ' 주소에 연결 정보가 들어 있어요(공개돼도 되는 값이고, 실제 접근은 허용 명단이 막아요).') + '</p>' : '') +
       '<p class="hint small">요금: 무료(Spark) 한도는 하루 읽기 5만·쓰기 2만 건이라 교직원 40명이 써도 1%도 안 써요. 자료는 구글 서버에 암호화되어 저장되고, 오가는 길도 HTTPS로 암호화돼요.</p>';
   }
 
@@ -613,6 +629,12 @@
     $('#ad-allow').addEventListener('click', (e) => {
       if (e.target.dataset.act !== 'del') return; const em = e.target.closest('tr').dataset.e; const v = allowOf(em);
       store.removeAllow(em).then(() => toast(em + ' 을(를) 명단에서 뺐어요.', { label: '되돌리기', fn: () => store.setAllow(em, v) }), fail);
+    });
+    $('#ad-requests').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-act]'); if (!b) return; const row = b.closest('.rq-req'); const em = row.dataset.e;
+      const r = st.requests.find((x) => x.email === em) || {};
+      if (b.dataset.act === 'ok') { const d = $('select', row).value; store.setAllow(em, { name: r.name || '', depts: d ? [d] : [], admin: false }).then(() => store.removeRequest(em)).then(() => toast(em + ' 승인했어요.'), fail); }
+      else store.removeRequest(em).then(() => toast(em + ' 요청을 지웠어요. 다시 로그인하면 다시 요청이 와요.'), fail);
     });
     $('#ad-add-person').onsubmit = (e) => {
       e.preventDefault(); const em = $('#ad-new-email').value.trim().toLowerCase(); if (!em) return;
