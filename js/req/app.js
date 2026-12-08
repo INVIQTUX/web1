@@ -26,7 +26,7 @@
     user: null, allow: null, admin: false,
     config: null, rows: [], status: {}, chat: [], allowList: [], requests: [], reqErr: false,
     view: null, // 부서 id | 'all' | 'admin'
-    subFilter: '', pending: {}, wantFocus: null, unread: {}, fold: new Set()
+    subFilter: '', pending: {}, wantFocus: null, unread: {}, fold: new Set(), mine: false
   };
   let guide = guideOf(st.year);
   let subs = C.subList(guide);
@@ -82,7 +82,14 @@
   const EMBED = params.get('embed') === '1' && window.parent !== window;
   const tellParent = (msg) => { if (EMBED) try { window.parent.postMessage(Object.assign({ rq: '' }, msg), location.origin); } catch (e) { /* 무시 */ } };
   async function start() {
-    if (EMBED) document.body.classList.add('rq-embed');
+    if (EMBED) {
+      document.body.classList.add('rq-embed');
+      // 내용 높이를 편성 도우미에 알려서 바깥 페이지 스크롤 하나로만 움직여요(부서 창이 열려 있을 땐 제외)
+      let lastH = 0;
+      const tellH = () => { if (document.body.classList.contains('rq-sheet')) return; const h = document.body.offsetHeight; if (Math.abs(h - lastH) > 2) { lastH = h; tellParent({ rq: 'height', h }); } };
+      if (window.ResizeObserver) new ResizeObserver(tellH).observe(document.body);
+      window.addEventListener('load', tellH); setInterval(tellH, 1500);
+    }
     // 편성 도우미에서 테마를 바꾸면 같이 바뀌어요
     window.addEventListener('storage', (e) => { if (e.key !== 'honam-theme') return; const t = e.newValue; if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme'); });
     $('#rq-school').textContent = school.name || '';
@@ -138,7 +145,7 @@
       unsubs.push(store.watchRows(y, null, (rows) => { st.rows = rows; renderView(); }, fail));
       unsubs.push(store.watchStatus(y, (s) => { st.status = s; renderView(); renderTabs(); }, fail));
       unsubs.push(store.watchRequests((list) => { st.requests = list.filter((r) => !st.allowList.some((a) => a.email === r.email)); st.reqErr = false; renderTabs(); if (st.view === 'admin') renderAdmin(); }, () => { st.reqErr = true; if (st.view === 'admin') renderAdmin(); }));
-      unsubs.push(store.watchAllow((list) => { st.allowList = list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'ko')); if (st.view === 'admin') renderAdmin(); }));
+      unsubs.push(store.watchAllow((list) => { st.allowList = list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'ko')); publishPeople(); if (st.view === 'admin') renderAdmin(); else renderView(); }));
     } else {
       // 선생님: 자기 부서만 구독 (규칙이 다른 부서 읽기를 막음)
       const rowsBy = {};
@@ -336,6 +343,18 @@
     renderView();
     try { await store.updateRows(st.year, changes.map(([x, , p2]) => [x, p2])); saving(false); } catch (e) { fail(e); }
   }
+  /** 박스 사업담당 정하기: 빈 줄과 예전 사업담당이 맡던 줄을 새 사람으로 */
+  async function setBoxOwner(key, owner) {
+    const id = st.view; if (!editable(id)) return;
+    const b = deptBoxes(id).find((x) => x.key === key); if (!b) return;
+    const old = boxOwner(b);
+    const changes = b.rows.filter((r) => !r.owner || r.owner === old).filter((r) => r.owner !== owner).map((r) => [r.id, { owner: r.owner || '' }, { owner }]);
+    if (!changes.length) return;
+    pushHist({ label: '사업담당 바꿈', rows: changes });
+    changes.forEach(([x, , p2]) => Object.assign(st.rows.find((r) => r.id === x) || {}, p2));
+    renderView();
+    try { await store.updateRows(st.year, changes.map(([x, , p2]) => [x, p2])); saving(false); toast((owner ? personName(owner) + ' 선생님을' : '담당자 없음으로') + ' ' + changes.length + '줄에 넣었어요.'); } catch (e) { fail(e); }
+  }
   async function delBox(key) {
     const id = st.view; const b = deptBoxes(id).find((x) => x.key === key); if (!b || !editable(id)) return;
     const changes = b.rows.map((r) => [r.id, { deleted: false }, { deleted: true }]);
@@ -368,11 +387,19 @@
     $('#dv-subs').innerHTML = '<button data-sub=""><span>전체</span><b>' + fmt(total) + '</b></button>' +
       boxes.map((b) => { const t = bSum(b); const p0 = bPrev(b); return '<button data-sub="' + esc(b.key) + '"><span>' + esc(bName(b)) + '</span><b>' + fmt(t) + '</b>' + (p0 !== t ? '<small class="' + (t > p0 ? 'up' : 'down') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</button>'; }).join('');
     // 표
+    if (st.mine && st.user) boxes.forEach((b) => (b.rows = b.rows.filter((r) => r.owner === st.user.email)));
+    if (st.mine) for (let i = boxes.length - 1; i >= 0; i--) if (!boxes[i].rows.length) boxes.splice(i, 1);
     const shown = boxes.flatMap((b) => (st.fold.has(b.key) ? [] : b.rows));
+    const noOwner = rows.filter((r) => !r.owner).length;
+    $('#dv-mine').classList.toggle('on', !!st.mine);
+    $('#dv-mine').innerHTML = (st.mine ? '✓ ' : '') + '내 줄만' + (noOwner ? ' <em class="badge soft" title="담당자가 없는 줄">' + noOwner + '</em>' : '');
     const costOpts = guide.cost.filter((c) => c.pri !== false);
     const groups = {}; costOpts.forEach((c) => { const g = (c.group || '').replace(/^\w+\s*/, ''); (groups[g] = groups[g] || []).push(c.name); });
     const costSelect = (r) => '<select data-k="cost"' + (can ? '' : ' disabled') + '><option value="">비목 선택</option>' + Object.entries(groups).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === r.cost ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (r.cost && !costOpts.some((c) => c.name === r.cost) ? '<option selected>' + esc(r.cost) + '</option>' : '') + '</select>';
-    const head = '<thead><tr><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요">#</th>' + COLS.map((c) => '<th class="' + c.cls + '" title="' + esc(c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : c.h) + '</th>').join('') + '<th class="c-amt" title="단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요">요구금액</th><th class="c-cost" title="회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요">원가통계비목</th><th class="c-prev">작년</th><th class="c-x"></th></tr></thead>';
+    const people = deptPeople(id);
+    const ownSelect = (r, cls) => { const has = !r.owner || people.some((x) => x.e === r.owner);
+      return '<select data-k="owner" class="own' + (r.owner ? '' : ' empty') + (cls ? ' ' + cls : '') + '"' + (can ? '' : ' disabled') + ' title="이 줄을 맡은 사람(에듀파인 사업담당 권한 기준)"><option value="">담당자 없음</option>' + people.map((x) => '<option value="' + esc(x.e) + '"' + (x.e === r.owner ? ' selected' : '') + '>' + esc(x.n || x.e.split('@')[0]) + '</option>').join('') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
+    const head = '<thead><tr><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요">#</th>' + COLS.map((c) => '<th class="' + c.cls + '" title="' + esc(c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : c.h) + '</th>').join('') + '<th class="c-amt" title="단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요">요구금액</th><th class="c-cost" title="회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요">원가통계비목</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev">작년</th><th class="c-x"></th></tr></thead>';
     const rowHtml = (r, i) => {
       const bad = C.problems(r); const a = amt(r); const diff = a - (+r.prev || 0);
       const cell = (c) => {
@@ -386,10 +413,11 @@
       return '<tr data-id="' + r.id + '" class="' + (r.need ? 'need' : '') + '"><td class="c-no">' + (can ? '<span class="grip" data-grip="row" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>' : '') + '<span class="no">' + (i + 1) + '</span></td>' + COLS.map(cell).join('') +
         '<td class="c-amt num"><b>' + fmt(a) + '</b>' + (r.prev || diff ? '<small class="' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '+' : '') + fmt(diff) + '</small>' : '') + '</td>' +
         '<td class="c-cost"><div class="pair">' + costSelect(r) + chip + '</div></td>' +
+        '<td class="c-own">' + ownSelect(r) + '</td>' +
         '<td class="c-prev num"' + (r.prevF ? ' title="' + esc('작년 산출식: ' + r.prevF) + '"' : '') + '>' + (r.prev ? fmt(r.prev) : '') + (r.need ? '<small class="bad-text">다시 입력</small>' : '') + '</td>' +
         '<td class="c-x">' + (can ? '<button class="icon" data-act="del" title="이 줄 지우기">×</button>' : '') + '</td></tr>';
     };
-    const foot = '<tr><td></td><td colspan="5">합계</td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td class="num">' + fmt(prev) + '</td><td></td></tr>';
+    const foot = '<tr><td></td><td colspan="5">합계</td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td></td><td class="num">' + fmt(prev) + '</td><td></td></tr>';
     const boxHead = (b) => { const t = bSum(b); const p0 = bPrev(b); const f = st.fold.has(b.key);
       return '<tr class="box-head" data-box="' + esc(b.key) + '"><td class="c-no">' + (can && b.key !== '' ? '<span class="grip" data-grip="box" tabindex="0" title="끌어서 세부사업 순서 바꾸기 (Alt+↑↓)" aria-label="세부사업 순서 바꾸기">⋮⋮</span>' : '') + '</td>' +
         '<td colspan="5"><div class="box-title"><button class="fold-btn" data-act="fold" title="' + (f ? '펼치기' : '접기') + '" aria-expanded="' + !f + '">' + (f ? '▸' : '▾') + '</button>' +
@@ -397,12 +425,13 @@
           : '<span class="box-label">세부사업</span><input class="box-name" data-box-name value="' + esc(b.name) + '" placeholder="세부사업 이름을 고르거나 적어요" list="dl-subs"' + (can ? '' : ' disabled') + '>') +
         '<span class="muted small">' + b.rows.length + '줄</span></div></td>' +
         '<td class="c-amt num"><b>' + fmt(t) + '</b>' + (p0 || t ? '<small class="' + (t > p0 ? 'up' : t < p0 ? 'down' : '') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</td><td></td>' +
+        '<td class="c-own"><label class="box-own" title="사업담당을 고르면 이 박스의 빈 줄(과 예전 사업담당 줄)이 이 사람으로 채워져요"><span>사업담당</span>' + ownSelect({ owner: boxOwner(b) }, 'box-owner').replace('data-k="owner"', 'data-box-owner') + '</label></td>' +
         '<td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td class="c-x">' + (can ? '<button class="icon" data-act="del-box" title="이 세부사업과 줄을 모두 지우기">×</button>' : '') + '</td></tr>'; };
-    const boxAdd = (b) => (can && !st.fold.has(b.key) ? '<tr class="box-add" data-box="' + esc(b.key) + '"><td></td><td colspan="9"><button class="btn small ghost" data-act="add-item">+ 세부항목 추가</button></td></tr>' : '');
+    const boxAdd = (b) => (can && !st.fold.has(b.key) ? '<tr class="box-add" data-box="' + esc(b.key) + '"><td></td><td colspan="10"><button class="btn small ghost" data-act="add-item">+ 세부항목 추가</button></td></tr>' : '');
     const body = () => boxes.map((b) => '<tbody class="box' + (st.fold.has(b.key) ? ' folded' : '') + (b.key === '' ? ' unk' : '') + '" data-box="' + esc(b.key) + '">' + boxHead(b) + (st.fold.has(b.key) ? '' : b.rows.map((r, i) => rowHtml(r, i)).join('')) + boxAdd(b) + '</tbody>').join('') +
-      (can ? '<tbody class="box-new"><tr><td></td><td colspan="9"><button class="btn primary" data-act="add-box">+ 세부사업 추가</button><span class="muted small"> 세부사업마다 박스가 생기고, 그 안에서 세부항목 줄을 늘려요</span></td></tr></tbody>' : '');
+      (can ? '<tbody class="box-new"><tr><td></td><td colspan="10"><button class="btn primary" data-act="add-box">+ 세부사업 추가</button><span class="muted small"> 세부사업마다 박스가 생기고, 그 안에서 세부항목 줄을 늘려요</span></td></tr></tbody>' : '');
     const grid = $('#dv-grid');
-    const sig = id + '|' + can + '|' + boxes.map((b) => b.key + (st.fold.has(b.key) ? '~' : '') + ':' + b.rows.map((r) => r.id).join(',')).join('|');
+    const sig = id + '|' + can + '|' + (st.mine ? 'm' : '') + people.map((x) => x.e).join(',') + '|' + boxes.map((b) => b.key + (st.fold.has(b.key) ? '~' : '') + ':' + b.rows.map((r) => r.id).join(',')).join('|');
     const active = document.activeElement && document.activeElement.closest && document.activeElement.closest('#dv-grid tr[data-id]') ? document.activeElement : null;
     if (grid.dataset.sig === sig && boxes.length) {
       // 행 구성이 그대로면 바뀐 행만 고친다. 입력 중인 칸은 건드리지 않는다
@@ -419,7 +448,7 @@
           old.className = td.className;
           const ins = $$('input,select,textarea', td);
           if (!ins.length) { if (old.innerHTML !== td.innerHTML) old.innerHTML = td.innerHTML; return; }
-          ins.forEach((x) => { const o = $('[data-k="' + x.dataset.k + '"]', old); if (!o) return; o.disabled = x.disabled; if (o !== active && o.value !== x.value) { if (o.tagName === 'SELECT') o.innerHTML = x.innerHTML; o.value = x.value; } });
+          ins.forEach((x) => { const o = $('[data-k="' + x.dataset.k + '"]', old); if (!o) return; o.disabled = x.disabled; if ((o !== active || o.tagName === 'SELECT') && o.value !== x.value) { if (o.tagName === 'SELECT') { o.innerHTML = x.innerHTML; o.className = x.className; } o.value = x.value; } });
           const nTag = $('.tag', td); const oTag = $('.tag', old);
           if (oTag && !nTag) oTag.remove(); else if (nTag && !oTag) $('.pair', old).appendChild(nTag); else if (nTag && oTag && oTag.outerHTML !== nTag.outerHTML) oTag.replaceWith(nTag);
         });
@@ -429,7 +458,8 @@
       boxes.forEach((b) => {
         const tr = $('tr.box-head[data-box="' + CSS.escape(b.key) + '"]', grid); if (!tr) return;
         const tmp = document.createElement('tbody'); tmp.innerHTML = boxHead(b); const nt = tmp.firstChild;
-        [6, 8].forEach((j) => { if (tr.children[j] && tr.children[j].innerHTML !== nt.children[j].innerHTML) tr.children[j].innerHTML = nt.children[j].innerHTML; });
+        [2, 5].forEach((j) => { if (tr.children[j] && tr.children[j].innerHTML !== nt.children[j].innerHTML) tr.children[j].innerHTML = nt.children[j].innerHTML; });
+        const bo = $('[data-box-owner]', tr); const bn = $('[data-box-owner]', nt); if (bo && bn && document.activeElement !== bo && bo.value !== bn.value) { bo.innerHTML = bn.innerHTML; bo.value = bn.value; bo.classList.toggle('empty', !bn.value); }
         const ni = $('.box-name', tr); if (ni && ni !== active && document.activeElement !== ni && b.key !== '' && ni.value !== b.name) ni.value = b.name;
         const cnt = $('.box-title .muted', tr); if (cnt) cnt.textContent = b.rows.length + '줄';
       });
@@ -437,7 +467,7 @@
       $('tfoot', grid).innerHTML = foot;
     } else {
       const focus = active ? { id: active.closest('tr').dataset.id, k: active.dataset.k, s: active.selectionStart } : null;
-      grid.innerHTML = head + (boxes.length ? body() : '<tbody><tr><td colspan="10" class="empty-note">' + (can ? '<button class="btn primary big" data-act="add-box">+ 세부사업 추가</button><p>먼저 세부사업을 하나 만들고, 그 안에서 <b>+ 세부항목 추가</b>로 줄을 늘려요.</p>' : '요구 내역이 없어요.') + '</td></tr></tbody>') + '<tfoot>' + foot + '</tfoot>';
+      grid.innerHTML = head + (boxes.length ? body() : '<tbody><tr><td colspan="11" class="empty-note">' + (can ? '<button class="btn primary big" data-act="add-box">+ 세부사업 추가</button><p>먼저 세부사업을 하나 만들고, 그 안에서 <b>+ 세부항목 추가</b>로 줄을 늘려요.</p>' : '요구 내역이 없어요.') + '</td></tr></tbody>') + '<tfoot>' + foot + '</tfoot>';
       const idx2 = {}; boxes.forEach((b) => b.rows.forEach((r, i) => (idx2[r.id] = [r, i])));
       $$('tr[data-id]', grid).forEach((tr) => { const x = idx2[tr.dataset.id]; if (x) tr._html = rowHtml(x[0], x[1]); });
       grid.dataset.sig = sig;
@@ -523,7 +553,7 @@
     const n = (list || [{}]).length;
     const ordAt = (k) => (hi != null ? lo + ((hi - lo) * (k + 1)) / (n + 1) : lo + 1024 * (k + 1));
     const bf = b ? boxFields(b) : { s: '', g: null };
-    const base = Object.assign({ dept: id, item: '', basis: '', price: null, qty: null, qtyU: '명', cnt: 1, cntU: '회', cost: '', costAuto: true, prev: 0, deleted: false }, bf);
+    const base = Object.assign({ dept: id, item: '', basis: '', price: null, qty: null, qtyU: '명', cnt: 1, cntU: '회', cost: '', costAuto: true, prev: 0, deleted: false, owner: defaultOwner(id, b) }, bf);
     const rows = (list || [{}]).map((o, k) => { const r = Object.assign({}, base, o, { order: ordAt(k) }); if (r.s || r.item || r.basis) { const sg = suggest(r); if (r.costAuto !== false && !o.cost) Object.assign(r, { cost: sg.cost, costCheck: sg.check, costWhy: sg.why }); } return r; });
     try { const ids = await store.addRows(st.year, rows); pushHist({ label: '줄 추가', rows: ids.map((x) => [x, { deleted: true }, { deleted: false }]) }); if (focusK !== false) st.wantFocus = { id: ids[0], k: focusK || 'item' }; renderView(); saving(false); return ids; } catch (e) { fail(e); return []; }
   }
@@ -536,7 +566,7 @@
     const hiRow = unk && unk.rows.length ? Math.min(...unk.rows.map((r) => r.order || 0)) : null;
     const key = newBoxKey();
     const order = hiRow != null && hiRow > lo ? (lo + hiRow) / 2 : lo + 1024;
-    const r = { dept: id, g: key, s: '', item: '', basis: '', price: null, qty: null, qtyU: '명', cnt: 1, cntU: '회', cost: '', costAuto: true, prev: 0, deleted: false, order };
+    const r = { dept: id, g: key, owner: defaultOwner(id, null), s: '', item: '', basis: '', price: null, qty: null, qtyU: '명', cnt: 1, cntU: '회', cost: '', costAuto: true, prev: 0, deleted: false, order };
     try { const ids = await store.addRows(st.year, [r]); pushHist({ label: '세부사업 추가', rows: ids.map((x) => [x, { deleted: true }, { deleted: false }]) }); st.fold.delete(key); st.wantFocus = { box: key }; renderView(); saving(false); } catch (e) { fail(e); }
   }
 
@@ -585,6 +615,8 @@
       if (!rows.length) { toast('요구 내역이 없어요.'); return; }
       const bad = rows.filter((r) => !r.s || !r.item || !r.cost || C.problems(r).length);
       if (bad.length) { bad.forEach((r) => (r.touched = true)); renderView(); toast('빈 칸이 있는 줄이 ' + bad.length + '개 있어요. 빨갛게 표시된 칸을 채워 주세요.'); return; }
+      const noOwn = rows.filter((r) => !r.owner).length;
+      if (noOwn && !confirm('담당자가 없는 줄이 ' + noOwn + '개 있어요. 담당자는 나중에 에듀파인 권한을 줄 때 써요.\n그래도 제출할까요? (취소하면 돌아가서 채울 수 있어요)')) return;
       await store.setStatus(st.year, id, { state: 'submitted' }).then(() => toast('제출했어요.', { label: '제출 취소', fn: () => store.setStatus(st.year, id, { state: 'draft' }).catch(fail) }), fail);
     } else if (s === 'submitted' || st.admin) {
       await store.setStatus(st.year, id, { state: 'draft' }).then(() => toast('다시 고칠 수 있어요.'), fail);
@@ -643,10 +675,10 @@
     return '<div class="pp' + (s === 'draft' ? ' draft' : '') + '">' +
       '<div class="pp-top"><div><h1>' + st.year + '학년도 본예산 세출 예산요구서</h1><p>' + esc(school.name || '') + ' · ' + esc(d.name) + (d.head ? ' · 부서장 ' + esc(d.head) : '') + ' · ' + new Date().toLocaleDateString('ko-KR') + '</p></div>' +
       (boxes.length ? '<table class="pp-sign"><tr><th rowspan="2">결<br>재</th>' + boxes.map((b) => '<td class="h">' + esc(b) + '</td>').join('') + '</tr><tr>' + boxes.map(() => '<td class="s"></td>').join('') + '</tr></table>' : '') + '</div>' +
-      '<table class="pp-grid"><thead><tr><th>세부사업</th><th>세부항목</th><th>원가통계비목</th><th>산출내역</th><th>산출식</th><th>요구액</th><th>작년</th><th>증감</th></tr></thead><tbody>' +
-      bySub.map((g) => g.rows.map((r, i) => '<tr>' + (i ? '' : '<td rowspan="' + (g.rows.length + 1) + '" class="sub">' + esc(g.s) + '</td>') + '<td>' + esc(r.item) + '</td><td>' + esc(r.cost) + '</td><td>' + esc(r.basis) + '</td><td>' + esc(C.formula(r)) + '</td><td class="n">' + fmt(amt(r)) + '</td><td class="n">' + fmt(+r.prev || 0) + '</td><td class="n">' + sign(amt(r) - (+r.prev || 0)) + '</td></tr>').join('') +
-        '<tr class="subt"><td colspan="4">소계</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + amt(r), 0)) + '</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + (+r.prev || 0), 0)) + '</td><td class="n">' + sign(g.rows.reduce((a, r) => a + amt(r) - (+r.prev || 0), 0)) + '</td></tr>').join('') +
-      '</tbody><tfoot><tr><td colspan="5">합계</td><td class="n">' + fmt(total) + '</td><td class="n">' + fmt(prev) + '</td><td class="n">' + sign(total - prev) + '</td></tr></tfoot></table>' +
+      '<table class="pp-grid"><thead><tr><th>세부사업</th><th>세부항목</th><th>원가통계비목</th><th>산출내역</th><th>산출식</th><th>요구액</th><th>작년</th><th>증감</th><th>담당</th></tr></thead><tbody>' +
+      bySub.map((g) => g.rows.map((r, i) => '<tr>' + (i ? '' : '<td rowspan="' + (g.rows.length + 1) + '" class="sub">' + esc(g.s) + '</td>') + '<td>' + esc(r.item) + '</td><td>' + esc(r.cost) + '</td><td>' + esc(r.basis) + '</td><td>' + esc(C.formula(r)) + '</td><td class="n">' + fmt(amt(r)) + '</td><td class="n">' + fmt(+r.prev || 0) + '</td><td class="n">' + sign(amt(r) - (+r.prev || 0)) + '</td><td>' + esc(personName(r.owner)) + '</td></tr>').join('') +
+        '<tr class="subt"><td colspan="4">소계</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + amt(r), 0)) + '</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + (+r.prev || 0), 0)) + '</td><td class="n">' + sign(g.rows.reduce((a, r) => a + amt(r) - (+r.prev || 0), 0)) + '</td><td></td></tr>').join('') +
+      '</tbody><tfoot><tr><td colspan="5">합계</td><td class="n">' + fmt(total) + '</td><td class="n">' + fmt(prev) + '</td><td class="n">' + sign(total - prev) + '</td><td></td></tr></tfoot></table>' +
       (s === 'draft' ? '<p class="pp-mark">작성 중 · 제출 전 검토용</p>' : '') + '</div>';
   }
   function openPrint() {
@@ -665,6 +697,29 @@
 
   /* ================= 전체 현황 ================= */
   const peopleOf = (id) => st.allowList.filter((x) => (x.depts || []).includes(id));
+  /** 부서 담당자(이름·이메일) — 선생님 화면에서 줄 담당자를 고를 때 써요. 파이어베이스 설정 문서에만 있어요 */
+  const deptPeople = (id) => {
+    const fromCfg = st.config && st.config.deptPeople && st.config.deptPeople[id];
+    const list = st.admin && st.allowList.length ? peopleOf(id).map((x) => ({ e: x.email, n: x.name || '' })) : (fromCfg || []);
+    if (st.user && !list.some((x) => x.e === st.user.email) && (st.admin || myDepts().includes(id))) list.push({ e: st.user.email, n: (st.allowList.find((x) => x.email === st.user.email) || {}).name || '' });
+    return list;
+  };
+  const personName = (e) => { if (!e) return ''; for (const d of depts()) { const p = deptPeople(d.id).find((x) => x.e === e); if (p) return p.n || e.split('@')[0]; } return e.split('@')[0]; };
+  function publishPeople() {
+    if (!st.admin || !st.config || !st.allowList.length) return;
+    const map = {}; depts().forEach((d) => (map[d.id] = peopleOf(d.id).map((x) => ({ e: x.email, n: x.name || '' }))));
+    const sig = JSON.stringify(map);
+    if (JSON.stringify(st.config.deptPeople || {}) === sig) return;
+    store.saveConfig(st.year, { deptPeople: map }).catch(() => {});
+  }
+  /** 박스 사업담당: 그 박스 줄에서 가장 많이 맡은 사람 */
+  const boxOwner = (b) => { const c = {}; b.rows.forEach((r) => { if (r.owner) c[r.owner] = (c[r.owner] || 0) + 1; }); return Object.entries(c).sort((a, x) => x[1] - a[1])[0]?.[0] || ''; };
+  /** 새 줄 기본 담당자: 박스 사업담당 → 부서 담당자가 한 명이면 그 사람 → 지금 쓰는 사람(그 부서 담당일 때) */
+  function defaultOwner(id, b) {
+    const own = b ? boxOwner(b) : ''; if (own) return own;
+    const ps = deptPeople(id); if (ps.length === 1) return ps[0].e;
+    return st.user && ps.some((x) => x.e === st.user.email) ? st.user.email : '';
+  }
   /** 부서·부서장·담당자 목록(에듀파인 사업담당 권한 줄 때 참고) */
   function peopleTable() {
     const out = [['부서', '부서장', '담당자', '이메일']];
@@ -694,7 +749,7 @@
         const who = lastBy ? (st.allowList.find((a) => a.email === lastBy) || {}).name || lastBy : '';
         return '<tr data-d="' + x.d.id + '"><td><a href="#' + x.d.id + '"><b>' + esc(x.d.name) + '</b></a>' + (st.unread[x.d.id] ? ' <em class="badge" title="안 읽은 대화 ' + st.unread[x.d.id] + '개">💬 ' + st.unread[x.d.id] + '</em>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="who">' + who2(x.people) + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
           '<td><span class="pill ' + STATUS[x.s][1] + '">' + STATUS[x.s][0] + '</span></td><td class="muted small">' + (last ? esc(who) + ' · ' + new Date(last).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</td>' +
-          '<td class="actions">' + (x.s === 'submitted' ? '<button class="btn small primary" data-act="confirm">확정</button><button class="btn small ghost" data-act="draft">돌려보내기</button>' : x.s === 'confirmed' ? '<button class="btn small ghost" data-act="draft">확정 취소</button>' : '') + '</td></tr>';
+          '<td class="' + (x.s === 'draft' ? 'td-empty' : 'actions') + '">' + (x.s === 'submitted' ? '<button class="btn small primary" data-act="confirm">확정</button><button class="btn small ghost" data-act="draft">돌려보내기</button>' : x.s === 'confirmed' ? '<button class="btn small ghost" data-act="draft">확정 취소</button>' : '') + '</td></tr>';
       }).join('') + '</tbody><tfoot><tr><td colspan="4">합계</td><td class="num"><b>' + fmt(T) + '</b></td><td class="num">' + fmt(P) + '</td><td class="num">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</td><td colspan="3"></td></tr></tfoot>';
   }
 
@@ -796,7 +851,7 @@
   // 편성 도우미(index.html)로 보내기: 같은 사이트 브라우저 저장소를 통해 넘기고, 편성 도우미가 열릴 때 반영
   function sendToAdmin() {
     flushAll();
-    const rows = depts().flatMap((d) => orderedRows(d.id)).concat(st.rows.filter((r) => live(r) && !depts().some((d) => d.id === r.dept))).map((r, i) => ({ seq: i, id: r.id, srcId: r.srcId || '', dept: deptName(r.dept), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), price: C.num(r.price), qty: C.num(r.qty), qtyU: r.qtyU || '', cnt: C.num(r.cnt), cntU: r.cntU || '', amount: amt(r), prev: +r.prev || 0 }));
+    const rows = depts().flatMap((d) => orderedRows(d.id)).concat(st.rows.filter((r) => live(r) && !depts().some((d) => d.id === r.dept))).map((r, i) => ({ seq: i, id: r.id, srcId: r.srcId || '', dept: deptName(r.dept), owner: personName(r.owner), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), price: C.num(r.price), qty: C.num(r.qty), qtyU: r.qtyU || '', cnt: C.num(r.cnt), cntU: r.cntU || '', amount: amt(r), prev: +r.prev || 0 }));
     const deleted = st.rows.filter((r) => r.deleted && r.srcId).map((r) => r.srcId);
     const status = {}; depts().forEach((d) => (status[d.name] = statusOf(d.id)));
     localStorage.setItem(HANDOFF_KEY, JSON.stringify({ year: st.year, at: new Date().toISOString(), rows, deleted, status, heads: depts().map((d) => ({ name: d.name, head: d.head || '' })) }));
@@ -954,6 +1009,7 @@
     grid.addEventListener('change', (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr) return;
       const k = e.target.dataset.k;
+      if (k === 'owner') { const r0 = st.rows.find((x) => x.id === tr.dataset.id) || {}; const after = { owner: e.target.value }; e.target.classList.toggle('empty', !e.target.value); pushHist({ label: '담당자 바꿈', rows: [[tr.dataset.id, pick(r0, ['owner']), after]] }); store.updateRow(st.year, tr.dataset.id, after).then(() => saving(false), fail); return; }
       if (k === 'cost') { const r0 = st.rows.find((x) => x.id === tr.dataset.id) || {}; const after = { cost: e.target.value, costAuto: false, costCheck: false }; pushHist({ label: '비목 바꿈', rows: [[tr.dataset.id, pick(r0, Object.keys(after)), after]] }); store.updateRow(st.year, tr.dataset.id, after).then(() => saving(false), fail); return; }
       if (['price', 'qty', 'cnt'].includes(k)) { const n = C.num(e.target.value); e.target.value = n == null ? '' : fmt(n); }
       flush(tr.dataset.id);
@@ -975,7 +1031,10 @@
       else { flush(tr.dataset.id); addRows([{}], 'item', tr.closest('tbody').dataset.box, tr.dataset.id); }
     });
     grid.addEventListener('paste', paste);
-    grid.addEventListener('change', (e) => { if (e.target.classList.contains('box-name')) renameBox(e.target.closest('tr').dataset.box, e.target.value); });
+    grid.addEventListener('change', (e) => {
+      if (e.target.classList.contains('box-name')) renameBox(e.target.closest('tr').dataset.box, e.target.value);
+      if (e.target.hasAttribute('data-box-owner')) setBoxOwner(e.target.closest('tr').dataset.box, e.target.value);
+    });
     grid.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-act]'); if (!b) return;
       const act = b.dataset.act; const key = b.closest('[data-box]') ? b.closest('[data-box]').dataset.box : null;
@@ -993,6 +1052,7 @@
       if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
     });
     $('#dv-add').onclick = () => addBox();
+    $('#dv-mine').onclick = () => { st.mine = !st.mine; renderView(); if (st.mine && !deptRows(st.view).some((r) => r.owner === st.user.email)) toast('내가 맡은 줄이 아직 없어요. 줄의 담당자 칸에서 내 이름을 고르세요.'); };
     $('#dv-undo').onclick = undoOp; $('#dv-redo').onclick = redoOp;
     document.addEventListener('keydown', (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || $('#view-dept').hidden) return;
