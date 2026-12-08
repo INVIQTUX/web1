@@ -681,7 +681,7 @@
     const pb = state.prevBudget;
     const upload = '<label class="btn' + (pb ? '' : ' primary') + '">' + (pb ? '다른 파일 올리기' : '작년 예산 파일 올리기') + '<input type="file" id="file-prev" accept=".xlsx,.xls" hidden></label>';
     if (!pb) {
-      el.innerHTML = '<div class="prev-main"><b>작년 예산 자료</b> <span class="muted small">에듀파인 <em>세출예산명세서</em>나 <em>사업관리카드(현액)</em> 엑셀을 올리면 부서별 요구서에 작년 줄과 원가통계비목이 미리 들어가요. 파일은 이 브라우저에만 저장돼요.</span></div><div class="prev-acts">' + upload + '</div>';
+      el.innerHTML = '<div class="prev-main"><b>작년 예산 자료</b> <span class="muted small">에듀파인 <em>예산내역</em>(추천)·<em>세출예산명세서</em>·<em>사업관리카드(현액)</em> 엑셀을 올리면 부서별 요구서에 작년 줄과 원가통계비목이 미리 들어가요. 파일은 이 브라우저에만 저장돼요.</span></div><div class="prev-acts">' + upload + '</div>';
       return;
     }
     const matched = state.expense.filter((e) => prevMatch(e)).length;
@@ -691,7 +691,7 @@
     el.innerHTML = '<div class="prev-main"><b>작년 예산 자료</b> <span class="pill">' + esc(pb.title + (pb.kind ? ' · ' + pb.kind : '')) + '</span>' +
       '<p>항목 <b>' + pb.items.length + '</b>개 · 합계 <b>' + fmt(pb.total) + '</b>원 · 지금 세출 행과 맞는 항목 <b>' + matched + '</b>개</p>' +
       (pb.type === 'card' ? '<p class="small">작년 금액 기준 <span class="seg mini">' + [['cur', '예산현액(추경 반영)'], ['orig', '예산액(추경 전)']].map(([k, l]) => '<button data-prev="basis-' + k + '"' + (pb.basisOf === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</span> <span class="muted">사업관리카드에는 단가·수량이 없어서 산출내역 이름과 금액만 가져와요.</span></p>' : '') +
-      '<p class="muted small">전년도 예산 칸에 마우스를 올리면 작년 산출기초가 보여요. 요구서 엑셀에는 "작년 예산" 시트가 함께 들어가요. 작년 파일에는 부서가 없어서, 새로 만든 행은 부서를 골라 주세요.</p></div>' +
+      '<p class="muted small">전년도 예산 칸에 마우스를 올리면 작년 산출기초가 보여요. 요구서 엑셀에는 "작년 예산" 시트가 함께 들어가요. ' + (pb.type === 'detail' ? '예산내역의 부서·사업담당자가 그대로 들어가요.' : '작년 파일에는 부서가 없어서, 새로 만든 행은 부서를 골라 주세요.') + '</p></div>' +
       '<div class="prev-acts">' +
       '<button class="btn" data-prev="fill"' + (emptyPrev ? '' : ' disabled') + '>전년도 예산 채우기 (' + emptyPrev + ')</button>' +
       '<button class="btn primary" data-prev="make"' + (miss ? '' : ' disabled') + '>작년 항목으로 세출 행 만들기 (' + miss + ')</button>' +
@@ -710,7 +710,7 @@
       hist.t = 0; hist.el = null;
       const made = makeFromPrev();
       save(); renderRequests(); renderExpense();
-      toast((state.prevBudget.type === 'card' ? '사업관리카드(' + state.prevBudget.kind + ')를' : '작년 예산서를') + ' 읽어 세출 ' + made + '행을 만들었어요' + (filled ? ' · 전년도 ' + filled + '칸 채움' : '') + '. 작년 합계 ' + fmt(state.prevBudget.total) + '원', made || filled ? { label: '되돌리기', fn: undo } : null);
+      toast((state.prevBudget.type === 'card' ? '사업관리카드(' + state.prevBudget.kind + ')를' : state.prevBudget.type === 'detail' ? '예산내역(' + state.prevBudget.kind + ')을' : '작년 예산서를') + ' 읽어 세출 ' + made + '행을 만들었어요' + (filled ? ' · 전년도 ' + filled + '칸 채움' : '') + '. 작년 합계 ' + fmt(state.prevBudget.total) + '원', made || filled ? { label: '되돌리기', fn: undo } : null);
     } catch (err) { toast(err && err.message ? err.message : f.name + ' 파일을 읽지 못했어요.'); }
   }
   /** 작년 산출기초 한 줄 → { basis, reqF, amount }.  "○ 학습준비물 : 3,000원*300명 = 900,000원" */
@@ -730,6 +730,8 @@
     const miss = prevMissing(); let n = 0;
     miss.forEach((x) => {
       const base = { s: guideSub(x.s), item: x.item, cost: guideCost(x.cost), src: 'prev' };
+      if (x.dept) base.dept = x.dept; // 예산내역에는 부서·사업담당자가 있어요
+      if (x.owner) base.owner = x.owner;
       const lines = (x.basis || []).map(parsePrevLine).filter((l) => l.basis || l.reqF);
       if (!lines.length) { state.expense.push(newExp(Object.assign({}, base, { basis: x.item, reqF: fmt(x.amount) + '원', prev: x.amount }))); n++; return; }
       const known = lines.reduce((a, l) => a + (l.amount || 0), 0);

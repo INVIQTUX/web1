@@ -776,6 +776,7 @@
       const sp = has3 ? { price: C.num(e.price), qty: C.num(e.qty), qtyU: e.qtyU || '', cnt: C.num(e.cnt), cntU: e.cntU || '' } : C.splitFormula(e.reqF);
       const o = Object.assign({ s: e.s || '', item: e.item || '', basis: e.basis || '', prev: +e.prev || 0, prevF: e.reqF || '' }, sp || { price: null, qty: null, cnt: 1 });
       if (!o.qtyU) o.qtyU = '식'; if (!o.cntU) o.cntU = '회'; if (o.qty == null && sp) o.qty = 1; if (o.cnt == null) o.cnt = 1;
+      if (e.owner) { const ps = deptPeople(byName[C.key(e.dept)]); const hit = ps.find((x) => x.n && x.n.replace(/\s/g, '') === String(e.owner).replace(/\s/g, '')); if (hit) o.owner = hit.e; }
       if (e.cost) Object.assign(o, { cost: e.cost, costAuto: false, costCheck: false, costWhy: '작년 예산 그대로' });
       else { const g = suggest(o); Object.assign(o, g ? { cost: g.cost, costAuto: true, costCheck: !!g.check, costWhy: g.why || '' } : { cost: '', costAuto: true }); }
       o.need = !sp && !!String(e.reqF || '').trim();

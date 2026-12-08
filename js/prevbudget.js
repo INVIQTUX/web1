@@ -1,6 +1,7 @@
 /* 작년 예산 자료(K-에듀파인 엑셀) 읽기
  * ① 세출예산명세서: 정책 > 단위 > 세부사업 > 세부항목 > 원가통계비목 계층과 예산액, 산출기초
  * ② 사업관리카드(현액): 세부사업 > 세부항목 > 원가통계비목 > 산출내역 줄마다 예산액·예산현액(산출기초·부서는 없음)
+ * ③ 예산내역(세출예산관리 → 예산내역 다운로드): 부서·세부사업·세부항목·비목·산출내역·산출식·사업담당자까지 줄마다
  * 읽은 내용은 이 브라우저와 작업파일에만 저장하고 어디에도 보내지 않는다.
  */
 (function (root) {
@@ -63,9 +64,38 @@
     return pb;
   }
 
+  /** 예산내역: 머리줄에 부서명·세부사업명·세부항목명·산출내역·산출식이 있는 표 */
+  function detailHeader(rows) {
+    for (let i = 0; i < Math.min(rows.length, 20); i++) {
+      const r = rows[i].map((c) => clean(c).replace(/\s/g, ''));
+      const f = (re) => r.findIndex((c) => re.test(c));
+      const h = { dept: f(/^부서(명)?$/), s: f(/^세부사업(명)?$/), item: f(/^세부항목(명)?$/), cost: f(/^원가통계비목(명)?$/), label: f(/^산출내역$/), formula: f(/^산출식$/), amount: f(/^(요구금액|예산액|확정액)$/), owner: f(/^사업담당자?$/), pf: f(/^전년(도)?산출식$/), pa: f(/^전년(도)?(요구금액|예산액)$/) };
+      if (h.dept >= 0 && h.s >= 0 && h.item >= 0 && h.label >= 0 && (h.formula >= 0 || h.pf >= 0)) return { row: i, h };
+    }
+    return null;
+  }
+  /** 전년 산출식·금액이 있으면 그걸 작년으로(에듀파인 '전년복사' 뒤에 받은 파일), 없으면 산출식·요구금액 */
+  function parseDetail(rows, found) {
+    const { h } = found; const items = [];
+    const usePrev = h.pf >= 0 && h.pa >= 0 && rows.slice(found.row + 1).some((r) => num(r[h.pa]));
+    rows.slice(found.row + 1).forEach((raw) => {
+      const r = raw.map(clean);
+      const f = (usePrev ? r[h.pf] : r[h.formula] || '').replace(/\s*=\s*$/, '');
+      const a = num(usePrev ? raw[h.pa] : raw[h.amount]);
+      if (!r[h.s] || (!r[h.label] && !a)) return; // 비어 있는 세부항목 틀은 건너뛰어요
+      const amount = Math.round(a || 0);
+      items.push({ p: '', u: '', s: stripNo(r[h.s]), item: stripNo(r[h.item]), cost: h.cost >= 0 ? stripNo(r[h.cost]) : '', label: r[h.label] || '', dept: r[h.dept] || '', owner: h.owner >= 0 ? r[h.owner] : '', formula: f, amount,
+        basis: [(r[h.label] || r[h.item]) + ' : ' + (f || amount.toLocaleString('ko-KR') + '원') + ' = ' + amount.toLocaleString('ko-KR') + '원'] });
+    });
+    if (!items.length) throw new Error('예산내역에서 읽을 수 있는 줄이 없어요.');
+    return { type: 'detail', title: '예산내역', kind: usePrev ? '전년 산출식 기준' : '산출식 기준', items, total: items.reduce((x, i) => x + i.amount, 0), loadedAt: new Date().toISOString() };
+  }
+
   function parse(X, wb) {
     const ws = wb.Sheets[wb.SheetNames[0]];
     const rows = X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+    const det = detailHeader(rows);
+    if (det) return parseDetail(rows, det);
     const card = cardHeader(rows);
     if (card) return parseCard(X, ws, rows, card);
     let title = ''; let kind = ''; let mult = 1;
@@ -83,7 +113,7 @@
         lv = { p: r.indexOf('정책'), u: r.indexOf('단위'), s: r.indexOf('세부'), item: r.indexOf('세부항목'), cost: r.findIndex((c) => /원가통계/.test(c)) };
       }
     }
-    if (!lv || amtCol < 0) throw new Error('읽을 수 있는 형식이 아니에요. K-에듀파인에서 받은 "세출예산명세서"나 "사업관리카드(현액)" 엑셀을 올려 주세요.');
+    if (!lv || amtCol < 0) throw new Error('읽을 수 있는 형식이 아니에요. K-에듀파인에서 받은 "예산내역", "세출예산명세서", "사업관리카드(현액)" 엑셀 중 하나를 올려 주세요.');
     // 산출기초 금액 열: 산출기초 열 오른쪽에서 숫자가 가장 많이 나오는 열
     if (basisCol >= 0) {
       let best = -1; let bestN = 0;
