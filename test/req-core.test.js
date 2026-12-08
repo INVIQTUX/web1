@@ -1,0 +1,29 @@
+/* node test/req-core.test.js — 온라인 요구서 계산·추천 함수 점검 */
+const assert = require('assert');
+const C = require('../js/req/core.js');
+global.window = {}; require('../data/guide-jb-private-2027.js');
+const g = window.GUIDES['jb-private-2027'];
+assert.strictEqual(C.amount({ price: 30000, qty: 25, cnt: 2 }), 1500000);
+assert.strictEqual(C.amount({ price: 2500, qty: 1107, cnt: 185 }), 511988000); // 1,000원 미만 올림
+assert.strictEqual(C.amount({ price: 1, qty: 1, cnt: 1 }, 1), 1);
+assert.strictEqual(C.amount({ price: 1000, qty: null, cnt: 1 }), 0);
+assert.strictEqual(C.formula({ price: 30000, qty: 25, qtyU: '명', cnt: 2, cntU: '회' }), '30,000원×25명×2회');
+assert.deepStrictEqual(C.splitFormula('4,807,000원*23명*12월'), { price: 4807000, qty: 23, qtyU: '명', cnt: 12, cntU: '월' });
+assert.deepStrictEqual(C.splitFormula('25,000원'), { price: 25000, qty: 1, qtyU: '식', cnt: 1, cntU: '회' });
+assert.strictEqual(C.splitFormula('(1,000*5)+2,000'), null);
+assert.strictEqual(C.splitFormula('1*2*3*4'), null);
+assert.deepStrictEqual(C.problems({ price: 1000, qty: 0, cnt: 1 }), ['qty']);
+const sc = (basis, s = '교무학사운영', item = '') => C.suggestCost({ s, item, basis }, g);
+assert.strictEqual(sc('부서협의회 다과').cost, '일반업무추진비'); assert.ok(sc('부서협의회 다과').check);
+assert.strictEqual(sc('외부강사 강사료').cost, '운영수당');
+assert.strictEqual(sc('학교교육계획서 인쇄').cost, '일반수용비');
+assert.strictEqual(sc('실험 재료 구입', '교과활동지원').cost, '교육운영비');
+assert.ok(sc('노트북 구입').check);
+const roster = C.parseRoster('이름,이메일,부서,관리자\n가,a@x.kr,1학년,O\n나\tb@x.kr\t교무기획부/행정실\n주소없는사람', ['교무기획부', '1학년부', '행정실']);
+assert.deepStrictEqual(roster.rows.map((r) => [r.email, r.depts.join('+'), r.admin]), [['a@x.kr', '1학년부', true], ['b@x.kr', '교무기획부+행정실', false]]);
+assert.deepStrictEqual(roster.bad, [4]);
+const duty = C.parseDuty([['부서', '담당', '담당자', '업무내용'], ['➊교무기획부', '부장', '가 나', '…'], ['수업', '다라', '…'], ['❼1학년', '1(부장)', '마바', '…'], ['2', '사아', '…'], ['담임공통 업무', '…']]);
+assert.deepStrictEqual(duty.map((d) => [d.name, d.head, d.people.length]), [['교무기획부', '가나', 2], ['1학년부', '마바', 2]]);
+assert.ok(/owner@x\.kr/.test(C.rules('Owner@X.kr')));
+assert.deepStrictEqual(C.parseConfig('const firebaseConfig = {\n apiKey: "AIza1",\n authDomain: "p.firebaseapp.com",\n projectId: "p",\n appId: "1:2:web:3"\n};'), { apiKey: 'AIza1', authDomain: 'p.firebaseapp.com', projectId: 'p', appId: '1:2:web:3' });
+console.log('req-core: 모든 점검 통과');

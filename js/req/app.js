@@ -1,0 +1,648 @@
+/* 온라인 예산요구서 — 화면 */
+(function () {
+  'use strict';
+  const C = window.ReqCore;
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = C.fmt;
+  const ADMIN_KEY = 'honam-budget-v1'; // 편성 도우미(index.html) 저장 키
+  const HANDOFF_KEY = 'honam-req-handoff';
+  const CFG_KEY = 'honam-req-fb';
+  const OWNER_KEY = 'honam-req-owner';
+  const DEFAULT_DEPTS = ['교무기획부', '교육연구부', '학생생활복지부', '미래교육정보부', '창의체험부', '교육지원부', '1학년부', '2학년부', '3학년부', '행정실'];
+  const STATUS = { draft: ['작성 중', ''], submitted: ['제출함', 'warn'], confirmed: ['행정실 확정', 'ok'] };
+
+  /* ---------------- 지침·학교 ---------------- */
+  const GUIDES = Object.values(window.GUIDES || {}).sort((a, b) => a.year - b.year);
+  const guideOf = (y) => { let g = GUIDES[0]; GUIDES.forEach((x) => { if (x.year <= y) g = x; }); return g; };
+  const school = window.SCHOOL_DEFAULT || { name: '학교' };
+  const adminState = () => { try { return JSON.parse(localStorage.getItem(ADMIN_KEY)) || null; } catch (e) { return null; } };
+
+  /* ---------------- 상태 ---------------- */
+  const params = new URLSearchParams(location.search);
+  const st = {
+    year: +(params.get('y') || (adminState() || {}).year || 2027),
+    user: null, allow: null, admin: false,
+    config: null, rows: [], status: {}, chat: [], allowList: [],
+    view: null, // 부서 id | 'all' | 'admin'
+    subFilter: '', pending: {}, wantFocus: null, unread: {}
+  };
+  let guide = guideOf(st.year);
+  let subs = C.subList(guide);
+  let store = null; let unsubs = [];
+  const depts = () => ((st.config && st.config.depts) || []);
+  const deptName = (id) => { const d = depts().find((x) => x.id === id); return d ? d.name : id; };
+  const myDepts = () => (st.admin ? depts().map((d) => d.id) : ((st.allow && st.allow.depts) || []).filter((id) => depts().some((d) => d.id === id)));
+  const roundUnit = () => (st.config && st.config.roundUnit) || 1000;
+  const amt = (r) => C.amount(r, roundUnit());
+  const live = (r) => !r.deleted;
+  const deptRows = (id) => st.rows.filter((r) => r.dept === id && live(r)).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const statusOf = (id) => (st.status[id] && st.status[id].state) || 'draft';
+  const editable = (id) => st.admin || statusOf(id) === 'draft';
+
+  /* ---------------- 공통 ---------------- */
+  function toast(msg, action) {
+    const t = $('#toast');
+    t.innerHTML = '<span>' + esc(msg) + '</span>' + (action ? '<button class="link">' + esc(action.label) + '</button>' : '');
+    t.classList.add('show');
+    if (action) $('button', t).onclick = () => { action.fn(); t.classList.remove('show'); };
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), action ? 7000 : 2800);
+  }
+  function saving(on, err) {
+    const el = $('#rq-save');
+    el.textContent = err ? '저장 실패 · ' + err : on ? '저장 중…' : '저장됨 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+    el.classList.toggle('bad-text', !!err);
+  }
+  const fail = (e) => { console.error(e); const m = e && e.code === 'permission-denied' ? '권한이 없어요(제출·확정된 요구서이거나 담당 부서가 아니에요)' : (e && e.message) || '오류'; saving(false, m); toast(m); };
+  function copy(text, msg) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(msg || '복사했어요.'), () => { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast(msg || '복사했어요.'); }); }
+
+  /* ---------------- 파이어베이스 설정 찾기 ---------------- */
+  function firebaseConfig() {
+    const m = location.hash.match(/cfg=([A-Za-z0-9+/=_-]+)/);
+    if (m) {
+      try { const c = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); if (c.apiKey) { localStorage.setItem(CFG_KEY, JSON.stringify(c)); history.replaceState(null, '', location.pathname + location.search); } } catch (e) { /* 무시 */ }
+    }
+    if (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey) return window.FIREBASE_CONFIG;
+    try { const c = JSON.parse(localStorage.getItem(CFG_KEY)); if (c && c.apiKey) return c; } catch (e) { /* 무시 */ }
+    return null;
+  }
+  const teacherLink = (cfg) => location.origin + location.pathname + (cfg && !window.FIREBASE_CONFIG ? '#cfg=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg)))).replace(/\+/g, '-').replace(/\//g, '_') : '');
+
+  /* ---------------- 시작 ---------------- */
+  async function start() {
+    $('#rq-school').textContent = school.name || '';
+    $('#rq-year').innerHTML = [st.year - 1, st.year, st.year + 1].map((y) => '<option value="' + y + '"' + (y === st.year ? ' selected' : '') + '>' + y + '학년도</option>').join('');
+    $('#rq-year').onchange = (e) => { params.set('y', e.target.value); location.search = params.toString(); };
+    $('#dl-qty').innerHTML = C.QTY_UNITS.map((u) => '<option value="' + u + '">').join('');
+    $('#dl-cnt').innerHTML = C.CNT_UNITS.map((u) => '<option value="' + u + '">').join('');
+    $('#dl-subs').innerHTML = subs.map((s) => '<option value="' + esc(s.s) + '">' + esc(s.u) + '</option>').join('');
+    bind();
+    const cfg = firebaseConfig();
+    const emu = params.get('emu');
+    store = cfg ? window.ReqStore.createFirebase(cfg, emu ? { emulator: { auth: emu.split(',')[0], firestore: emu.split(',')[1] } } : null) : window.ReqStore.createLocal();
+    if (store.mode === 'local') { $('#rq-banner').hidden = false; $('#rq-banner').innerHTML = '<b>체험 모드</b> 아직 구글 파이어베이스에 연결하지 않아 이 브라우저에만 저장돼요. 선생님들과 함께 쓰려면 <a href="#" data-go="admin">관리 → 연결 설정</a>을 따라 해 주세요.'; }
+    try { await store.init(); } catch (e) { $('#rq-banner').hidden = false; $('#rq-banner').textContent = '파이어베이스를 불러오지 못했어요: ' + (e.message || e); return; }
+    try { if (await store.completeLink()) toast('이메일 링크로 로그인했어요.'); } catch (e) { $('#rq-login-msg').textContent = '로그인 링크가 만료됐거나 잘못됐어요. 다시 받아 주세요.'; }
+    store.onAuth(onUser);
+  }
+
+  async function onUser(u) {
+    unsubs.forEach((f) => f && f()); unsubs = [];
+    st.user = u; st.allow = null; st.admin = false;
+    $('#rq-user').textContent = u ? (u.email) : '';
+    $('#rq-out').hidden = !u || store.mode === 'local';
+    show(u ? null : 'login');
+    if (!u) return;
+    try {
+      st.allow = await store.getAllow(u.email);
+      // 처음 설정한 관리자: 규칙에 적은 이메일이면 자기 자신을 명단에 관리자로 넣는다
+      if (!st.allow && localStorage.getItem(OWNER_KEY) === u.email) {
+        st.allow = { name: u.name || '', depts: [], admin: true };
+        await store.setAllow(u.email, st.allow);
+      }
+    } catch (e) { st.allow = null; }
+    if (!st.allow) { $('#rq-denied-email').textContent = u.email; show('denied'); return; }
+    st.admin = !!st.allow.admin;
+    show('main');
+    const y = st.year;
+    unsubs.push(store.watchConfig(y, (c) => {
+      st.config = c;
+      if (!c && st.admin) { setTimeout(initConfig, 0); return; }
+      route(); renderTabs();
+    }, fail));
+    if (st.admin) {
+      unsubs.push(store.watchRows(y, null, (rows) => { st.rows = rows; renderView(); }, fail));
+      unsubs.push(store.watchStatus(y, (s) => { st.status = s; renderView(); renderTabs(); }, fail));
+      unsubs.push(store.watchAllow((list) => { st.allowList = list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'ko')); if (st.view === 'admin') renderAdmin(); }));
+    } else {
+      // 선생님: 자기 부서만 구독 (규칙이 다른 부서 읽기를 막음)
+      const rowsBy = {};
+      (st.allow.depts || []).forEach((d) => {
+        unsubs.push(store.watchRows(y, d, (rows) => { rowsBy[d] = rows; st.rows = [].concat(...Object.values(rowsBy)); renderView(); }, fail));
+        unsubs.push(store.watchStatus(y, (s) => { Object.assign(st.status, s); renderView(); renderTabs(); }, fail, d));
+      });
+    }
+  }
+
+  function initConfig() {
+    const a = adminState();
+    const list = a && a.depts && a.depts.length ? a.depts.map((d) => ({ name: d.name, head: d.head || '' })) : DEFAULT_DEPTS.map((n) => ({ name: n, head: '' }));
+    store.saveConfig(st.year, { depts: list.map((d, i) => ({ id: 'd' + (i + 1), name: d.name, head: d.head })), approval: '담당, 부장, 교감, 교장', roundUnit: 1000 }).catch(fail);
+  }
+
+  function show(which) {
+    $('#rq-login').hidden = which !== 'login';
+    $('#rq-denied').hidden = which !== 'denied';
+    $('#rq-main').hidden = which !== 'main';
+    $('#rq-tabs').hidden = which !== 'main';
+  }
+
+  /* ---------------- 탭 ---------------- */
+  function route() {
+    const h = (location.hash.match(/^#(d\w+|all|admin)$/) || [])[1];
+    const mine = myDepts();
+    let v = h && (h === 'all' || h === 'admin' ? st.admin : mine.includes(h)) ? h : st.view;
+    if (!v || (v !== 'all' && v !== 'admin' && !mine.includes(v))) v = st.admin ? 'all' : mine[0] || null;
+    if (v !== st.view) { st.view = v; st.subFilter = ''; watchChat(); }
+    renderView();
+  }
+  function go(v) { location.hash = v; }
+  function renderTabs() {
+    if (!st.config) return;
+    const mine = myDepts();
+    const tab = (v, label, extra) => '<button data-v="' + v + '" class="' + (st.view === v ? 'on' : '') + '">' + label + (extra || '') + '</button>';
+    const dot = (id) => { const s = statusOf(id); return s === 'confirmed' ? '<i class="dot ok"></i>' : s === 'submitted' ? '<i class="dot warn"></i>' : ''; };
+    const unread = (id) => (st.unread[id] ? '<em class="badge">' + st.unread[id] + '</em>' : '');
+    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') : '') + mine.map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리') : '');
+  }
+  function renderView() {
+    if (!st.config || !st.user) return;
+    const v = st.view;
+    $('#view-dept').hidden = !(v && v !== 'all' && v !== 'admin');
+    $('#view-all').hidden = v !== 'all';
+    $('#view-admin').hidden = v !== 'admin';
+    $('#view-none').hidden = !!v;
+    if (!v) return;
+    if (v === 'all') renderAll(); else if (v === 'admin') renderAdmin(); else renderDept(v);
+    renderTabs();
+  }
+
+  /* ================= 부서 요구서 ================= */
+  const COLS = [
+    { k: 's', h: '세부사업', cls: 'c-s', list: 'dl-subs' },
+    { k: 'item', h: '세부항목', cls: 'c-item' },
+    { k: 'basis', h: '산출내역', cls: 'c-basis' },
+    { k: 'price', h: '단가(원)', cls: 'c-num', num: true },
+    { k: 'qty', h: '수량', cls: 'c-q', num: true, unit: 'qtyU', list: 'dl-qty' },
+    { k: 'cnt', h: '횟수', cls: 'c-q', num: true, unit: 'cntU', list: 'dl-cnt' }
+  ];
+  const FIELDS = ['s', 'item', 'basis', 'price', 'qty', 'qtyU', 'cnt', 'cntU'];
+  const val = (r, k) => { const p = st.pending[r.id]; return p && k in p ? p[k] : r[k]; };
+  const merged = (r) => { const o = Object.assign({}, r, st.pending[r.id] || {}); return o; };
+
+  function renderDept(id) {
+    const d = depts().find((x) => x.id === id) || { name: id };
+    const s = statusOf(id); const can = editable(id);
+    const rows = deptRows(id).map(merged);
+    const total = rows.reduce((a, r) => a + amt(r), 0); const prev = rows.reduce((a, r) => a + (+r.prev || 0), 0);
+    $('#dv-title').textContent = d.name;
+    $('#dv-head').textContent = d.head ? '부서장 ' + d.head : '';
+    $('#dv-status').textContent = STATUS[s][0]; $('#dv-status').className = 'pill ' + STATUS[s][1];
+    $('#dv-stats').innerHTML = stat(fmt(total), '요구액(원)') + stat(fmt(prev), '작년(원)') + stat('<span class="' + (total - prev > 0 ? 'up' : total - prev < 0 ? 'down' : '') + '">' + (total - prev > 0 ? '+' : '') + fmt(total - prev) + '</span>', '증감') + stat(rows.length, '행');
+    $('#dv-add').disabled = !can;
+    $('#dv-submit').textContent = s === 'draft' ? '제출하기' : s === 'submitted' ? '제출 취소' : '확정됨';
+    $('#dv-submit').disabled = s === 'confirmed' && !st.admin;
+    $('#dv-submit').className = 'btn ' + (s === 'draft' ? 'primary' : '');
+    const note = $('#dv-note');
+    note.hidden = s === 'draft';
+    note.innerHTML = s === 'submitted' ? '제출했어요. 행정실이 확인 중이에요. 고칠 게 있으면 <b>제출 취소</b>를 누르세요.' + (st.admin ? ' (행정실은 그대로 고칠 수 있어요)' : '') : s === 'confirmed' ? '행정실이 확정해서 잠겼어요. 바꿀 게 있으면 대화방에 남겨 주세요.' : '';
+    // 세부사업 목록
+    const bySub = {}; rows.forEach((r) => { const k = r.s || '(세부사업 미입력)'; (bySub[k] = bySub[k] || { n: 0, t: 0, p: 0 }); bySub[k].n++; bySub[k].t += amt(r); bySub[k].p += +r.prev || 0; });
+    $('#dv-subs').innerHTML = '<button class="' + (st.subFilter ? '' : 'on') + '" data-sub=""><span>전체</span><b>' + fmt(total) + '</b></button>' +
+      Object.entries(bySub).map(([k, v]) => '<button class="' + (st.subFilter === k ? 'on' : '') + '" data-sub="' + esc(k) + '"><span>' + esc(k) + '</span><b>' + fmt(v.t) + '</b>' + (v.p !== v.t ? '<small class="' + (v.t > v.p ? 'up' : 'down') + '">' + (v.t > v.p ? '+' : '') + fmt(v.t - v.p) + '</small>' : '') + '</button>').join('');
+    // 표
+    const shown = st.subFilter ? rows.filter((r) => (r.s || '(세부사업 미입력)') === st.subFilter) : rows;
+    const costOpts = guide.cost.filter((c) => c.pri !== false);
+    const groups = {}; costOpts.forEach((c) => { const g = (c.group || '').replace(/^\w+\s*/, ''); (groups[g] = groups[g] || []).push(c.name); });
+    const costSelect = (r) => '<select data-k="cost"' + (can ? '' : ' disabled') + '><option value="">비목 선택</option>' + Object.entries(groups).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === r.cost ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (r.cost && !costOpts.some((c) => c.name === r.cost) ? '<option selected>' + esc(r.cost) + '</option>' : '') + '</select>';
+    const head = '<thead><tr><th class="c-no">#</th>' + COLS.map((c) => '<th class="' + c.cls + '">' + c.h + '</th>').join('') + '<th class="c-amt">요구금액</th><th class="c-cost">원가통계비목</th><th class="c-prev">작년</th><th class="c-x"></th></tr></thead>';
+    const rowHtml = (r, i) => {
+      const bad = C.problems(r); const a = amt(r); const diff = a - (+r.prev || 0);
+      const cell = (c) => {
+        const v = val(r, c.k); const dis = can ? '' : ' disabled';
+        const inp = '<input data-k="' + c.k + '" value="' + esc(c.num ? (v === '' || v == null ? '' : fmt(C.num(v))) : v) + '"' + (c.list && !c.unit ? ' list="' + c.list + '"' : '') + (c.num ? ' inputmode="decimal" class="num"' : '') + dis + '>';
+        const u = c.unit ? '<input data-k="' + c.unit + '" class="unit" value="' + esc(val(r, c.unit)) + '" list="' + c.list + '"' + dis + '>' : '';
+        return '<td class="' + c.cls + (bad.includes(c.k) && r.touched ? ' bad' : '') + '">' + (u ? '<div class="pair">' + inp + u + '</div>' : inp) + '</td>';
+      };
+      const chip = r.cost ? (r.costCheck ? '<span class="tag check" title="' + esc(r.costWhy || '') + '">확인</span>' : r.costAuto !== false ? '<span class="tag auto" title="' + esc(r.costWhy || '') + '">자동</span>' : '') : '';
+      return '<tr data-id="' + r.id + '" class="' + (r.need ? 'need' : '') + '"><td class="c-no">' + (i + 1) + '</td>' + COLS.map(cell).join('') +
+        '<td class="c-amt num"><b>' + fmt(a) + '</b>' + (r.prev || diff ? '<small class="' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '+' : '') + fmt(diff) + '</small>' : '') + '</td>' +
+        '<td class="c-cost"><div class="pair">' + costSelect(r) + chip + '</div></td>' +
+        '<td class="c-prev num"' + (r.prevF ? ' title="' + esc('작년 산출식: ' + r.prevF) + '"' : '') + '>' + (r.prev ? fmt(r.prev) : '') + (r.need ? '<small class="bad-text">다시 입력</small>' : '') + '</td>' +
+        '<td class="c-x">' + (can ? '<button class="icon" data-act="del" title="행 지우기">×</button>' : '') + '</td></tr>';
+    };
+    const foot = '<tr><td></td><td colspan="6">합계' + (st.subFilter ? ' (' + esc(st.subFilter) + ')' : '') + '</td><td class="num"><b>' + fmt(shown.reduce((x, r) => x + amt(r), 0)) + '</b></td><td></td><td class="num">' + fmt(shown.reduce((x, r) => x + (+r.prev || 0), 0)) + '</td><td></td></tr>';
+    const grid = $('#dv-grid');
+    const sig = id + '|' + can + '|' + st.subFilter + '|' + shown.map((r) => r.id).join(',');
+    const active = document.activeElement && document.activeElement.closest && document.activeElement.closest('#dv-grid tr[data-id]') ? document.activeElement : null;
+    if (grid.dataset.sig === sig && shown.length) {
+      // 행 구성이 그대로면 바뀐 행만 고친다. 입력 중인 칸은 건드리지 않는다
+      shown.forEach((r, i) => {
+        const tr = $('tr[data-id="' + r.id + '"]', grid); if (!tr) return;
+        const html = rowHtml(r, i);
+        if (tr._html === html) return;
+        const tmp = document.createElement('tbody'); tmp.innerHTML = html; const nt = tmp.firstChild;
+        // 입력칸은 그대로 두고 값만 맞춘다(지금 입력 중인 칸 제외). 나머지 칸은 내용 교체
+        Array.from(nt.children).forEach((td, j) => {
+          const old = tr.children[j]; if (!old) return;
+          old.className = td.className;
+          const ins = $$('input,select', td);
+          if (!ins.length) { if (old.innerHTML !== td.innerHTML) old.innerHTML = td.innerHTML; return; }
+          ins.forEach((x) => { const o = $('[data-k="' + x.dataset.k + '"]', old); if (!o) return; o.disabled = x.disabled; if (o !== active && o.value !== x.value) { if (o.tagName === 'SELECT') o.innerHTML = x.innerHTML; o.value = x.value; } });
+          const nTag = $('.tag', td); const oTag = $('.tag', old);
+          if (oTag && !nTag) oTag.remove(); else if (nTag && !oTag) $('.pair', old).appendChild(nTag); else if (nTag && oTag && oTag.outerHTML !== nTag.outerHTML) oTag.replaceWith(nTag);
+        });
+        tr.className = nt.className; tr._html = html;
+      });
+      $('tfoot', grid).innerHTML = foot;
+    } else {
+      const focus = active ? { id: active.closest('tr').dataset.id, k: active.dataset.k, s: active.selectionStart } : null;
+      grid.innerHTML = head + (shown.length ? '<tbody>' + shown.map(rowHtml).join('') + '</tbody>' : '<tbody><tr><td colspan="11" class="empty-note">' + (can ? '아직 행이 없어요. <b>+ 행 추가</b>를 누르거나 엑셀에서 복사해 붙여 넣으세요.' : '요구 내역이 없어요.') + '</td></tr></tbody>') + '<tfoot>' + foot + '</tfoot>';
+      $$('tr[data-id]', grid).forEach((tr, i) => (tr._html = rowHtml(shown[i], i)));
+      grid.dataset.sig = sig;
+      const want = st.wantFocus || focus;
+      if (want) {
+        const el = $('tr[data-id="' + want.id + '"] [data-k="' + want.k + '"]', grid);
+        if (el) { el.focus(); if (want.s != null) try { el.setSelectionRange(want.s, want.s); } catch (e) { /* 무시 */ } }
+      }
+    }
+    if (st.wantFocus) { const el = $('tr[data-id="' + st.wantFocus.id + '"] [data-k="' + st.wantFocus.k + '"]', grid); if (el) { el.focus(); st.wantFocus = null; } }
+  }
+  const stat = (v, l) => '<div class="rq-stat"><b>' + v + '</b><span>' + l + '</span></div>';
+
+  // 입력 → 화면 즉시 반영, 0.6초 뒤 저장
+  const timers = {};
+  function edit(id, k, v) {
+    st.pending[id] = st.pending[id] || {};
+    st.pending[id][k] = v;
+    const r = st.rows.find((x) => x.id === id); if (!r) return;
+    const m = merged(r);
+    const tr = $('#dv-grid tr[data-id="' + id + '"]');
+    if (tr) { const a = amt(m); const diff = a - (+m.prev || 0); $('.c-amt', tr).innerHTML = '<b>' + fmt(a) + '</b>' + (m.prev || diff ? '<small class="' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '+' : '') + fmt(diff) + '</small>' : ''); }
+    clearTimeout(timers[id]); timers[id] = setTimeout(() => flush(id), 600);
+    saving(true);
+  }
+  function flush(id) {
+    const p = st.pending[id]; if (!p) return;
+    const r = st.rows.find((x) => x.id === id); if (!r) return;
+    const patch = Object.assign({}, p);
+    ['price', 'qty', 'cnt'].forEach((k) => { if (k in patch) patch[k] = C.num(patch[k]); });
+    const m = Object.assign({}, r, patch);
+    if (('s' in p || 'item' in p || 'basis' in p) && r.costAuto !== false) {
+      const sg = C.suggestCost(m, guide);
+      patch.cost = sg.cost; patch.costCheck = sg.check; patch.costWhy = sg.why; patch.costAuto = true;
+    }
+    if (r.need && ('price' in p || 'qty' in p || 'cnt' in p) && !C.problems(m).length) patch.need = false;
+    patch.touched = true;
+    delete st.pending[id];
+    store.updateRow(st.year, id, patch).then(() => saving(false), (e) => { st.pending[id] = Object.assign(p, st.pending[id] || {}); fail(e); });
+  }
+  function flushAll() { Object.keys(st.pending).forEach((id) => { clearTimeout(timers[id]); flush(id); }); }
+
+  async function addRows(list, focusK) {
+    const id = st.view; if (!editable(id)) return;
+    let order = Math.max(0, ...deptRows(id).map((r) => r.order || 0));
+    const last = deptRows(id).slice(-1)[0];
+    const base = { dept: id, s: st.subFilter && st.subFilter !== '(세부사업 미입력)' ? st.subFilter : last ? last.s : '', item: '', basis: '', price: null, qty: null, qtyU: '명', cnt: 1, cntU: '회', cost: '', costAuto: true, prev: 0, deleted: false };
+    const rows = (list || [{}]).map((o) => { order += 1; const r = Object.assign({}, base, o, { order }); if (r.s || r.item || r.basis) { const sg = C.suggestCost(r, guide); if (r.costAuto !== false && !o.cost) Object.assign(r, { cost: sg.cost, costCheck: sg.check, costWhy: sg.why }); } return r; });
+    try { const ids = await store.addRows(st.year, rows); if (focusK !== false) st.wantFocus = { id: ids[0], k: focusK || (base.s ? 'item' : 's') }; renderView(); saving(false); return ids; } catch (e) { fail(e); return []; }
+  }
+
+  function delRow(id) {
+    const r = st.rows.find((x) => x.id === id); if (!r) return;
+    store.updateRow(st.year, id, { deleted: true }).then(() => toast('행을 지웠어요.', { label: '되돌리기', fn: () => store.updateRow(st.year, id, { deleted: false }).catch(fail) }), fail);
+  }
+
+  // 엑셀 붙여넣기: 지금 칸부터 오른쪽·아래로 채운다
+  function paste(e) {
+    const t = e.clipboardData && e.clipboardData.getData('text/plain');
+    if (!t || !/[\t\n]/.test(t.trim())) return;
+    const input = e.target; const tr = input.closest('tr[data-id]'); if (!tr) return;
+    e.preventDefault();
+    const order = ['s', 'item', 'basis', 'price', 'qty', 'cnt'];
+    let start = order.indexOf(input.dataset.k); if (start < 0) start = 0;
+    const lines = t.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((l) => l.split('\t'));
+    const rows = deptRows(st.view); const at = rows.findIndex((r) => r.id === tr.dataset.id);
+    const toFields = (cells) => {
+      const o = {};
+      cells.forEach((c, j) => {
+        const k = order[start + j]; if (!k) return; c = c.trim();
+        if (k === 'qty' || k === 'cnt') { const m = c.replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*(.*)$/); if (m) { o[k] = +m[1]; if (m[2]) o[k === 'qty' ? 'qtyU' : 'cntU'] = m[2]; } }
+        else if (k === 'price') o[k] = C.num(c);
+        else o[k] = c;
+      });
+      return o;
+    };
+    const extra = [];
+    lines.forEach((cells, i) => {
+      const f = toFields(cells); const r = rows[at + i];
+      if (r) Object.entries(f).forEach(([k, v]) => edit(r.id, k, v)); else extra.push(f);
+    });
+    Object.keys(st.pending).forEach((id) => { clearTimeout(timers[id]); flush(id); });
+    if (extra.length) addRows(extra, false);
+    toast(lines.length + '줄을 붙여 넣었어요.');
+  }
+
+  async function toggleSubmit() {
+    const id = st.view; const s = statusOf(id);
+    flushAll();
+    if (s === 'draft') {
+      const rows = deptRows(id);
+      if (!rows.length) { toast('요구 내역이 없어요.'); return; }
+      const bad = rows.filter((r) => !r.s || !r.item || !r.cost || C.problems(r).length);
+      if (bad.length) { bad.forEach((r) => (r.touched = true)); renderView(); toast('빈 칸이 있는 행이 ' + bad.length + '개 있어요(세부사업·세부항목·비목·단가·수량·횟수).'); return; }
+      await store.setStatus(st.year, id, { state: 'submitted' }).then(() => toast('제출했어요.', { label: '제출 취소', fn: () => store.setStatus(st.year, id, { state: 'draft' }).catch(fail) }), fail);
+    } else if (s === 'submitted' || st.admin) {
+      await store.setStatus(st.year, id, { state: 'draft' }).then(() => toast('다시 고칠 수 있어요.'), fail);
+    }
+  }
+
+  /* ---------------- 대화방 ---------------- */
+  let chatUnsub = null; const chatUnsubs = {};
+  const seenKey = (d) => 'honam-req-seen-' + st.year + '-' + d;
+  function watchChat() {
+    if (chatUnsub) { chatUnsub(); chatUnsub = null; }
+    const id = st.view; if (!id || id === 'all' || id === 'admin') return;
+    chatUnsub = store.watchChat(st.year, id, (msgs) => { st.chat = msgs; renderChat(); }, fail);
+  }
+  function watchUnread() {
+    Object.values(chatUnsubs).forEach((f) => f());
+    myDepts().forEach((d) => {
+      chatUnsubs[d] = store.watchChat(st.year, d, (msgs) => {
+        const seen = localStorage.getItem(seenKey(d)) || '';
+        st.unread[d] = st.view === d && chatOpen() ? 0 : msgs.filter((m) => String(m.at) > seen && m.by !== st.user.email).length;
+        renderTabs(); renderChatBadge();
+      }, () => {});
+    });
+  }
+  function renderChat() {
+    const box = $('#dv-msgs'); const me = st.user.email;
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.innerHTML = st.chat.length ? st.chat.map((m) => {
+      const t = m.at ? new Date(m.at) : null;
+      return '<div class="msg' + (m.by === me ? ' me' : '') + '"><span class="who">' + esc(m.name || m.by) + (t ? ' · ' + t.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</span><p>' + esc(m.text) + '</p></div>';
+    }).join('') : '<p class="muted small rq-chat-empty">부서원과 행정실이 함께 보는 대화방이에요. 요구액이나 사업을 미리 맞춰 보세요.</p>';
+    if (atBottom || !box.dataset.init) { box.scrollTop = box.scrollHeight; box.dataset.init = 1; }
+    const last = st.chat.slice(-1)[0];
+    if (last && chatOpen()) { localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; }
+    renderChatBadge();
+  }
+  const chatOpen = () => $('.rq-body').classList.contains('chat-open');
+  function renderChatBadge() { const n = st.unread[st.view] || 0; const b = $('#dv-chat-badge'); b.hidden = !n || chatOpen(); b.textContent = n; }
+  function sendChat() {
+    const ta = $('#dv-text'); const t = ta.value.trim(); if (!t) return;
+    ta.value = '';
+    store.sendChat(st.year, st.view, t, (st.allow && st.allow.name) || st.user.name || '').catch((e) => { ta.value = t; fail(e); });
+  }
+
+  /* ---------------- 인쇄 ---------------- */
+  function printHtml(id, approval) {
+    const d = depts().find((x) => x.id === id) || { name: id };
+    const rows = deptRows(id); const s = statusOf(id);
+    const boxes = String(approval || '').split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
+    const total = rows.reduce((a, r) => a + amt(r), 0); const prev = rows.reduce((a, r) => a + (+r.prev || 0), 0);
+    const bySub = []; rows.forEach((r) => { let g = bySub.find((x) => x.s === r.s); if (!g) bySub.push((g = { s: r.s, rows: [] })); g.rows.push(r); });
+    const sign = (v) => (v > 0 ? '+' : '') + fmt(v);
+    return '<div class="pp' + (s === 'draft' ? ' draft' : '') + '">' +
+      '<div class="pp-top"><div><h1>' + st.year + '학년도 본예산 세출 예산요구서</h1><p>' + esc(school.name || '') + ' · ' + esc(d.name) + (d.head ? ' · 부서장 ' + esc(d.head) : '') + ' · ' + new Date().toLocaleDateString('ko-KR') + '</p></div>' +
+      (boxes.length ? '<table class="pp-sign"><tr><th rowspan="2">결<br>재</th>' + boxes.map((b) => '<td class="h">' + esc(b) + '</td>').join('') + '</tr><tr>' + boxes.map(() => '<td class="s"></td>').join('') + '</tr></table>' : '') + '</div>' +
+      '<table class="pp-grid"><thead><tr><th>세부사업</th><th>세부항목</th><th>원가통계비목</th><th>산출내역</th><th>산출식</th><th>요구액</th><th>작년</th><th>증감</th></tr></thead><tbody>' +
+      bySub.map((g) => g.rows.map((r, i) => '<tr>' + (i ? '' : '<td rowspan="' + (g.rows.length + 1) + '" class="sub">' + esc(g.s) + '</td>') + '<td>' + esc(r.item) + '</td><td>' + esc(r.cost) + '</td><td>' + esc(r.basis) + '</td><td>' + esc(C.formula(r)) + '</td><td class="n">' + fmt(amt(r)) + '</td><td class="n">' + fmt(+r.prev || 0) + '</td><td class="n">' + sign(amt(r) - (+r.prev || 0)) + '</td></tr>').join('') +
+        '<tr class="subt"><td colspan="4">소계</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + amt(r), 0)) + '</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + (+r.prev || 0), 0)) + '</td><td class="n">' + sign(g.rows.reduce((a, r) => a + amt(r) - (+r.prev || 0), 0)) + '</td></tr>').join('') +
+      '</tbody><tfoot><tr><td colspan="5">합계</td><td class="n">' + fmt(total) + '</td><td class="n">' + fmt(prev) + '</td><td class="n">' + sign(total - prev) + '</td></tr></tfoot></table>' +
+      (s === 'draft' ? '<p class="pp-mark">작성 중 · 제출 전 검토용</p>' : '') + '</div>';
+  }
+  function openPrint() {
+    flushAll();
+    const id = st.view; const saved = st.status[id] && st.status[id].approval;
+    $('#pv-approval').value = saved || (st.config && st.config.approval) || '담당, 부장, 교감, 교장';
+    $('#pv-paper').innerHTML = printHtml(id, $('#pv-approval').value);
+    $('#pv-modal').hidden = false;
+  }
+  function doPrint() {
+    const id = st.view; const ap = $('#pv-approval').value;
+    $('#rq-print').innerHTML = printHtml(id, ap);
+    if (editable(id) && ap !== ((st.status[id] || {}).approval || '')) store.setStatus(st.year, id, { state: statusOf(id), approval: ap }).catch(() => {});
+    window.print();
+  }
+
+  /* ================= 전체 현황 ================= */
+  function renderAll() {
+    const list = depts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amt(r), 0), p: rows.reduce((a, r) => a + (+r.prev || 0), 0), s: statusOf(d.id), people: st.allowList.filter((x) => (x.depts || []).includes(d.id)).length }; });
+    const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0);
+    $('#av-stats').innerHTML = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (T - P > 0 ? 'up' : T - P < 0 ? 'down' : '') + '">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</span>', '작년 대비');
+    $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th class="num">담당</th><th class="num">행</th><th class="num">요구액</th><th class="num">작년</th><th class="num">증감</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
+      list.map((x) => {
+        const last = x.rows.map((r) => r.updatedAt || '').sort().slice(-1)[0];
+        const lastBy = last ? (x.rows.find((r) => r.updatedAt === last) || {}).updatedBy : '';
+        const who = lastBy ? (st.allowList.find((a) => a.email === lastBy) || {}).name || lastBy : '';
+        return '<tr data-d="' + x.d.id + '"><td><a href="#' + x.d.id + '"><b>' + esc(x.d.name) + '</b></a></td><td>' + esc(x.d.head || '') + '</td><td class="num">' + (x.people || '<span class="bad-text">0</span>') + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
+          '<td><span class="pill ' + STATUS[x.s][1] + '">' + STATUS[x.s][0] + '</span></td><td class="muted small">' + (last ? esc(who) + ' · ' + new Date(last).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</td>' +
+          '<td class="actions">' + (x.s === 'submitted' ? '<button class="btn small primary" data-act="confirm">확정</button><button class="btn small ghost" data-act="draft">돌려보내기</button>' : x.s === 'confirmed' ? '<button class="btn small ghost" data-act="draft">확정 취소</button>' : '') + '</td></tr>';
+      }).join('') + '</tbody><tfoot><tr><td colspan="4">합계</td><td class="num"><b>' + fmt(T) + '</b></td><td class="num">' + fmt(P) + '</td><td class="num">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</td><td colspan="3"></td></tr></tfoot>';
+  }
+
+  // 편성 도우미 세출 탭에서 부서가 정해진 행을 부서별 요구서의 시작 행으로 넣는다
+  async function seedFromAdmin() {
+    const a = adminState();
+    if (!a || !a.expense || !a.expense.length) { toast('이 브라우저의 편성 도우미에 세출 행이 없어요. 편성 도우미에서 작년 세출예산명세서로 행을 만들고 부서를 지정해 주세요.'); return; }
+    const byName = {}; depts().forEach((d) => (byName[C.key(d.name)] = d.id));
+    const have = new Set(st.rows.map((r) => r.srcId).filter(Boolean));
+    const list = []; let noDept = 0; let need = 0;
+    a.expense.forEach((e) => {
+      const dept = byName[C.key(e.dept)]; if (!dept) { noDept++; return; }
+      if (have.has(e.id)) return;
+      const sp = C.splitFormula(e.reqF);
+      if (!sp && String(e.reqF || '').trim()) need++;
+      list.push(Object.assign({ dept, s: e.s || '', item: e.item || '', basis: e.basis || '', cost: e.cost || '', costAuto: false, prev: +e.prev || 0, prevF: e.reqF || '', srcId: e.id, need: !sp && !!String(e.reqF || '').trim(), deleted: false, qtyU: '명', cntU: '회' }, sp || { price: null, qty: null, cnt: 1 }));
+    });
+    if (!list.length) { toast('새로 넣을 행이 없어요' + (noDept ? ' (부서가 없는 행 ' + noDept + '개는 건너뜀)' : '') + '.'); return; }
+    const order = {}; list.forEach((r) => { order[r.dept] = (order[r.dept] || Math.max(0, ...deptRows(r.dept).map((x) => x.order || 0))) + 1; r.order = order[r.dept]; });
+    try { await store.addRows(st.year, list); toast(list.length + '행을 부서별 요구서에 넣었어요.' + (need ? ' 산출식을 3칸으로 못 나눈 ' + need + '행은 "다시 입력" 표시가 있어요.' : '') + (noDept ? ' 부서가 없는 ' + noDept + '행은 건너뛰었어요.' : '')); } catch (e) { fail(e); }
+  }
+
+  // 편성 도우미(index.html)로 보내기: 같은 사이트 브라우저 저장소를 통해 넘기고, 편성 도우미가 열릴 때 반영
+  function sendToAdmin() {
+    flushAll();
+    const rows = st.rows.filter(live).map((r) => ({ id: r.id, srcId: r.srcId || '', dept: deptName(r.dept), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), price: C.num(r.price), qty: C.num(r.qty), qtyU: r.qtyU || '', cnt: C.num(r.cnt), cntU: r.cntU || '', amount: amt(r), prev: +r.prev || 0 }));
+    const deleted = st.rows.filter((r) => r.deleted && r.srcId).map((r) => r.srcId);
+    const status = {}; depts().forEach((d) => (status[d.name] = statusOf(d.id)));
+    localStorage.setItem(HANDOFF_KEY, JSON.stringify({ year: st.year, at: new Date().toISOString(), rows, deleted, status, heads: depts().map((d) => ({ name: d.name, head: d.head || '' })) }));
+    toast(rows.length + '행을 보냈어요. 편성 도우미를 열면 세출 탭에 반영돼요.', { label: '편성 도우미 열기', fn: () => window.open('index.html', 'honam-budget') });
+  }
+
+  /* ================= 관리 ================= */
+  function renderAdmin() {
+    const ds = depts();
+    const ap = $('#ad-approval'); if (document.activeElement !== ap) ap.value = (st.config && st.config.approval) || '';
+    $('#ad-depts').innerHTML = ds.map((d) => '<div class="dept-row" data-id="' + d.id + '"><input data-k="name" value="' + esc(d.name) + '" placeholder="부서명"><input data-k="head" value="' + esc(d.head || '') + '" placeholder="부서장"><button class="icon" data-act="del-dept" title="부서 삭제">×</button></div>').join('');
+    const L = st.allowList;
+    $('#ad-count').textContent = L.length + '명';
+    $('#ad-allow').innerHTML = '<thead><tr><th>이름</th><th>이메일</th>' + ds.map((d) => '<th class="c" title="' + esc(d.name) + '">' + esc(d.name.replace(/부$/, '').replace(/^(\d)학년$/, '$1학년')) + '</th>').join('') + '<th class="c">관리</th><th></th></tr></thead><tbody>' +
+      L.map((p) => '<tr data-e="' + esc(p.email) + '"><td><input data-k="name" value="' + esc(p.name || '') + '"></td><td class="muted small">' + esc(p.email) + '</td>' +
+        ds.map((d) => '<td class="c"><input type="checkbox" data-dept="' + d.id + '"' + ((p.depts || []).includes(d.id) ? ' checked' : '') + '></td>').join('') +
+        '<td class="c"><input type="checkbox" data-k="admin"' + (p.admin ? ' checked' : '') + (p.email === st.user.email ? ' disabled' : '') + '></td><td>' + (p.email === st.user.email ? '' : '<button class="icon" data-act="del" title="명단에서 빼기">×</button>') + '</td></tr>').join('') + '</tbody>';
+    renderConn();
+  }
+  function renderConn() {
+    const cfg = firebaseConfig(); const owner = localStorage.getItem(OWNER_KEY) || (store.mode === 'firebase' ? st.user.email : '');
+    const steps = [
+      ['프로젝트 만들기', '<a href="https://console.firebase.google.com/" target="_blank" rel="noopener">파이어베이스 콘솔</a>에 선생님 구글 계정으로 들어가 <em>프로젝트 만들기</em>를 눌러요. 이름은 학교가 드러나지 않게(예: <code>budget-req-2027</code>), 애널리틱스는 꺼도 돼요. 요금제는 무료(Spark) 그대로 둡니다.'],
+      ['로그인 켜기', '왼쪽 <em>빌드 → Authentication → 시작하기</em>. <em>Google</em>을 사용 설정하고, <em>이메일/비밀번호</em>에서 <em>이메일 링크(비밀번호 없는 로그인)</em>도 켜요. <em>설정 → 승인된 도메인</em>에 <code>' + esc(location.hostname || 'inviqtux.github.io') + '</code>를 추가해요.'],
+      ['데이터베이스 만들기', '<em>빌드 → Firestore Database → 데이터베이스 만들기</em>. 위치는 <code>asia-northeast3 (서울)</code>, <em>프로덕션 모드</em>로 시작해요.'],
+      ['보안 규칙 붙여 넣기', '아래 관리자 이메일을 확인하고 <em>규칙 복사</em>를 누른 뒤 Firestore의 <em>규칙</em> 탭에 통째로 붙여 넣고 <em>게시</em>해요. 담당자가 바뀌어도 다시 할 필요 없어요.'],
+      ['웹 앱 설정 붙여 넣기', '<em>프로젝트 설정(톱니) → 내 앱 → 웹(&lt;/&gt;)</em>으로 앱을 등록하면 <code>firebaseConfig</code>가 나와요. 그 내용을 아래 칸에 붙여 넣고 <em>연결</em>을 눌러요.']
+    ];
+    $('#ad-conn').innerHTML = '<div class="card-head"><h3>연결 설정 <small>' + (store.mode === 'firebase' ? '파이어베이스 연결됨 · ' + esc(cfg && cfg.projectId) : '체험 모드') + '</small></h3>' + (store.mode === 'local' ? '<button class="btn small ghost" id="ad-reset-demo">체험 자료 지우기</button>' : '') + '</div>' +
+      '<ol class="rq-steps">' + steps.map((s) => '<li><b>' + s[0] + '</b><span>' + s[1] + '</span></li>').join('') + '</ol>' +
+      '<div class="rq-field"><label>관리자 이메일</label><input id="ad-owner" value="' + esc(owner) + '" placeholder="선생님 학교 구글 이메일"><button class="btn small" id="ad-copy-rules">규칙 복사</button></div>' +
+      '<div class="rq-field top"><label>firebaseConfig</label><textarea id="ad-cfg" rows="4" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, authDomain: &quot;…&quot;, projectId: &quot;…&quot;, … };">' + (cfg ? esc(JSON.stringify(cfg, null, 1)) : '') + '</textarea><button class="btn small primary" id="ad-connect">연결</button></div>' +
+      (cfg ? '<div class="rq-field"><label>선생님용 주소</label><input readonly value="' + esc(teacherLink(cfg)) + '"><button class="btn small" id="ad-copy-link">주소 복사</button></div><p class="hint small">이 주소를 메신저로 보내면 선생님들은 로그인만 하면 돼요. 주소에 연결 정보가 들어 있어요(공개돼도 되는 값이고, 실제 접근은 허용 명단이 막아요).</p>' : '') +
+      '<p class="hint small">요금: 무료(Spark) 한도는 하루 읽기 5만·쓰기 2만 건이라 교직원 40명이 써도 1%도 안 써요. 자료는 구글 서버에 암호화되어 저장되고, 오가는 길도 HTTPS로 암호화돼요.</p>';
+  }
+
+  async function importDuty(file) {
+    try {
+      const xml = await readHwpxSection(file);
+      const list = C.parseDuty(C.hwpxRows(xml));
+      if (!list.length) { toast('업무분장표에서 부서를 찾지 못했어요.'); return; }
+      const cur = depts().slice(); let n = 0; let add = 0;
+      list.forEach((x) => {
+        const hit = cur.find((d) => C.key(d.name) === C.key(x.name));
+        if (hit) { if (x.head && hit.head !== x.head) { hit.head = x.head; n++; } } else { cur.splice(Math.max(0, cur.length - (cur.some((d) => d.name === '행정실') ? 1 : 0)), 0, { id: 'd' + Date.now().toString(36) + add, name: x.name, head: x.head }); add++; }
+      });
+      await store.saveConfig(st.year, { depts: cur });
+      // 명단에 이름만 있는 사람은 이름으로 부서 연결
+      let linked = 0;
+      for (const p of st.allowList) {
+        const ds = list.filter((x) => x.head === (p.name || '').replace(/\s/g, '')).map((x) => (cur.find((d) => C.key(d.name) === C.key(x.name)) || {}).id).filter(Boolean);
+        const nd = [...new Set((p.depts || []).concat(ds))];
+        if (nd.length !== (p.depts || []).length) { await store.setAllow(p.email, Object.assign({}, p, { email: undefined, depts: nd })); linked++; }
+      }
+      toast('부서 ' + list.length + '개 확인 · 부서장 ' + n + '명 반영' + (add ? ' · 새 부서 ' + add + '개' : '') + (linked ? ' · 명단의 부서장 ' + linked + '명을 담당으로 지정' : ''));
+    } catch (e) { fail(e); }
+  }
+  // .hwpx(zip)에서 Contents/section0.xml 꺼내기
+  async function readHwpxSection(file) {
+    const buf = new Uint8Array(await file.arrayBuffer()); const dv = new DataView(buf.buffer);
+    let eocd = -1; for (let i = buf.length - 22; i >= 0; i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error('hwpx 파일이 아니에요.');
+    let p = dv.getUint32(eocd + 16, true); const n = dv.getUint16(eocd + 10, true);
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      const method = dv.getUint16(p + 10, true); const csize = dv.getUint32(p + 20, true); const nl = dv.getUint16(p + 28, true); const el = dv.getUint16(p + 30, true); const cl = dv.getUint16(p + 32, true); const off = dv.getUint32(p + 42, true);
+      const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nl));
+      if (/^Contents\/section\d+\.xml$/.test(name)) {
+        const ln = dv.getUint16(off + 26, true); const le = dv.getUint16(off + 28, true); const data = buf.subarray(off + 30 + ln + le, off + 30 + ln + le + csize);
+        let raw = data;
+        if (method === 8) raw = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+        out.push(new TextDecoder().decode(raw));
+      }
+      p += 46 + nl + el + cl;
+    }
+    return out.join('');
+  }
+
+  /* ---------------- 이벤트 ---------------- */
+  function bind() {
+    window.addEventListener('hashchange', () => { if (st.config) route(); });
+    document.addEventListener('click', (e) => { const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); go(a.dataset.go); } });
+    $('#rq-tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (b) { flushAll(); go(b.dataset.v); } });
+    $('#rq-google').onclick = () => store.signInGoogle().catch((e) => { $('#rq-login-msg').textContent = /popup|cancel/i.test(e.code || '') ? '로그인 창이 닫혔어요. 다시 눌러 주세요.' : /unauthorized|disallowed|admin|policy|access/i.test((e.code || '') + (e.message || '')) ? '학교 계정에서 외부 로그인을 막아 두었어요. 아래 "로그인 링크 받기"를 써 주세요.' : '로그인하지 못했어요: ' + (e.code || e.message); });
+    $('#rq-link-form').onsubmit = (e) => { e.preventDefault(); const em = $('#rq-link-email').value.trim().toLowerCase(); store.sendLink(em).then(() => ($('#rq-login-msg').innerHTML = '<b>' + esc(em) + '</b>로 로그인 링크를 보냈어요. 메일의 링크를 이 컴퓨터에서 눌러 주세요. 안 보이면 스팸함도 확인해 주세요.'), (er) => ($('#rq-login-msg').textContent = '링크를 보내지 못했어요: ' + (er.code || er.message))); };
+    $('#rq-out').onclick = () => { flushAll(); store.signOut(); };
+    $('#rq-denied-out').onclick = () => store.signOut();
+
+    const grid = $('#dv-grid');
+    grid.addEventListener('input', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr && e.target.dataset.k && e.target.dataset.k !== 'cost') edit(tr.dataset.id, e.target.dataset.k, e.target.value); });
+    grid.addEventListener('change', (e) => {
+      const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+      const k = e.target.dataset.k;
+      if (k === 'cost') { store.updateRow(st.year, tr.dataset.id, { cost: e.target.value, costAuto: false, costCheck: false }).then(() => saving(false), fail); return; }
+      if (['price', 'qty', 'cnt'].includes(k)) { const n = C.num(e.target.value); e.target.value = n == null ? '' : fmt(n); }
+      flush(tr.dataset.id);
+    });
+    grid.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      const inp = e.target; const tr = inp.closest('tr[data-id]'); if (!tr) return;
+      e.preventDefault();
+      const next = tr.nextElementSibling;
+      if (next && next.dataset.id) { const el = $('[data-k="' + inp.dataset.k + '"]', next); if (el) el.focus(); }
+      else { flush(tr.dataset.id); addRows([{ s: (st.rows.find((r) => r.id === tr.dataset.id) || {}).s || '' }], inp.dataset.k === 's' ? 's' : 'item'); }
+    });
+    grid.addEventListener('paste', paste);
+    grid.addEventListener('click', (e) => { const b = e.target.closest('button[data-act="del"]'); if (b) delRow(b.closest('tr').dataset.id); });
+    $('#dv-subs').addEventListener('click', (e) => { const b = e.target.closest('button[data-sub]'); if (b) { st.subFilter = b.dataset.sub; renderView(); } });
+    $('#dv-add').onclick = () => addRows();
+    $('#dv-submit').onclick = toggleSubmit;
+    $('#dv-print').onclick = openPrint;
+    $('#pv-close').onclick = () => ($('#pv-modal').hidden = true);
+    $('#pv-approval').oninput = () => ($('#pv-paper').innerHTML = printHtml(st.view, $('#pv-approval').value));
+    $('#pv-print').onclick = doPrint;
+    const CHAT_KEY = 'honam-req-chat-open';
+    const setChat = (open) => { $('.rq-body').classList.toggle('chat-open', open); localStorage.setItem(CHAT_KEY, open ? '1' : '0'); if (open) { const last = st.chat.slice(-1)[0]; if (last) localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; renderTabs(); renderChatBadge(); } };
+    setChat(localStorage.getItem(CHAT_KEY) != null ? localStorage.getItem(CHAT_KEY) === '1' : window.innerWidth >= 1700);
+    $('#dv-chat-btn').onclick = () => setChat(!$('.rq-body').classList.contains('chat-open'));
+    $('#dv-chat-close').onclick = () => setChat(false);
+    $('#dv-send').onsubmit = (e) => { e.preventDefault(); sendChat(); };
+    $('#dv-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); } });
+
+    $('#av-table').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-act]'); if (!b) return;
+      const d = b.closest('tr').dataset.d;
+      store.setStatus(st.year, d, { state: b.dataset.act === 'confirm' ? 'confirmed' : 'draft' }).then(() => toast(deptName(d) + ': ' + (b.dataset.act === 'confirm' ? '확정했어요. 이제 잠겨요.' : '다시 고칠 수 있게 돌려보냈어요.')), fail);
+    });
+    $('#av-seed').onclick = seedFromAdmin;
+    $('#av-send').onclick = sendToAdmin;
+
+    // 관리
+    $('#ad-approval').onchange = (e) => store.saveConfig(st.year, { approval: e.target.value }).catch(fail);
+    $('#ad-depts').addEventListener('change', (e) => {
+      const row = e.target.closest('.dept-row'); if (!row) return;
+      const list = depts().map((d) => Object.assign({}, d)); const d = list.find((x) => x.id === row.dataset.id);
+      d[e.target.dataset.k] = e.target.value.trim(); if (!d.name) return;
+      store.saveConfig(st.year, { depts: list }).catch(fail);
+    });
+    $('#ad-depts').addEventListener('click', (e) => {
+      if (e.target.dataset.act !== 'del-dept') return;
+      const id = e.target.closest('.dept-row').dataset.id;
+      if (deptRows(id).length) { toast('요구 행이 있는 부서는 지울 수 없어요. 이름을 바꿔 쓰세요.'); return; }
+      store.saveConfig(st.year, { depts: depts().filter((d) => d.id !== id) }).catch(fail);
+    });
+    $('#ad-add-dept').onclick = () => store.saveConfig(st.year, { depts: depts().concat([{ id: 'd' + Date.now().toString(36), name: '새 부서', head: '' }]) }).catch(fail);
+    $('#ad-duty').onchange = (e) => { if (e.target.files[0]) importDuty(e.target.files[0]); e.target.value = ''; };
+    const allowOf = (email) => { const p = st.allowList.find((x) => x.email === email) || {}; return { name: p.name || '', depts: (p.depts || []).slice(), admin: !!p.admin }; };
+    $('#ad-allow').addEventListener('change', (e) => {
+      const tr = e.target.closest('tr[data-e]'); if (!tr) return; const em = tr.dataset.e; const v = allowOf(em);
+      if (e.target.dataset.dept) { const id = e.target.dataset.dept; v.depts = e.target.checked ? [...new Set(v.depts.concat(id))] : v.depts.filter((x) => x !== id); }
+      else if (e.target.dataset.k === 'admin') v.admin = e.target.checked;
+      else if (e.target.dataset.k === 'name') v.name = e.target.value.trim();
+      store.setAllow(em, v).then(() => saving(false), fail);
+    });
+    $('#ad-allow').addEventListener('click', (e) => {
+      if (e.target.dataset.act !== 'del') return; const em = e.target.closest('tr').dataset.e; const v = allowOf(em);
+      store.removeAllow(em).then(() => toast(em + ' 을(를) 명단에서 뺐어요.', { label: '되돌리기', fn: () => store.setAllow(em, v) }), fail);
+    });
+    $('#ad-add-person').onsubmit = (e) => {
+      e.preventDefault(); const em = $('#ad-new-email').value.trim().toLowerCase(); if (!em) return;
+      store.setAllow(em, Object.assign(allowOf(em), { name: $('#ad-new-name').value.trim() || allowOf(em).name })).then(() => { $('#ad-new-email').value = ''; $('#ad-new-name').value = ''; }, fail);
+    };
+    $('#ad-paste-btn').onclick = () => { $('#ad-paste').hidden = false; $('#ad-paste-text').focus(); };
+    $('#ad-paste-cancel').onclick = () => ($('#ad-paste').hidden = true);
+    $('#ad-paste-ok').onclick = async () => {
+      const r = C.parseRoster($('#ad-paste-text').value, depts().map((d) => d.name));
+      const idOf = (n) => (depts().find((d) => d.name === n) || {}).id;
+      try {
+        for (const p of r.rows) { const cur = allowOf(p.email); await store.setAllow(p.email, { name: p.name || cur.name, depts: [...new Set(cur.depts.concat(p.depts.map(idOf).filter(Boolean)))], admin: cur.admin || p.admin }); }
+        $('#ad-paste-msg').textContent = r.rows.length + '명 넣음' + (r.bad.length ? ' · 이메일을 못 찾은 줄: ' + r.bad.join(', ') : '');
+        if (!r.bad.length) { $('#ad-paste-text').value = ''; }
+      } catch (e) { fail(e); }
+    };
+    $('#ad-conn').addEventListener('click', (e) => {
+      const id = e.target.id;
+      if (id === 'ad-copy-rules') { const em = $('#ad-owner').value.trim().toLowerCase(); if (!/@/.test(em)) { toast('관리자 이메일을 적어 주세요.'); return; } localStorage.setItem(OWNER_KEY, em); copy(C.rules(em), '보안 규칙을 복사했어요. Firestore 규칙 탭에 붙여 넣고 게시하세요.'); }
+      if (id === 'ad-connect') { const c = C.parseConfig($('#ad-cfg').value); if (!c) { toast('apiKey와 projectId를 찾지 못했어요. firebaseConfig 부분을 통째로 붙여 넣어 주세요.'); return; } const em = $('#ad-owner').value.trim().toLowerCase(); if (em) localStorage.setItem(OWNER_KEY, em); localStorage.setItem(CFG_KEY, JSON.stringify(c)); toast('연결 정보를 저장했어요. 다시 열어 로그인할게요.'); setTimeout(() => location.reload(), 900); }
+      if (id === 'ad-copy-link') copy(teacherLink(firebaseConfig()), '선생님용 주소를 복사했어요.');
+      if (id === 'ad-reset-demo') store.resetDemo().then(() => location.reload());
+    });
+    window.addEventListener('beforeunload', flushAll);
+    window.addEventListener('afterprint', () => ($('#rq-print').innerHTML = ''));
+  }
+
+  // 부서 목록이 생기면 대화방 안 읽음 구독
+  const _route = route;
+  route = function () { _route(); if (!watchUnread._on && st.config) { watchUnread._on = true; watchUnread(); } }; // eslint-disable-line no-func-assign
+
+  start();
+})();
