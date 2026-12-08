@@ -344,6 +344,21 @@
     try { await store.updateRows(st.year, changes.map(([x, , p2]) => [x, p2])); saving(false); } catch (e) { fail(e); }
   }
   /** 박스 사업담당 정하기: 빈 줄과 예전 사업담당이 맡던 줄을 새 사람으로 */
+  /** 줄 하나에 담당자를 고르면: 같은 박스 빈 줄도 한 번에 */
+  function offerSameOwner(rowId, owner) {
+    const id = st.view; const b = deptBoxes(id).find((x) => x.rows.some((r) => r.id === rowId)); if (!b) return;
+    const empty = b.rows.filter((r) => r.id !== rowId && !r.owner);
+    if (!empty.length) return;
+    toast(personName(owner) + ' 선생님으로 골랐어요. 이 세부사업의 담당자 빈 줄 ' + empty.length + '개도 같게 할까요?', { label: '모두 같게', fn: () => fillOwners(empty.map((r) => r.id), owner) });
+  }
+  async function fillOwners(ids, owner) {
+    const changes = ids.map((x) => st.rows.find((r) => r.id === x)).filter((r) => r && !r.owner).map((r) => [r.id, { owner: '' }, { owner: owner || defaultOwner(st.view, deptBoxes(st.view).find((b) => b.rows.some((y) => y.id === r.id))) }]).filter((c) => c[2].owner);
+    if (!changes.length) { toast('채울 담당자를 찾지 못했어요. 관리에서 부서 담당자를 먼저 정해 주세요.'); return; }
+    pushHist({ label: '담당자 채움', rows: changes });
+    changes.forEach(([x, , p2]) => Object.assign(st.rows.find((r) => r.id === x) || {}, p2));
+    renderView();
+    try { await store.updateRows(st.year, changes.map(([x, , p2]) => [x, p2])); saving(false); toast(changes.length + '줄의 담당자를 채웠어요.'); } catch (e) { fail(e); }
+  }
   async function setBoxOwner(key, owner) {
     const id = st.view; if (!editable(id)) return;
     const b = deptBoxes(id).find((x) => x.key === key); if (!b) return;
@@ -393,6 +408,8 @@
     const noOwner = rows.filter((r) => !r.owner).length;
     $('#dv-mine').classList.toggle('on', !!st.mine);
     $('#dv-mine').innerHTML = (st.mine ? '✓ ' : '') + '내 줄만' + (noOwner ? ' <em class="badge soft" title="담당자가 없는 줄">' + noOwner + '</em>' : '');
+    $('#dv-fill-own').hidden = !(noOwner && can);
+    $('#dv-fill-own').innerHTML = '담당자 빈 칸 채우기 <em class="badge soft">' + noOwner + '</em>';
     const costOpts = guide.cost.filter((c) => c.pri !== false);
     const groups = {}; costOpts.forEach((c) => { const g = (c.group || '').replace(/^\w+\s*/, ''); (groups[g] = groups[g] || []).push(c.name); });
     const costSelect = (r) => '<select data-k="cost"' + (can ? '' : ' disabled') + '><option value="">비목 선택</option>' + Object.entries(groups).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === r.cost ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (r.cost && !costOpts.some((c) => c.name === r.cost) ? '<option selected>' + esc(r.cost) + '</option>' : '') + '</select>';
@@ -413,11 +430,11 @@
       };
       const chip = !r.cost ? (r.s || r.item || r.basis ? '<span class="tag need" title="작년 예산과 표준안에서 비목을 찾지 못했어요. 골라 주세요.">확인 필요</span>' : '') : r.cost ? (r.costCheck ? '<span class="tag check" title="' + esc(r.costWhy || '') + '">확인</span>' : r.costAuto !== false ? '<span class="tag auto" title="' + esc(r.costWhy || '') + '">자동</span>' : '') : '';
       return '<tr data-id="' + r.id + '" class="' + (r.need ? 'need' : '') + '"><td class="c-no">' + (can ? '<span class="grip" data-grip="row" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>' : '') + '<span class="no">' + (i + 1) + '</span></td>' + COLS.map(cell).join('') +
-        '<td class="c-amt num"><b>' + fmt(a) + '</b>' + (r.prev || diff ? '<small class="' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '+' : '') + fmt(diff) + '</small>' : '') + '</td>' +
+        '<td class="c-amt num"><b>' + fmt(a) + '</b>' + (r.prev && diff ? '<small class="' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '+' : '') + fmt(diff) + '</small>' : '') + '</td>' +
         '<td class="c-cost"><div class="pair">' + costSelect(r) + chip + '</div></td>' +
         '<td class="c-own">' + ownSelect(r) + '</td>' +
         '<td class="c-prev num"' + (r.prevF ? ' title="' + esc('작년 산출식: ' + r.prevF) + '"' : '') + '>' + (r.prev ? fmt(r.prev) : '') + (r.need ? '<small class="bad-text">다시 입력</small>' : '') + '</td>' +
-        '<td class="c-x">' + (can ? '<button class="icon" data-act="del" title="이 줄 지우기">×</button>' : '') + '</td></tr>';
+        '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="바로 아래에 줄 추가 (마지막 줄에서 Enter도 돼요)">+</button><button class="icon" data-act="del" title="이 줄 지우기">×</button>' : '') + '</td></tr>';
     };
     const foot = '<tr><td></td><td colspan="5">합계</td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td></td><td class="num">' + fmt(prev) + '</td><td></td></tr>';
     const boxHead = (b) => { const t = bSum(b); const p0 = bPrev(b); const f = st.fold.has(b.key);
@@ -426,7 +443,7 @@
         (b.key === '' ? '<span class="box-label">미분류</span><input class="box-name" data-box-name value="" placeholder="세부사업을 정하면 이 줄들이 그 박스로 옮겨져요" list="dl-subs"' + (can ? '' : ' disabled') + '>'
           : '<span class="box-label">세부사업</span><input class="box-name" data-box-name value="' + esc(b.name) + '" placeholder="세부사업 이름을 고르거나 적어요" list="dl-subs"' + (can ? '' : ' disabled') + '>') +
         '<span class="muted small">' + b.rows.length + '줄</span></div></td><td colspan="3" class="shelf"></td>' +
-        '<td class="c-amt num"><b>' + fmt(t) + '</b>' + (p0 || t ? '<small class="' + (t > p0 ? 'up' : t < p0 ? 'down' : '') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</td><td></td>' +
+        '<td class="c-amt num"><b>' + fmt(t) + '</b>' + (p0 && t !== p0 ? '<small class="' + (t > p0 ? 'up' : t < p0 ? 'down' : '') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</td><td></td>' +
         '<td class="c-own"><label class="box-own" title="사업담당을 고르면 이 박스의 빈 줄(과 예전 사업담당 줄)이 이 사람으로 채워져요"><span>사업담당</span>' + ownSelect({ owner: boxOwner(b) }, 'box-owner').replace('data-k="owner"', 'data-box-owner') + '</label></td>' +
         '<td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td class="c-x">' + (can ? '<button class="icon" data-act="del-box" title="이 세부사업과 줄을 모두 지우기">×</button>' : '') + '</td></tr>'; };
     const boxAdd = (b) => (can && !st.fold.has(b.key) ? '<tr class="box-add" data-box="' + esc(b.key) + '"><td></td><td colspan="10"><button class="btn small ghost" data-act="add-item">+ 세부항목 추가</button></td></tr>' : '');
@@ -717,8 +734,14 @@
   /** 박스 사업담당: 그 박스 줄에서 가장 많이 맡은 사람 */
   const boxOwner = (b) => { const c = {}; b.rows.forEach((r) => { if (r.owner) c[r.owner] = (c[r.owner] || 0) + 1; }); return Object.entries(c).sort((a, x) => x[1] - a[1])[0]?.[0] || ''; };
   /** 새 줄 기본 담당자: 박스 사업담당 → 부서 담당자가 한 명이면 그 사람 → 지금 쓰는 사람(그 부서 담당일 때) */
+  /** 부서장(현황의 부서장 이름)을 담당자 목록에서 찾아 이메일로 */
+  function headOwner(id) {
+    const d = depts().find((x) => x.id === id); const h = d && String(d.head || '').replace(/\s/g, ''); if (!h) return '';
+    const hit = deptPeople(id).find((x) => x.n && x.n.replace(/\s/g, '') === h); return hit ? hit.e : '';
+  }
   function defaultOwner(id, b) {
     const own = b ? boxOwner(b) : ''; if (own) return own;
+    const hd = headOwner(id); if (hd) return hd;
     const ps = deptPeople(id); if (ps.length === 1) return ps[0].e;
     return st.user && ps.some((x) => x.e === st.user.email) ? st.user.email : '';
   }
@@ -809,6 +832,7 @@
       const o = Object.assign({ s: e.s || '', item: e.item || '', basis: e.basis || '', prev: +e.prev || 0, prevF: e.reqF || '' }, sp || { price: null, qty: null, cnt: 1 });
       if (!o.qtyU) o.qtyU = '식'; if (!o.cntU) o.cntU = '회'; if (o.qty == null && sp) o.qty = 1; if (o.cnt == null) o.cnt = 1;
       if (e.owner) { const ps = deptPeople(byName[C.key(e.dept)]); const hit = ps.find((x) => x.n && x.n.replace(/\s/g, '') === String(e.owner).replace(/\s/g, '')); if (hit) o.owner = hit.e; }
+      if (!o.owner) { const hd = headOwner(byName[C.key(e.dept)]); if (hd) o.owner = hd; }
       if (e.cost) Object.assign(o, { cost: e.cost, costAuto: false, costCheck: false, costWhy: '작년 예산 그대로' });
       else { const g = suggest(o); Object.assign(o, g ? { cost: g.cost, costAuto: true, costCheck: !!g.check, costWhy: g.why || '' } : { cost: '', costAuto: true }); }
       o.need = !sp && !!String(e.reqF || '').trim();
@@ -1074,12 +1098,14 @@
     grid.addEventListener('paste', paste);
     grid.addEventListener('change', (e) => {
       if (e.target.classList.contains('box-name')) renameBox(e.target.closest('tr').dataset.box, e.target.value);
+      if (e.target.dataset.k === 'owner' && e.target.value) offerSameOwner(e.target.closest('tr').dataset.id, e.target.value);
       if (e.target.hasAttribute('data-box-owner')) setBoxOwner(e.target.closest('tr').dataset.box, e.target.value);
     });
     grid.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-act]'); if (!b) return;
       const act = b.dataset.act; const key = b.closest('[data-box]') ? b.closest('[data-box]').dataset.box : null;
       if (act === 'del') delRow(b.closest('tr').dataset.id);
+      else if (act === 'add-below') { const tr = b.closest('tr'); flush(tr.dataset.id); addRows([{}], 'item', key, tr.dataset.id); }
       else if (act === 'add-box') addBox();
       else if (act === 'add-item') addRows([{}], 'item', key);
       else if (act === 'fold') { if (st.fold.has(key)) st.fold.delete(key); else st.fold.add(key); renderView(); }
@@ -1093,6 +1119,7 @@
       if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
     });
     $('#dv-add').onclick = () => addBox();
+    $('#dv-fill-own').onclick = () => fillOwners(deptRows(st.view).filter((r) => !r.owner).map((r) => r.id), '');
     $('#dv-mine').onclick = () => { st.mine = !st.mine; renderView(); if (st.mine && !deptRows(st.view).some((r) => r.owner === st.user.email)) toast('내가 맡은 줄이 아직 없어요. 줄의 담당자 칸에서 내 이름을 고르세요.'); };
     $('#dv-undo').onclick = undoOp; $('#dv-redo').onclick = redoOp;
     document.addEventListener('keydown', (e) => {
