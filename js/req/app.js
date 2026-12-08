@@ -67,7 +67,7 @@
     try { const c = JSON.parse(localStorage.getItem(CFG_KEY)); if (c && c.apiKey) return c; } catch (e) { /* 무시 */ }
     return null;
   }
-  const teacherLink = (cfg) => location.origin + location.pathname + (cfg && !window.FIREBASE_CONFIG ? '#cfg=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg)))).replace(/\+/g, '-').replace(/\//g, '_') : '');
+  const teacherLink = (cfg) => (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey ? location.origin + location.pathname.replace(/request\.html$/, 'r') : location.origin + location.pathname) + (cfg && !window.FIREBASE_CONFIG ? '#cfg=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg)))).replace(/\+/g, '-').replace(/\//g, '_') : '');
 
   /* ---------------- 시작 ---------------- */
   async function start() {
@@ -78,7 +78,7 @@
     $('#dl-cnt').innerHTML = C.CNT_UNITS.map((u) => '<option value="' + u + '">').join('');
     $('#dl-subs').innerHTML = subs.map((s) => '<option value="' + esc(s.s) + '">' + esc(s.u) + '</option>').join('');
     bind();
-    const cfg = firebaseConfig();
+    const cfg = params.get('demo') ? null : firebaseConfig(); // ?demo=1 이면 체험 모드
     const emu = params.get('emu');
     store = cfg ? window.ReqStore.createFirebase(cfg, emu ? { emulator: { auth: emu.split(',')[0], firestore: emu.split(',')[1] } } : null) : window.ReqStore.createLocal();
     if (store.mode === 'local') { $('#rq-banner').hidden = false; $('#rq-banner').innerHTML = '<b>체험 모드</b> 아직 구글 파이어베이스에 연결하지 않아 이 브라우저에만 저장돼요. 선생님들과 함께 쓰려면 <a href="#" data-go="admin">관리 → 연결 설정</a>을 따라 해 주세요.'; }
@@ -490,7 +490,7 @@
       '<ol class="rq-steps">' + steps.map((s) => '<li><b>' + s[0] + '</b><ul>' + s[1].map((x) => '<li>' + x + '</li>').join('') + '</ul></li>').join('') + '</ol>' +
       '<div class="rq-field"><label>관리자 이메일</label><input id="ad-owner" value="' + esc(owner) + '" placeholder="선생님 학교 구글 이메일"><button class="btn small" id="ad-copy-rules">규칙 복사</button></div>' +
       '<div class="rq-field top"><label>firebaseConfig</label><textarea id="ad-cfg" rows="4" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, authDomain: &quot;…&quot;, projectId: &quot;…&quot;, … };">' + (cfg ? esc(JSON.stringify(cfg, null, 1)) : '') + '</textarea><button class="btn small primary" id="ad-connect">연결</button></div>' +
-      (cfg ? '<div class="rq-field"><label>선생님용 주소</label><input readonly value="' + esc(teacherLink(cfg)) + '"><button class="btn small" id="ad-copy-link">주소 복사</button></div><p class="hint small">이 주소를 메신저로 보내면 선생님들은 로그인만 하면 돼요. 주소에 연결 정보가 들어 있어요(공개돼도 되는 값이고, 실제 접근은 허용 명단이 막아요).</p>' : '') +
+      (cfg ? '<div class="rq-field"><label>선생님용 주소</label><input readonly value="' + esc(teacherLink(cfg)) + '"><button class="btn small" id="ad-copy-link">주소 복사</button></div><p class="hint small">이 주소를 메신저로 보내면 선생님들은 로그인만 하면 돼요.' + (window.FIREBASE_CONFIG ? '' : ' 주소에 연결 정보가 들어 있어요(공개돼도 되는 값이고, 실제 접근은 허용 명단이 막아요).') + '</p>' : '') +
       '<p class="hint small">요금: 무료(Spark) 한도는 하루 읽기 5만·쓰기 2만 건이라 교직원 40명이 써도 1%도 안 써요. 자료는 구글 서버에 암호화되어 저장되고, 오가는 길도 HTTPS로 암호화돼요.</p>';
   }
 

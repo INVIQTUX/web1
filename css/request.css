@@ -189,7 +189,7 @@ body.rq-page { min-height: 100vh; }
 
 @media (max-width: 1500px) {
   .rq-body, .rq-body.chat-open { grid-template-columns: 180px minmax(0, 1fr); }
-  .rq-body.chat-open .rq-chat { position: fixed; top: 64px; right: 16px; bottom: 16px; width: 320px; height: auto; max-height: none; z-index: 60; box-shadow: var(--shadow-lg); }
+  .rq-body.chat-open .rq-chat { position: fixed; top: auto; right: 16px; bottom: 16px; width: 320px; height: min(560px, calc(100vh - 220px)); max-height: none; z-index: 60; box-shadow: var(--shadow-lg); }
 }
 @media (max-width: 1100px) {
   .rq-body, .rq-body.chat-open { grid-template-columns: minmax(0, 1fr); }
