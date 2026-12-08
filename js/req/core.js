@@ -8,6 +8,10 @@
   /* ---------- 산출식: 단가 × 수량 × 횟수 ---------- */
   const QTY_UNITS = ['명', '개', '식', '권', '대', '부', '학급', '팀', '세트', '건', '장', '박스', '인', '곳', '종'];
   const CNT_UNITS = ['회', '월', '개월', '분기', '학기', '일', '차', '년', '식', '주'];
+  // 에듀파인 품의등록 단위 목록(화면에서 확인한 것) + 자주 쓰는 단위. 여기 없는 단위는 주의 표시
+  const EDU_UNITS = ['동', '개소', '학급', '교', '회', '시간', '시수', '종목', '개월', '점수', '과정', '기관', '종', '연구회', '점', '팀'];
+  const UNIT_OK = new Set([...QTY_UNITS, ...CNT_UNITS, ...EDU_UNITS, '매', '켤레', '벌', '통', '병', '롤', '개월분', '인분', '명분', '학년', '반', '박', '편', '쪽', '면', '대수', '台']);
+  const unitOk = (u) => { const t = String(u || '').trim().replace(/\(.*\)$/, ''); return !t || UNIT_OK.has(t); };
 
   /** 숫자 칸 값 읽기: "4,807,000원" → 4807000, "2.5" → 2.5. 못 읽으면 null */
   function num(v) {
@@ -323,7 +327,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS };
+  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
