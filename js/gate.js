@@ -100,6 +100,7 @@
     if ($('#req-online').hidden || !$('#tab-requests').classList.contains('active')) return;
     const top = frame.getBoundingClientRect().top + window.scrollY;
     const tabs = document.querySelector('.tabs'); const tb = tabs && getComputedStyle(tabs).position === 'fixed' && tabs.getBoundingClientRect().top > innerHeight / 2 ? tabs.offsetHeight : 0;
+    if ($('#req-online').classList.contains('full')) return;
     frame.style.height = Math.max(520, innerHeight - top - tb - 14) + 'px';
   }
   window.addEventListener('resize', fit);
@@ -107,7 +108,15 @@
   // 요구서 안에서 보내는 신호: 상세 창 열림(바깥 흐리게), 다른 탭으로 가기
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data || !e.data.rq) return;
-    if (e.data.rq === 'modal') document.body.classList.toggle('rq-blur', !!e.data.open);
+    if (e.data.rq === 'modal') {
+      // 부서 상세 창은 브라우저 화면 전체를 써요(요구서 칸이 위에서 잘리지 않게)
+      const box = $('#req-online'); const open = !!e.data.open;
+      if (open && !box.classList.contains('full')) box.style.minHeight = box.offsetHeight + 'px';
+      box.classList.toggle('full', open);
+      if (!open) { box.style.minHeight = ''; fit(); }
+      document.body.classList.toggle('rq-blur', open);
+      document.body.classList.toggle('modal-open', open);
+    }
     if (e.data.rq === 'tab') { const b = document.querySelector('#tabs [data-tab="' + e.data.tab + '"]'); if (b) b.click(); }
   });
   window.ReqEmbed = {

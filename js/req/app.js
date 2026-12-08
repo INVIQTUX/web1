@@ -183,8 +183,16 @@
     $('#dv-guide').hidden = st.admin;
     if (!v) return;
     if (v === 'all') renderAll(); else if (v === 'admin') renderAdmin(); else { if (sheet) renderAll(); renderDept(v); }
+    measureBars();
     renderTabs();
   }
+
+  // 표 머리글이 위 막대 바로 아래에 붙어 있도록 높이를 재 둬요
+  function measureBars() {
+    const top = $('.rq-top'); if (top) document.body.style.setProperty('--top-h', top.offsetHeight + 'px');
+    const bar = $('#view-dept .rq-bar'); if (bar && !$('#view-dept').hidden) $('#view-dept').style.setProperty('--sheet-bar', bar.offsetHeight + 'px');
+  }
+  window.addEventListener('resize', () => measureBars());
 
   /* ================= 부서 요구서 ================= */
   const COLS = [

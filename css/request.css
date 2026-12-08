@@ -256,16 +256,55 @@ body.rq-embed { min-height: 0; background: var(--bg); }
 /* ---------- 행정실: 부서 상세는 바깥이 흐려지는 창으로 ---------- */
 .rq-backdrop { display: none; }
 body.rq-sheet .rq-backdrop { display: block; position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, .22); -webkit-backdrop-filter: blur(12px) saturate(140%); backdrop-filter: blur(12px) saturate(140%); animation: fade .2s ease; }
-body.rq-sheet #view-dept { position: fixed; inset: 18px 18px 18px 18px; z-index: 81; overflow: auto; background: var(--bg); border-radius: 20px; padding: 14px 16px 18px; box-shadow: var(--shadow-lg), 0 0 0 1px var(--line); animation: sheet-in .22s ease; }
+body.rq-sheet #view-dept { position: fixed; inset: 10px 10px 10px 10px; z-index: 81; overflow: auto; overscroll-behavior: contain; background: var(--bg); border-radius: 18px; padding: 0 16px 18px; box-shadow: var(--shadow-lg), 0 0 0 1px var(--line); animation: sheet-in .22s ease; }
+/* 창 안은 한 번에 스크롤: 위 제목·버튼 줄은 붙어 있고, 표는 따로 스크롤되지 않아요 */
+body.rq-sheet #view-dept .rq-bar { position: sticky; top: 0; z-index: 5; margin: 0 -16px 10px; padding: 12px 16px 10px; background: var(--glass); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid var(--line); }
+body.rq-sheet .rq-table-wrap { max-height: none; overflow: visible; }
+body.rq-sheet .rq-sheet.card { overflow: visible; }
+body.rq-sheet .rq-grid th { top: var(--sheet-bar, 64px); }
+body.rq-sheet .rq-subs { top: calc(var(--sheet-bar, 64px) + 10px); max-height: calc(100vh - var(--sheet-bar, 64px) - 40px); }
+body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns: 170px minmax(0, 1fr); }
+/* 대화방은 표 폭을 뺏지 않게 오른쪽 아래에 떠 있어요 */
+body.rq-sheet .rq-body.chat-open .rq-chat { position: fixed; top: auto; right: 26px; bottom: 26px; width: 320px; height: min(520px, calc(100vh - 160px)); max-height: none; z-index: 90; box-shadow: var(--shadow-lg); }
+@media (max-width: 1100px) { body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns: minmax(0, 1fr); } }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
 #dv-close { display: none; }
 body.rq-sheet #dv-close { display: inline-flex; }
 body.rq-sheet { overflow: hidden; }
 #av-table tbody tr[data-d] { cursor: pointer; }
 #av-table tbody tr[data-d]:hover td { background: var(--req-soft); }
-@media (max-width: 760px) { body.rq-sheet #view-dept { inset: 6px; border-radius: 14px; padding: 10px; } }
+@media (max-width: 760px) { body.rq-sheet #view-dept { inset: 4px; border-radius: 14px; padding: 0 8px 10px; } body.rq-sheet #view-dept .rq-bar { margin: 0 -8px 8px; padding: 8px; } body.rq-sheet .rq-body.chat-open .rq-chat { left: 12px; right: 12px; width: auto; } }
 /* 단위 칸: 목록 화살표가 글자를 가리지 않게 (목록은 칸을 누르거나 글자를 치면 나와요) */
 .rq-grid input.unit::-webkit-calendar-picker-indicator { display: none !important; }
 .rq-grid .pair input.unit { width: 46px; }
 .rq-grid th.c-q .uh { width: 46px; }
 .rq-grid .c-q { width: 104px; }
+
+/* 표는 따로 스크롤하지 않고 화면과 함께 내려가요. 머리글은 위 막대 아래에 붙어요 */
+@media (min-width: 1101px) {
+  .rq-table-wrap { max-height: none; overflow: visible; }
+  .rq-sheet.card { overflow: visible; }
+  .rq-grid th { top: var(--top-h, 56px); }
+  .rq-grid thead th:first-child { border-top-left-radius: var(--r); }
+  .rq-grid thead th:last-child { border-top-right-radius: var(--r); }
+}
+body.rq-sheet .rq-grid th { top: var(--sheet-bar, 64px); }
+
+/* 칸 폭: 숫자·비목 칸은 꼭 필요한 만큼만, 남는 폭은 세부항목·산출내역에 */
+.rq-grid .c-s { width: 150px; }
+.rq-grid .c-item { width: auto; }
+.rq-grid .c-basis { width: auto; }
+.rq-grid .c-cost { width: 150px; }
+.rq-grid .c-amt { width: 100px; }
+.rq-grid .c-prev { width: 84px; }
+.rq-grid .c-cost .tag { margin-left: 2px; }
+.rq-grid { min-width: 1060px; }
+body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns: 150px minmax(0, 1fr); }
+@media (min-width: 1700px) { .rq-grid .c-s { width: 190px; } }
+@media (max-width: 1100px) {
+  body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns: minmax(0, 1fr); }
+  body.rq-sheet .rq-table-wrap { overflow-x: auto; }
+  body.rq-sheet #view-dept .rq-bar { position: static; }
+  body.rq-sheet .rq-grid th { top: 0; }
+}
+@media (max-width: 1400px) { body.rq-sheet .rq-subs { display: none; } body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns: minmax(0, 1fr); } }

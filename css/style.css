@@ -725,14 +725,16 @@ body.rq-blur .topbar, body.rq-blur .req-switch, body.rq-blur .tabs { filter: blu
 details[open] > summary .fold-more::after { transform: rotate(90deg); }
 details[open] > summary .fold-more[data-open] { font-size: 0; }
 details[open] > summary .fold-more[data-open]::before { content: attr(data-open); font-size: 12.5px; }
-.setup-head, .fold > summary, .gs-guide summary { border-radius: var(--r) var(--r) 0 0; transition: background .15s; }
-.setup-head:hover, .fold > summary:hover, .gs-guide > summary:hover { background: var(--fill); }
+/* 마우스를 올리면 카드 전체가 고르게 살짝 밝아지고 테두리가 생겨요 */
+.setup, .fold, .gs-guide { transition: box-shadow .15s, background .15s; }
+.setup:not(.open):hover, .fold:not([open]):hover, .gs-guide:not([open]):hover { background: var(--card-2); box-shadow: 0 0 0 1.5px var(--blue-soft), 0 0 0 1px var(--blue), var(--shadow); }
+.setup.open .setup-head:hover, .fold[open] > summary:hover, .gs-guide[open] > summary:hover { background: transparent; }
 .setup-head:hover .open-pill, .fold > summary:hover .fold-more, .gs-guide > summary:hover .fold-more { background: var(--blue); color: #fff; }
 .setup-head:hover .open-pill .chev { color: #fff; }
 .setup-head:active .open-pill, summary:active .fold-more { transform: scale(.96); }
 .setup-head:focus-visible, summary:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .setup-summary { cursor: pointer; }
-.setup-summary:hover .chip { background: var(--fill-2); }
+
 
 /* ---------- 일정 조정: 점 끌기 ---------- */
 .tl-head .btn[data-act="tl-edit"] { margin-left: 4px; }
@@ -758,3 +760,7 @@ details[open] > summary .fold-more[data-open]::before { content: attr(data-open)
 .tl-bubble span.minus { color: #64d2ff; }
 .tl-bubble em { font-style: normal; font-size: 11px; color: #ffd60a; }
 .tl-bubble em.bad { color: #ff6961; }
+
+/* 부서 상세 창이 열리면 요구서가 화면 전체를 덮어요 */
+.req-online.full { position: fixed; inset: 0; z-index: 250; border-radius: 0; box-shadow: none; }
+.req-online.full iframe { height: 100vh !important; height: 100dvh !important; }
