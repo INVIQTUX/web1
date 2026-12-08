@@ -437,3 +437,39 @@ body.rq-embed:not(.rq-sheet) { min-height: 0 !important; }
 .rq-body .rq-chat.card header { background: color-mix(in srgb, var(--blue) 9%, var(--chat-bg)); margin: -10px -10px 0; padding: 10px 12px 10px; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 html[data-theme="dark"] .rq-body .rq-chat.card { --chat-bg: #2c2c30; border-color: color-mix(in srgb, var(--blue) 40%, rgba(255, 255, 255, .22)); box-shadow: 0 22px 60px rgba(0, 0, 0, .75), 0 0 0 1px rgba(0, 0, 0, .6); }
 @media (prefers-color-scheme: dark) { html:not([data-theme="light"]) .rq-body .rq-chat.card { --chat-bg: #2c2c30; border-color: color-mix(in srgb, var(--blue) 40%, rgba(255, 255, 255, .22)); box-shadow: 0 22px 60px rgba(0, 0, 0, .75), 0 0 0 1px rgba(0, 0, 0, .6); } }
+/* 줄 끝 + (바로 아래 줄 추가) */
+.rq-grid .c-x { width: 44px; white-space: nowrap; }
+.rq-grid .c-x .icon { width: 20px; padding: 0; }
+.rq-grid .c-x .add-below { color: var(--blue); opacity: 0; font-weight: 700; }
+.rq-grid tr[data-id]:hover .add-below, .rq-grid tr[data-id]:focus-within .add-below { opacity: 1; }
+/* 스크롤할 때 붙는 제목행: 단가·수량·횟수 칸도 비치지 않게(반투명 색 밑에 불투명 바탕) */
+.rq-grid th.c-num, .rq-grid th.c-q { background: linear-gradient(var(--grp), var(--grp)), var(--card-2); }
+.rq-grid tbody.box > tr.box-cols > th.c-num, .rq-grid tbody.box > tr.box-cols > th.c-q { background: linear-gradient(var(--grp), var(--grp)), var(--tab); }
+.rq-grid tbody.box > tr.box-cols > th { z-index: 3; }
+/* ---------- 칸 너비 재분배(최종): 숫자는 한 줄, 글자 칸은 남는 폭을 나눠 가져요 ---------- */
+.rq-grid { min-width: 1080px; }
+.rq-grid .c-no { width: 48px; }
+.rq-grid .c-item, .rq-grid .c-basis { width: auto; min-width: 0; }
+.rq-grid .c-num { width: 108px; }
+.rq-grid .c-q { width: 112px; }
+.rq-grid .c-amt { width: 118px; }
+.rq-grid .c-cost { width: 168px; }
+.rq-grid .c-own { width: 112px; }
+.rq-grid .c-prev { width: 104px; }
+.rq-grid .c-x { width: 48px; }
+.rq-grid td.c-amt b, .rq-grid td.c-prev { white-space: nowrap; }
+@media (max-width: 1500px) {
+  .rq-grid .c-no { width: 42px; } .rq-grid .c-num { width: 96px; } .rq-grid .c-q { width: 104px; } .rq-grid .c-amt { width: 110px; }
+  .rq-grid .c-cost { width: 138px; } .rq-grid .c-own { width: 96px; } .rq-grid .c-prev { width: 108px; } .rq-grid .c-x { width: 44px; }
+  body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns: 160px minmax(0, 1fr); }
+}
+.rq-grid tr.box-head td.c-amt, .rq-grid tr.box-head td.c-prev, .rq-grid tfoot td { white-space: nowrap; }
+.rq-grid tr.box-head td.c-prev, .rq-grid tfoot td.num { font-size: 12px; letter-spacing: -.2px; }
+/* 왼쪽 세부사업 목록: 이름이 잘리지 않게 두 줄까지 */
+body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns: 190px minmax(0, 1fr); }
+/* 이름은 한 줄 전체, 금액은 그 아래 오른쪽 */
+.rq-subs button { grid-template-columns: 1fr auto; align-items: baseline; }
+.rq-subs button span { grid-column: 1 / -1; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; margin-bottom: 1px; }
+.rq-subs button b { grid-column: 2; grid-row: 2; text-align: right; }
+.rq-subs button small { grid-column: 1; grid-row: 2; text-align: left; align-self: baseline; }
+@media (max-width: 1400px) { body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns: minmax(0, 1fr); } }
