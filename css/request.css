@@ -219,3 +219,8 @@ body.rq-page { min-height: 100vh; }
 .rq-steps em { font-style: normal; font-weight: 600; color: var(--text); background: var(--fill); padding: 0 5px; border-radius: 5px; }
 .rq-steps .find { color: var(--text-3); font-size: 11.5px; }
 .rq-steps ul li:has(.find) { list-style: none; margin-left: -16px; }
+
+.rq-requests { background: var(--orange-soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.rq-requests[hidden] { display: none; }
+.rq-req { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rq-req select { margin-left: auto; }

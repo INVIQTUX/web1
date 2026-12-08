@@ -24,7 +24,7 @@
   const st = {
     year: +(params.get('y') || (adminState() || {}).year || 2027),
     user: null, allow: null, admin: false,
-    config: null, rows: [], status: {}, chat: [], allowList: [],
+    config: null, rows: [], status: {}, chat: [], allowList: [], requests: [], reqErr: false,
     view: null, // 부서 id | 'all' | 'admin'
     subFilter: '', pending: {}, wantFocus: null, unread: {}
   };
@@ -102,7 +102,15 @@
         await store.setAllow(u.email, st.allow);
       }
     } catch (e) { st.allow = null; }
-    if (!st.allow) { $('#rq-denied-email').textContent = u.email; show('denied'); return; }
+    if (!st.allow) {
+      $('#rq-denied-email').textContent = u.email; show('denied');
+      $('#rq-denied-msg').textContent = '';
+      store.requestAccess(u.name || '').then(() => ($('#rq-denied-msg').textContent = '행정실에 승인 요청을 보냈어요. 승인되면 이 화면이 저절로 바뀌어요.'), () => ($('#rq-denied-msg').textContent = '행정실에 이 이메일을 알려 주세요.'));
+      // 승인되면 저절로 들어가도록 내 명단 문서를 지켜본다
+      const t = setInterval(async () => { try { if (await store.getAllow(u.email)) { clearInterval(t); onUser(u); } } catch (e) { /* 무시 */ } }, 15000);
+      unsubs.push(() => clearInterval(t));
+      return;
+    }
     st.admin = !!st.allow.admin;
     show('main');
     const y = st.year;
@@ -114,6 +122,7 @@
     if (st.admin) {
       unsubs.push(store.watchRows(y, null, (rows) => { st.rows = rows; renderView(); }, fail));
       unsubs.push(store.watchStatus(y, (s) => { st.status = s; renderView(); renderTabs(); }, fail));
+      unsubs.push(store.watchRequests((list) => { st.requests = list.filter((r) => !st.allowList.some((a) => a.email === r.email)); st.reqErr = false; renderTabs(); if (st.view === 'admin') renderAdmin(); }, () => { st.reqErr = true; if (st.view === 'admin') renderAdmin(); }));
       unsubs.push(store.watchAllow((list) => { st.allowList = list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'ko')); if (st.view === 'admin') renderAdmin(); }));
     } else {
       // 선생님: 자기 부서만 구독 (규칙이 다른 부서 읽기를 막음)
@@ -154,7 +163,7 @@
     const tab = (v, label, extra) => '<button data-v="' + v + '" class="' + (st.view === v ? 'on' : '') + '">' + label + (extra || '') + '</button>';
     const dot = (id) => { const s = statusOf(id); return s === 'confirmed' ? '<i class="dot ok"></i>' : s === 'submitted' ? '<i class="dot warn"></i>' : ''; };
     const unread = (id) => (st.unread[id] ? '<em class="badge">' + st.unread[id] + '</em>' : '');
-    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') : '') + mine.map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리') : '');
+    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') : '') + mine.map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
   }
   function renderView() {
     if (!st.config || !st.user) return;
@@ -469,6 +478,11 @@
     $('#ad-depts').innerHTML = ds.map((d) => '<div class="dept-row" data-id="' + d.id + '"><input data-k="name" value="' + esc(d.name) + '" placeholder="부서명"><input data-k="head" value="' + esc(d.head || '') + '" placeholder="부서장"><button class="icon" data-act="del-dept" title="부서 삭제">×</button></div>').join('');
     const L = st.allowList;
     $('#ad-count').textContent = L.length + '명';
+    const R = st.requests;
+    $('#ad-requests').hidden = !R.length && !st.reqErr;
+    $('#ad-requests').innerHTML = st.reqErr ? '<p class="small">승인 대기 목록을 보려면 <b>연결 설정 → 규칙 복사</b>로 보안 규칙을 한 번 더 붙여 넣어 주세요(승인 요청 기능이 새로 들어갔어요).</p>' :
+      '<b>승인 대기 ' + R.length + '명</b><span class="muted small"> 명단에 없는 계정이 로그인을 시도했어요. 학교 선생님이 맞으면 부서를 골라 승인하세요.</span>' +
+      R.map((r) => '<div class="rq-req" data-e="' + esc(r.email) + '"><b>' + esc(r.name || '(이름 없음)') + '</b><span class="muted small">' + esc(r.email) + '</span><select data-k="dept"><option value="">부서 없이</option>' + ds.map((d) => '<option value="' + d.id + '">' + esc(d.name) + '</option>').join('') + '</select><button class="btn small primary" data-act="ok">승인</button><button class="btn small ghost" data-act="no">거절</button></div>').join('');
     $('#ad-allow').innerHTML = '<thead><tr><th>이름</th><th>이메일</th>' + ds.map((d) => '<th class="c" title="' + esc(d.name) + '">' + esc(d.name.replace(/부$/, '').replace(/^(\d)학년$/, '$1학년')) + '</th>').join('') + '<th class="c">관리</th><th></th></tr></thead><tbody>' +
       L.map((p) => '<tr data-e="' + esc(p.email) + '"><td><input data-k="name" value="' + esc(p.name || '') + '"></td><td class="muted small">' + esc(p.email) + '</td>' +
         ds.map((d) => '<td class="c"><input type="checkbox" data-dept="' + d.id + '"' + ((p.depts || []).includes(d.id) ? ' checked' : '') + '></td>').join('') +
@@ -615,6 +629,12 @@
     $('#ad-allow').addEventListener('click', (e) => {
       if (e.target.dataset.act !== 'del') return; const em = e.target.closest('tr').dataset.e; const v = allowOf(em);
       store.removeAllow(em).then(() => toast(em + ' 을(를) 명단에서 뺐어요.', { label: '되돌리기', fn: () => store.setAllow(em, v) }), fail);
+    });
+    $('#ad-requests').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-act]'); if (!b) return; const row = b.closest('.rq-req'); const em = row.dataset.e;
+      const r = st.requests.find((x) => x.email === em) || {};
+      if (b.dataset.act === 'ok') { const d = $('select', row).value; store.setAllow(em, { name: r.name || '', depts: d ? [d] : [], admin: false }).then(() => store.removeRequest(em)).then(() => toast(em + ' 승인했어요.'), fail); }
+      else store.removeRequest(em).then(() => toast(em + ' 요청을 지웠어요. 다시 로그인하면 다시 요청이 와요.'), fail);
     });
     $('#ad-add-person').onsubmit = (e) => {
       e.preventDefault(); const em = $('#ad-new-email').value.trim().toLowerCase(); if (!em) return;
