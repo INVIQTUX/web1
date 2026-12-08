@@ -363,15 +363,27 @@ body.dept-tint #view-dept .rq-title h2 { box-shadow: inset 0 -6px 0 hsl(var(--de
 /* ---------- 세부사업 박스 ---------- */
 .rq-grid .c-no { width: 44px; white-space: nowrap; }
 .rq-grid .c-no .no { display: inline-block; min-width: 14px; }
-.rq-grid tbody.box > tr.box-head > td { background: color-mix(in srgb, var(--blue) 7%, var(--card-2)); border-top: 10px solid var(--card); border-bottom: 1px solid var(--line-2); padding: 6px 4px; }
-.rq-grid tbody.box:first-of-type > tr.box-head > td { border-top-width: 0; }
-.rq-grid tbody.box > tr.box-head > td:first-child { border-top-left-radius: 12px; box-shadow: inset 3px 0 0 var(--blue); }
-.rq-grid tbody.box > tr.box-head > td:last-child { border-top-right-radius: 12px; }
-.rq-grid tbody.box.unk > tr.box-head > td { background: color-mix(in srgb, var(--orange, #ff9500) 8%, var(--card-2)); }
-.rq-grid tbody.box.unk > tr.box-head > td:first-child { box-shadow: inset 3px 0 0 var(--orange, #ff9500); }
-.rq-grid tbody.box > tr[data-id] > td:first-child { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--blue) 35%, transparent); }
-.rq-grid tbody.box.unk > tr[data-id] > td:first-child { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--orange, #ff9500) 40%, transparent); }
-.rq-grid tbody.box:hover > tr.box-head > td { background: color-mix(in srgb, var(--blue) 11%, var(--card-2)); }
+/* 세부사업 = 파일철 책갈피: 이름 칸이 제목행 위로 튀어나오고, 그 아래 제목행과 세부항목 줄이 이어져요 */
+.rq-grid { --tab: color-mix(in srgb, var(--blue) 13%, var(--card-2)); --tab-line: color-mix(in srgb, var(--blue) 30%, var(--line-2)); }
+.rq-grid tbody.box.unk { --tab: color-mix(in srgb, var(--orange, #ff9500) 13%, var(--card-2)); --tab-line: color-mix(in srgb, var(--orange, #ff9500) 32%, var(--line-2)); }
+.rq-grid tbody.box > tr.box-head > td { background: transparent; border-bottom: 0; padding: 7px 4px; vertical-align: middle; }
+.rq-grid tbody.box-gap td { height: 14px; padding: 0; border: 0; background: transparent !important; }
+.rq-grid tbody.box > tr.box-head > td:first-child,
+.rq-grid tbody.box > tr.box-head > td.tab { background: var(--tab); box-shadow: inset 0 1px 0 var(--tab-line); }
+.rq-grid tbody.box > tr.box-head > td:first-child { border-top-left-radius: 12px; box-shadow: inset 1px 1px 0 var(--tab-line), inset 4px 0 0 var(--blue); }
+.rq-grid tbody.box.unk > tr.box-head > td:first-child { box-shadow: inset 1px 1px 0 var(--tab-line), inset 4px 0 0 var(--orange, #ff9500); }
+.rq-grid tbody.box > tr.box-head > td.tab { border-top-right-radius: 12px; box-shadow: inset 0 1px 0 var(--tab-line), inset -1px 0 0 var(--tab-line); }
+.rq-grid tbody.box > tr.box-cols > th { background: var(--tab); border-bottom: 1px solid var(--tab-line); color: var(--text-2); padding: 6px; }
+.rq-grid tbody.box > tr.box-cols > th:last-child { border-top-right-radius: 12px; box-shadow: inset -1px 1px 0 var(--tab-line); }
+.rq-grid tbody.box > tr.box-cols > th:not(:first-child):not(:last-child) { box-shadow: inset 0 1px 0 var(--tab-line); }
+.rq-grid tbody.box > tr.box-cols > th:first-child { box-shadow: inset 4px 0 0 var(--blue); }
+.rq-grid tbody.box.unk > tr.box-cols > th:first-child { box-shadow: inset 4px 0 0 var(--orange, #ff9500); }
+.rq-grid tbody.box > tr.box-cols > th:nth-child(2), .rq-grid tbody.box > tr.box-cols > th:nth-child(3) { box-shadow: none; }
+.rq-grid tbody.box.folded > tr.box-head > td.tab { border-bottom-right-radius: 12px; }
+.rq-grid tbody.box.folded > tr.box-head > td:first-child { border-bottom-left-radius: 12px; }
+.rq-grid tbody.box > tr[data-id] > td:first-child { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--blue) 35%, transparent); }
+.rq-grid tbody.box.unk > tr[data-id] > td:first-child { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--orange, #ff9500) 40%, transparent); }
+.rq-grid tbody.box:hover > tr.box-head > td.tab, .rq-grid tbody.box:hover > tr.box-head > td:first-child { background: color-mix(in srgb, var(--blue) 18%, var(--card-2)); }
 .box-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .box-label { font-size: 11px; font-weight: 700; color: var(--blue); white-space: nowrap; }
 .box.unk .box-label { color: var(--orange, #ff9500); }
@@ -414,3 +426,9 @@ body.rq-dragging, body.rq-dragging * { cursor: grabbing !important; user-select:
 /* 같은 탭 안: 안쪽 스크롤 없이 내용 높이대로 */
 html:has(body.rq-embed:not(.rq-sheet)), body.rq-embed:not(.rq-sheet) { overflow: hidden; height: auto; }
 body.rq-embed:not(.rq-sheet) { min-height: 0 !important; }
+.rq-grid tbody.box > tr.box-head:hover > td:not(.tab):not(:first-child) { background: transparent; }
+/* 대화방 버튼: 안 읽은 수는 작게, 처음 접혀 들어갈 때 한 번 반짝 */
+#dv-chat-btn { position: relative; }
+#dv-chat-btn .badge { font-size: 10px; line-height: 15px; padding: 0 5px; margin-left: 5px; min-width: 15px; text-align: center; }
+#dv-chat-btn.ping { animation: chat-ping 1.5s ease; }
+@keyframes chat-ping { 0%, 60% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--blue) 55%, transparent); } 30% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--blue) 25%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
