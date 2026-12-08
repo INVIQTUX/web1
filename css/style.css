@@ -659,3 +659,4 @@ tr.flash td { animation: flash 1.6s ease; }
 .icon-btn.gear svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .icon-btn.gear:hover, .icon-btn.gear.on { color: var(--blue); background: var(--blue-soft); }
 img.logo { background: none; object-fit: cover; }
+.empty-start { position: sticky; left: 0; max-width: calc(100vw - 72px); }

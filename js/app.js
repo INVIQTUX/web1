@@ -654,7 +654,7 @@
         (info.by ? '<p class="trail">' + esc((STATUS.find((s) => s.k === d.status) || {}).label) + ' · ' + esc(info.by) + ' · ' + esc(info.at) + '</p>' : '') +
         '<footer><button class="btn ghost small" data-act="form" title="이 부서 요구서만 엑셀로 받기">요구서 받기</button><button class="btn ghost small" data-act="view">세출에서 보기</button>' +
         (d.status !== 'confirmed' && has ? '<button class="btn small ghost" data-act="confirm" title="중간 단계 없이 바로 확정">바로 확정</button>' : '') +
-        (d.status === 'draft' ? '<button class="btn small primary" data-act="next">제출 처리</button>' :
+        (!has && d.status === 'draft' ? '' : d.status === 'draft' ? '<button class="btn small primary" data-act="next">제출 처리</button>' :
           d.status === 'submitted' ? '<button class="btn small ghost" data-act="back">되돌리기</button><button class="btn small primary" data-act="next">부서장 확인</button>' :
             d.status === 'reviewed' ? '<button class="btn small ghost" data-act="back">되돌리기</button><button class="btn small primary" data-act="next">확정</button>' :
               '<button class="btn small ghost" data-act="back">확정 취소</button>') + '</footer></article>';
@@ -1265,6 +1265,32 @@
     pendingMerge = null; $('#merge-preview').innerHTML = '';
     save(); toast('수정 ' + nu + '건, 새 행 ' + na + '건 반영. 해당 부서는 "제출"로 표시했어요.');
   }
+  // 온라인 예산요구서(request.html)에서 "편성 도우미로 보내기"로 넘긴 내용 반영. 같은 행은 고치고(조정액·메모 유지) 새 행은 추가
+  const HANDOFF_KEY = 'honam-req-handoff';
+  function importOnline() {
+    let h = null;
+    try { h = JSON.parse(localStorage.getItem(HANDOFF_KEY)); } catch (e) { h = null; }
+    if (!h || !Array.isArray(h.rows)) return;
+    if (+h.year !== +state.year) { toast(h.year + '학년도 온라인 요구서가 와 있어요. 위에서 학년도를 ' + h.year + '로 바꾸면 반영돼요.'); return; }
+    localStorage.removeItem(HANDOFF_KEY);
+    let nu = 0; let na = 0; let nl = 0;
+    h.rows.forEach((x) => {
+      const cur = state.expense.find((e) => (x.srcId && e.id === x.srcId) || e.onlineId === x.id);
+      if (cur && isLocked(cur.dept)) { nl++; return; }
+      const m = subMeta(x.s);
+      const f = { s: x.s, item: x.item, cost: x.cost, basis: x.basis, reqF: x.reqF, dept: x.dept, onlineId: x.id, p: m ? m.p : '', u: m ? m.u : '' };
+      // 세출 탭 3칸 산출식(price·qty·qtyU·cnt·cntU)과 같은 이름으로 넘긴다
+      if (x.price != null) Object.assign(f, { price: x.price, qty: x.qty, qtyU: x.qtyU || '', cnt: x.cnt, cntU: x.cntU || '회' });
+      if (cur) { Object.assign(cur, f); nu++; } else { if (isLocked(x.dept)) { nl++; return; } state.expense.push(newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' }))); na++; }
+    });
+    (h.deleted || []).forEach((id) => { const e = state.expense.find((x) => x.id === id); if (e && !isLocked(e.dept)) { e.reqF = '0원'; e.memo = (e.memo ? e.memo + ' / ' : '') + '온라인 요구서에서 삭제'; } });
+    const at = new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    Object.entries(h.status || {}).forEach(([name, s]) => { if (s === 'submitted' && statusOf(name) === 'draft') state.reqStatus[name] = { status: 'submitted', by: name, at }; if (s === 'confirmed' && statusOf(name) !== 'confirmed') state.reqStatus[name] = { status: 'confirmed', by: state.setup.officer || '행정실', at }; });
+    (h.heads || []).forEach((x) => { const d = state.depts.find((y) => y.name === x.name); if (d && x.head) d.head = x.head; else if (!d && x.name) state.depts.push({ id: uid(), name: x.name, head: x.head || '' }); });
+    save(); renderAll();
+    toast('온라인 요구서 반영: 수정 ' + nu + '행, 새 행 ' + na + '행' + (nl ? ', 확정 부서라 건너뜀 ' + nl + '행' : ''));
+  }
+
   function saveFile(s, name) {
     const blob = new Blob([JSON.stringify(s || state, null, 1)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
@@ -1379,6 +1405,9 @@
     history.replaceState(null, '', '#' + t);
     showTab(t);
     if (!state.savedAt) save();
+    importOnline();
+    window.addEventListener('storage', (e) => { if (e.key === HANDOFF_KEY && e.newValue) importOnline(); });
+    window.addEventListener('focus', importOnline);
   }
   window.__app = { get state() { return state; }, runChecks, boResult, revTotal, expTotal, deptStats, progress };
   init();

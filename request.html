@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>try { var t = localStorage.getItem('honam-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
+<title>예산요구서 · 호남중 본예산</title>
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css?v=18">
+<link rel="stylesheet" href="css/request.css?v=2">
+</head>
+<body class="rq-page">
+<header class="rq-top">
+  <a class="rq-brand" href="request.html" title="처음 화면으로"><span class="logo" aria-hidden="true">₩</span><span><b>예산요구서</b><small id="rq-school">호남중학교</small></span></a>
+  <select id="rq-year" class="year-pick" aria-label="학년도"></select>
+  <nav class="rq-tabs" id="rq-tabs" aria-label="부서"></nav>
+  <div class="rq-me">
+    <span class="save-state" id="rq-save"></span>
+    <span class="rq-user" id="rq-user"></span>
+    <button class="btn ghost small" id="rq-out" hidden>로그아웃</button>
+  </div>
+</header>
+<div class="rq-banner" id="rq-banner" hidden></div>
+
+<!-- 로그인 -->
+<section class="rq-center" id="rq-login" hidden>
+  <div class="card rq-login">
+    <span class="logo big" aria-hidden="true">₩</span>
+    <h2>예산요구서 로그인</h2>
+    <p class="muted">학교 구글 계정(@ai.jbedu.kr)으로 들어오세요. 행정실이 등록한 선생님만 들어올 수 있어요.</p>
+    <button class="btn primary wide" id="rq-google"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#fff" opacity=".85" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/></svg>구글 계정으로 로그인</button>
+    <div class="rq-or"><span>구글 로그인이 막혀 있으면</span></div>
+    <form id="rq-link-form" class="rq-link">
+      <input type="email" id="rq-link-email" placeholder="학교 이메일 주소" autocomplete="email" required>
+      <button class="btn">로그인 링크 받기</button>
+    </form>
+    <p class="muted small" id="rq-login-msg"></p>
+  </div>
+</section>
+
+<!-- 등록 안 됨 -->
+<section class="rq-center" id="rq-denied" hidden>
+  <div class="card rq-login">
+    <h2>아직 등록되지 않은 계정이에요</h2>
+    <p>행정실에 아래 이메일을 알려 주세요. 등록되면 이 화면이 저절로 바뀌어요.</p>
+    <p class="rq-email" id="rq-denied-email"></p>
+    <button class="btn" id="rq-denied-out">다른 계정으로 로그인</button>
+  </div>
+</section>
+
+<main class="rq-main" id="rq-main" hidden>
+  <div class="card rq-login" id="view-none" hidden><h2>담당 부서가 아직 없어요</h2><p>행정실에서 부서를 지정하면 여기에 요구서가 나타나요.</p></div>
+  <!-- 부서 요구서 -->
+  <section id="view-dept" hidden>
+    <div class="rq-bar">
+      <div class="rq-title"><h2 id="dv-title"></h2><span class="pill" id="dv-status"></span><span class="muted small" id="dv-head"></span></div>
+      <div class="rq-stats" id="dv-stats"></div>
+      <div class="actions">
+        <button class="btn" id="dv-add">+ 행 추가</button>
+        <button class="btn" id="dv-chat-btn" title="부서 대화방 열고 닫기">대화방<em class="badge" id="dv-chat-badge" hidden></em></button>
+        <button class="btn" id="dv-print">인쇄</button>
+        <button class="btn primary" id="dv-submit">제출하기</button>
+      </div>
+    </div>
+    <div class="rq-note" id="dv-note" hidden></div>
+    <div class="rq-body">
+      <aside class="rq-subs card" id="dv-subs"></aside>
+      <div class="rq-sheet card">
+        <div class="rq-table-wrap"><table class="rq-grid" id="dv-grid"></table></div>
+        <p class="rq-foot muted small">산출식은 <b>단가 × 수량 × 횟수</b>로만 받아요. 금액은 1,000원 미만 올림. 원가통계비목은 산출내역을 보고 자동으로 골라요(<span class="tag auto">자동</span> 바꾸면 그대로 둬요, <span class="tag check">확인</span> 한도·자산 여부를 살펴 주세요). Enter는 아래 칸, 엑셀에서 여러 줄 복사해 붙여 넣을 수 있어요. 강사 실명 같은 개인정보는 적지 마세요.</p>
+      </div>
+      <aside class="rq-chat card" id="dv-chat">
+        <header><div><b>부서 대화방</b><span class="muted small">행정실과 사전 조율</span></div><button class="icon" id="dv-chat-close" title="닫기">×</button></header>
+        <div class="rq-msgs" id="dv-msgs"></div>
+        <form class="rq-send" id="dv-send"><textarea id="dv-text" rows="2" maxlength="1000" placeholder="메시지 (Enter 보내기, Shift+Enter 줄바꿈)"></textarea><button class="btn primary small">보내기</button></form>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 전체 현황 (행정실) -->
+  <section id="view-all" hidden>
+    <div class="rq-bar">
+      <div class="rq-title"><h2>전체 현황</h2><span class="muted small">부서별 요구가 실시간으로 모여요</span></div>
+      <div class="rq-stats" id="av-stats"></div>
+      <div class="actions">
+        <button class="btn" id="av-seed" title="편성 도우미 세출 탭에 부서가 지정된 행을 부서별 요구서의 시작 행으로 넣어요">세출 탭 행으로 시작하기</button>
+        <button class="btn primary" id="av-send" title="편성 도우미의 세출 탭으로 요구 내용을 보내요">편성 도우미로 보내기</button>
+      </div>
+    </div>
+    <div class="card"><table class="grid rq-sum" id="av-table"></table></div>
+  </section>
+
+  <!-- 관리 (행정실) -->
+  <section id="view-admin" hidden>
+    <div class="rq-bar"><div class="rq-title"><h2>관리</h2><span class="muted small">부서와 담당자, 로그인 허용 명단, 연결 설정</span></div></div>
+    <div class="rq-admin">
+      <div class="card">
+        <div class="card-head"><h3>부서와 부서장</h3><div class="actions"><label class="btn small">업무분장표(.hwpx) 불러오기<input type="file" id="ad-duty" accept=".hwpx" hidden></label><button class="btn small" id="ad-add-dept">+ 부서</button></div></div>
+        <div id="ad-depts" class="rq-depts"></div>
+        <div class="rq-field"><label>결재란 기본값</label><input id="ad-approval" placeholder="담당, 부장, 교감, 교장"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>로그인 허용 명단 <small id="ad-count"></small></h3><button class="btn small" id="ad-paste-btn">명단 붙여넣기</button></div>
+        <p class="hint small">칸을 눌러 담당 부서를 지정해요. 부서장이 아니어도 실제 업무 담당자면 체크하세요. 명단에 없는 계정은 로그인해도 아무것도 볼 수 없어요.</p>
+        <div class="rq-paste" id="ad-paste" hidden>
+          <textarea id="ad-paste-text" rows="6" placeholder="엑셀에서 '이름, 이메일, 부서, 관리자(O)' 열을 복사해 붙여 넣으세요. 부서는 여러 개면 / 로 나눠요."></textarea>
+          <div class="actions"><button class="btn primary small" id="ad-paste-ok">명단에 넣기</button><button class="btn ghost small" id="ad-paste-cancel">닫기</button><span class="muted small" id="ad-paste-msg"></span></div>
+        </div>
+        <div class="table-wrap flat"><table class="grid rq-matrix" id="ad-allow"></table></div>
+        <form class="rq-add-person" id="ad-add-person"><input id="ad-new-name" placeholder="이름"><input id="ad-new-email" type="email" placeholder="이메일" required><button class="btn small">+ 추가</button></form>
+      </div>
+      <div class="card" id="ad-conn"></div>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="pv-modal" hidden>
+  <div class="modal-card rq-pv-card">
+    <header class="rq-pv-head"><b>인쇄 미리보기</b>
+      <label class="rq-field inline">결재란<input id="pv-approval" placeholder="담당, 부장, 교감, 교장"></label>
+      <button class="btn primary" id="pv-print">인쇄</button><button class="btn ghost" id="pv-close">닫기</button></header>
+    <div class="rq-pv-body"><div id="pv-paper"></div></div>
+  </div>
+</div>
+<div id="rq-print"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<datalist id="dl-subs"></datalist>
+<datalist id="dl-qty"></datalist>
+<datalist id="dl-cnt"></datalist>
+
+<script src="data/guide-jb-private-2026.js?v=16"></script>
+<script src="data/guide-jb-private-2027.js?v=16"></script>
+<script src="data/school-honam.js?v=16"></script>
+<script src="data/firebase-config.js?v=1"></script>
+<script src="js/req/core.js?v=1"></script>
+<script src="js/req/store.js?v=2"></script>
+<script src="js/req/app.js?v=2"></script>
+</body>
+</html>
