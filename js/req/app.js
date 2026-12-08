@@ -39,6 +39,8 @@
   const live = (r) => !r.deleted;
   const deptRows = (id) => st.rows.filter((r) => r.dept === id && live(r)).sort((a, b) => (a.order || 0) - (b.order || 0));
   const statusOf = (id) => (st.status[id] && st.status[id].state) || 'draft';
+  const prevCosts = () => (st.config && st.config.prevCosts) || [];
+  const suggest = (r) => C.suggestCost(r, guide, prevCosts());
   const editable = (id) => st.admin || statusOf(id) === 'draft';
 
   /* ---------------- 공통 ---------------- */
@@ -122,6 +124,7 @@
     unsubs.push(store.watchConfig(y, (c) => {
       st.config = c;
       if (!c && st.admin) { setTimeout(initConfig, 0); return; }
+      if (st.admin) publishPrevCosts();
       route(); renderTabs();
     }, fail));
     if (st.admin) {
@@ -139,6 +142,17 @@
     }
   }
 
+  // 행정실 브라우저에 올린 작년 세출예산명세서의 비목표를 선생님들도 쓰도록 요구서 설정에 넣어 둬요
+  function prevTable() {
+    const a = adminState(); const items = (a && a.prevBudget && a.prevBudget.items) || [];
+    return items.filter((x) => x.cost).map((x) => ({ s: x.s || '', item: x.item || '', cost: x.cost, b: String((x.basis || [])[0] || '').slice(0, 80) })).slice(0, 1500);
+  }
+  function publishPrevCosts() {
+    const t = prevTable(); if (!t.length || !st.config) return;
+    const sig = t.length + ':' + t.map((x) => x.cost).join('').length;
+    if (st.config.prevSig === sig) return;
+    store.saveConfig(st.year, { prevCosts: t, prevSig: sig }).catch(() => {});
+  }
   function initConfig() {
     const a = adminState();
     const list = a && a.depts && a.depts.length ? a.depts.map((d) => ({ name: d.name, head: d.head || '' })) : DEFAULT_DEPTS.map((n) => ({ name: n, head: '' }));
@@ -183,7 +197,7 @@
     $('#dv-guide').hidden = st.admin;
     if (!v) return;
     if (v === 'all') renderAll(); else if (v === 'admin') renderAdmin(); else { if (sheet) renderAll(); renderDept(v); }
-    measureBars();
+    measureBars(); placeChat();
     renderTabs();
   }
 
@@ -242,7 +256,7 @@
         const u = c.unit ? '<input data-k="' + c.unit + '" class="unit" lang="ko" autocomplete="off" value="' + esc(val(r, c.unit)) + '" list="' + c.list + '" title="단위 (영문 자판으로 쳐도 한글로 바뀌어요)"' + dis + '>' : '';
         return '<td class="' + c.cls + (bad.includes(c.k) && r.touched ? ' bad' : '') + '">' + (u ? '<div class="pair">' + inp + u + '</div>' : inp) + '</td>';
       };
-      const chip = r.cost ? (r.costCheck ? '<span class="tag check" title="' + esc(r.costWhy || '') + '">확인</span>' : r.costAuto !== false ? '<span class="tag auto" title="' + esc(r.costWhy || '') + '">자동</span>' : '') : '';
+      const chip = !r.cost ? (r.s || r.item || r.basis ? '<span class="tag need" title="작년 예산과 표준안에서 비목을 찾지 못했어요. 골라 주세요.">확인 필요</span>' : '') : r.cost ? (r.costCheck ? '<span class="tag check" title="' + esc(r.costWhy || '') + '">확인</span>' : r.costAuto !== false ? '<span class="tag auto" title="' + esc(r.costWhy || '') + '">자동</span>' : '') : '';
       return '<tr data-id="' + r.id + '" class="' + (r.need ? 'need' : '') + '"><td class="c-no">' + (i + 1) + '</td>' + COLS.map(cell).join('') +
         '<td class="c-amt num"><b>' + fmt(a) + '</b>' + (r.prev || diff ? '<small class="' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '+' : '') + fmt(diff) + '</small>' : '') + '</td>' +
         '<td class="c-cost"><div class="pair">' + costSelect(r) + chip + '</div></td>' +
@@ -330,7 +344,7 @@
     ['price', 'qty', 'cnt'].forEach((k) => { if (k in patch) patch[k] = C.num(patch[k]); });
     const m = Object.assign({}, r, patch);
     if (('s' in p || 'item' in p || 'basis' in p) && r.costAuto !== false) {
-      const sg = C.suggestCost(m, guide);
+      const sg = suggest(m);
       patch.cost = sg.cost; patch.costCheck = sg.check; patch.costWhy = sg.why; patch.costAuto = true;
     }
     if (r.need && ('price' in p || 'qty' in p || 'cnt' in p) && !C.problems(m).length) patch.need = false;
@@ -347,7 +361,7 @@
     let order = Math.max(0, ...deptRows(id).map((r) => r.order || 0));
     const last = deptRows(id).slice(-1)[0];
     const base = { dept: id, s: st.subFilter && st.subFilter !== '(세부사업 미입력)' ? st.subFilter : last ? last.s : '', item: '', basis: '', price: null, qty: null, qtyU: '명', cnt: 1, cntU: '회', cost: '', costAuto: true, prev: 0, deleted: false };
-    const rows = (list || [{}]).map((o) => { order += 1; const r = Object.assign({}, base, o, { order }); if (r.s || r.item || r.basis) { const sg = C.suggestCost(r, guide); if (r.costAuto !== false && !o.cost) Object.assign(r, { cost: sg.cost, costCheck: sg.check, costWhy: sg.why }); } return r; });
+    const rows = (list || [{}]).map((o) => { order += 1; const r = Object.assign({}, base, o, { order }); if (r.s || r.item || r.basis) { const sg = suggest(r); if (r.costAuto !== false && !o.cost) Object.assign(r, { cost: sg.cost, costCheck: sg.check, costWhy: sg.why }); } return r; });
     try { const ids = await store.addRows(st.year, rows); pushHist({ label: '줄 추가', rows: ids.map((x) => [x, { deleted: true }, { deleted: false }]) }); if (focusK !== false) st.wantFocus = { id: ids[0], k: focusK || (base.s ? 'item' : 's') }; renderView(); saving(false); return ids; } catch (e) { fail(e); return []; }
   }
 
@@ -415,7 +429,8 @@
       chatUnsubs[d] = store.watchChat(st.year, d, (msgs) => {
         const seen = localStorage.getItem(seenKey(d)) || '';
         st.unread[d] = st.view === d && chatOpen() ? 0 : msgs.filter((m) => String(m.at) > seen && m.by !== st.user.email).length;
-        renderTabs(); renderChatBadge();
+        renderTabs(); renderChatBadge(); tellUnread();
+        if (st.view === 'all' || document.body.classList.contains('rq-sheet')) renderAll();
       }, () => {});
     });
   }
@@ -425,13 +440,15 @@
     box.innerHTML = st.chat.length ? st.chat.map((m) => {
       const t = m.at ? new Date(m.at) : null;
       return '<div class="msg' + (m.by === me ? ' me' : '') + '"><span class="who">' + esc(m.name || m.by) + (t ? ' · ' + t.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</span><p>' + esc(m.text) + '</p></div>';
-    }).join('') : '<p class="muted small rq-chat-empty">부서원과 행정실이 함께 보는 대화방이에요. 요구액이나 사업을 미리 맞춰 보세요.</p>';
+    }).join('') : '<p class="muted small rq-chat-empty">부서원끼리 의견을 나누는 곳이에요. 어떤 사업에 얼마를 쓸지 먼저 맞춰 보세요.</p>';
     if (atBottom || !box.dataset.init) { box.scrollTop = box.scrollHeight; box.dataset.init = 1; }
     const last = st.chat.slice(-1)[0];
     if (last && chatOpen()) { localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; }
-    renderChatBadge();
+    renderChatBadge(); tellUnread(); renderTabs();
   }
   const chatOpen = () => $('.rq-body').classList.contains('chat-open');
+  // 편성 도우미의 '예산요구서' 메뉴에도 안 읽은 대화 수를 보여 줘요
+  function tellUnread() { tellParent({ rq: 'unread', n: Object.values(st.unread).reduce((a, n) => a + (n || 0), 0) }); }
   function renderChatBadge() { const n = st.unread[st.view] || 0; const b = $('#dv-chat-badge'); b.hidden = !n || chatOpen(); b.textContent = n; }
   function sendChat() {
     const ta = $('#dv-text'); const t = ta.value.trim(); if (!t) return;
@@ -480,7 +497,7 @@
         const last = x.rows.map((r) => r.updatedAt || '').sort().slice(-1)[0];
         const lastBy = last ? (x.rows.find((r) => r.updatedAt === last) || {}).updatedBy : '';
         const who = lastBy ? (st.allowList.find((a) => a.email === lastBy) || {}).name || lastBy : '';
-        return '<tr data-d="' + x.d.id + '"><td><a href="#' + x.d.id + '"><b>' + esc(x.d.name) + '</b></a></td><td>' + esc(x.d.head || '') + '</td><td class="num">' + (x.people || '<span class="bad-text">0</span>') + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
+        return '<tr data-d="' + x.d.id + '"><td><a href="#' + x.d.id + '"><b>' + esc(x.d.name) + '</b></a>' + (st.unread[x.d.id] ? ' <em class="badge" title="안 읽은 대화 ' + st.unread[x.d.id] + '개">💬 ' + st.unread[x.d.id] + '</em>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="num">' + (x.people || '<span class="bad-text">0</span>') + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
           '<td><span class="pill ' + STATUS[x.s][1] + '">' + STATUS[x.s][0] + '</span></td><td class="muted small">' + (last ? esc(who) + ' · ' + new Date(last).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</td>' +
           '<td class="actions">' + (x.s === 'submitted' ? '<button class="btn small primary" data-act="confirm">확정</button><button class="btn small ghost" data-act="draft">돌려보내기</button>' : x.s === 'confirmed' ? '<button class="btn small ghost" data-act="draft">확정 취소</button>' : '') + '</td></tr>';
       }).join('') + '</tbody><tfoot><tr><td colspan="4">합계</td><td class="num"><b>' + fmt(T) + '</b></td><td class="num">' + fmt(P) + '</td><td class="num">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</td><td colspan="3"></td></tr></tfoot>';
@@ -489,7 +506,8 @@
   // 편성 도우미 세출 탭에서 부서가 정해진 행을 부서별 요구서의 시작 행으로 넣는다
   async function seedFromAdmin() {
     const a = adminState();
-    if (!a || !a.expense || !a.expense.length) { toast('이 브라우저의 편성 도우미에 세출 행이 없어요. 편성 도우미에서 작년 세출예산명세서를 올리고 부서를 정해 주세요.'); return; }
+    const expense = (a && a.expense) || [];
+    publishPrevCosts();
     const byName = {}; depts().forEach((d) => (byName[C.key(d.name)] = d.id));
     const bySrc = {}; st.rows.forEach((r) => { if (r.srcId) bySrc[r.srcId] = r; });
     const list = []; const fills = []; let noDept = 0; let need = 0;
@@ -500,11 +518,11 @@
       const o = Object.assign({ s: e.s || '', item: e.item || '', basis: e.basis || '', prev: +e.prev || 0, prevF: e.reqF || '' }, sp || { price: null, qty: null, cnt: 1 });
       if (!o.qtyU) o.qtyU = '식'; if (!o.cntU) o.cntU = '회'; if (o.qty == null && sp) o.qty = 1; if (o.cnt == null) o.cnt = 1;
       if (e.cost) Object.assign(o, { cost: e.cost, costAuto: false, costCheck: false, costWhy: '작년 예산 그대로' });
-      else { const g = C.suggestCost(o, guide); Object.assign(o, g ? { cost: g.cost, costAuto: true, costCheck: !!g.check, costWhy: g.why || '' } : { cost: '', costAuto: true }); }
+      else { const g = suggest(o); Object.assign(o, g ? { cost: g.cost, costAuto: true, costCheck: !!g.check, costWhy: g.why || '' } : { cost: '', costAuto: true }); }
       o.need = !sp && !!String(e.reqF || '').trim();
       return o;
     };
-    a.expense.forEach((e) => {
+    expense.forEach((e) => {
       const dept = byName[C.key(e.dept)]; if (!dept) { noDept++; return; }
       const o = fromPrev(e);
       const cur = bySrc[e.id];
@@ -522,12 +540,19 @@
       if (o.need) need++;
       list.push(Object.assign(o, { dept, srcId: e.id, deleted: false }));
     });
+    // 부서가 직접 쓴 줄도 비목이 비어 있으면 작년 예산·표준안으로 채워요
+    const filled = new Set(fills.map((f) => f[0]));
+    st.rows.forEach((r) => {
+      if (r.deleted || r.cost || filled.has(r.id) || statusOf(r.dept) !== 'draft' || !(r.s || r.item || r.basis)) return;
+      const g = suggest(r); if (g && g.cost) fills.push([r.id, { cost: g.cost, costAuto: true, costCheck: !!g.check, costWhy: g.why || '' }]);
+    });
+    if (!list.length && !fills.length && !expense.length) { toast('이 브라우저의 편성 도우미에 작년 예산이 없어요. 편성 도우미 → 예산요구서(엑셀 · 구글 시트) → 작년 세출예산명세서 올리기를 먼저 해 주세요.'); return; }
     if (!list.length && !fills.length) { toast('새로 넣을 줄이 없어요' + (noDept ? ' (부서가 정해지지 않은 ' + noDept + '줄은 건너뜀)' : '') + '.'); return; }
     const order = {}; list.forEach((r) => { order[r.dept] = (order[r.dept] || Math.max(0, ...deptRows(r.dept).map((x) => x.order || 0))) + 1; r.order = order[r.dept]; });
     try {
       if (list.length) await store.addRows(st.year, list);
       for (const [id, patch] of fills) await store.updateRow(st.year, id, patch);
-      toast((list.length ? list.length + '줄을 부서별 요구서에 넣었어요.' : '') + (fills.length ? ' 이미 있던 ' + fills.length + '줄의 빈 칸(비목·단위 등)을 채웠어요.' : '') + (need ? ' 산출식을 3칸으로 못 나눈 ' + need + '줄은 "다시 입력" 표시가 있어요.' : '') + (noDept ? ' 부서가 정해지지 않은 ' + noDept + '줄은 건너뛰었어요.' : ''));
+      toast((list.length ? list.length + '줄을 부서별 요구서에 넣었어요.' : '') + (fills.length ? (list.length ? ' ' : '') + '이미 있던 ' + fills.length + '줄의 빈 칸(원가통계비목·단위 등)을 채웠어요.' : '') + (need ? ' 산출식을 3칸으로 못 나눈 ' + need + '줄은 "다시 입력" 표시가 있어요.' : '') + (noDept ? ' 부서가 정해지지 않은 ' + noDept + '줄은 건너뛰었어요.' : ''));
     } catch (e) { fail(e); }
   }
 
@@ -674,9 +699,10 @@
     $('#pv-approval').oninput = () => ($('#pv-paper').innerHTML = printHtml(st.view, $('#pv-approval').value));
     $('#pv-print').onclick = doPrint;
     const CHAT_KEY = 'honam-req-chat-open';
-    const setChat = (open) => { $('.rq-body').classList.toggle('chat-open', open); localStorage.setItem(CHAT_KEY, open ? '1' : '0'); if (open) { const last = st.chat.slice(-1)[0]; if (last) localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; renderTabs(); renderChatBadge(); } };
+    const setChat = (open) => { $('.rq-body').classList.toggle('chat-open', open); localStorage.setItem(CHAT_KEY, open ? '1' : '0'); if (open) { const last = st.chat.slice(-1)[0]; if (last) localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; renderTabs(); renderChatBadge(); tellUnread(); if (document.body.classList.contains('rq-sheet')) renderAll(); } };
     setChat(localStorage.getItem(CHAT_KEY) != null ? localStorage.getItem(CHAT_KEY) === '1' : window.innerWidth >= 1700);
-    $('#dv-chat-btn').onclick = () => setChat(!$('.rq-body').classList.contains('chat-open'));
+    $('#dv-chat-btn').onclick = () => { setChat(!$('.rq-body').classList.contains('chat-open')); placeChat(); };
+    bindChatWindow();
     $('#dv-chat-close').onclick = () => setChat(false);
     $('#dv-send').onsubmit = (e) => { e.preventDefault(); sendChat(); };
     $('#dv-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); } });
@@ -752,6 +778,50 @@
     });
     window.addEventListener('beforeunload', flushAll);
     window.addEventListener('afterprint', () => ($('#rq-print').innerHTML = ''));
+  }
+
+  /* ---------- 떠 있는 대화방: 제목줄을 끌어 옮기고, 오른쪽 아래 모서리로 크기 조절. 위치·크기는 이 브라우저에 기억 ---------- */
+  const BOX_KEY = 'honam-req-chat-box';
+  const floating = () => { const c = $('#dv-chat'); return c && getComputedStyle(c).position === 'fixed' && window.innerWidth > 760; };
+  function placeChat() {
+    const c = $('#dv-chat'); if (!c) return;
+    if (!floating()) { c.style.left = c.style.top = c.style.width = c.style.height = c.style.right = c.style.bottom = ''; return; }
+    let b = null; try { b = JSON.parse(localStorage.getItem(BOX_KEY)); } catch (e) { /* 무시 */ }
+    if (!b) { c.style.left = c.style.top = c.style.width = c.style.height = c.style.right = c.style.bottom = ''; return; }
+    const W = window.innerWidth; const H = window.innerHeight;
+    const w = Math.min(Math.max(260, b.w), W - 16); const h = Math.min(Math.max(260, b.h), H - 16);
+    const x = Math.min(Math.max(8, b.x), W - w - 8); const y = Math.min(Math.max(8, b.y), H - h - 8);
+    Object.assign(c.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', right: 'auto', bottom: 'auto' });
+  }
+  function saveBox() { const r = $('#dv-chat').getBoundingClientRect(); localStorage.setItem(BOX_KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) })); }
+  function bindChatWindow() {
+    const c = $('#dv-chat'); const head = $('#dv-chat-head');
+    let drag = null;
+    head.addEventListener('pointerdown', (e) => {
+      if (!floating() || e.target.closest('button')) return;
+      const r = c.getBoundingClientRect();
+      Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', right: 'auto', bottom: 'auto' });
+      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height };
+      head.setPointerCapture(e.pointerId); c.classList.add('moving'); e.preventDefault();
+    });
+    head.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const x = Math.min(Math.max(8, e.clientX - drag.dx), window.innerWidth - drag.w - 8);
+      const y = Math.min(Math.max(8, e.clientY - drag.dy), window.innerHeight - drag.h - 8);
+      c.style.left = x + 'px'; c.style.top = y + 'px';
+    });
+    const end = () => { if (!drag) return; drag = null; c.classList.remove('moving'); saveBox(); };
+    head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
+    // 크기: CSS resize 손잡이로 바꾸면 저장
+    let t = null;
+    if (window.ResizeObserver) new ResizeObserver(() => { if (!floating() || !c.style.width) return; clearTimeout(t); t = setTimeout(saveBox, 300); }).observe(c);
+    c.addEventListener('pointerdown', (e) => {
+      // 오른쪽 아래 손잡이를 처음 잡을 때 위치를 고정해 둬야 손잡이 방향으로 커져요
+      if (!floating() || c.style.width) return;
+      const r = c.getBoundingClientRect();
+      if (e.clientX > r.right - 22 && e.clientY > r.bottom - 22) Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', right: 'auto', bottom: 'auto' });
+    });
+    window.addEventListener('resize', placeChat);
   }
 
   // 부서 목록이 생기면 대화방 안 읽음 구독

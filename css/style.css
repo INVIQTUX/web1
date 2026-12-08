@@ -764,3 +764,8 @@ details[open] > summary .fold-more[data-open]::before { content: attr(data-open)
 /* 부서 상세 창이 열리면 요구서가 화면 전체를 덮어요 */
 .req-online.full { position: fixed; inset: 0; z-index: 250; border-radius: 0; box-shadow: none; }
 .req-online.full iframe { height: 100vh !important; height: 100dvh !important; }
+
+/* 메뉴의 안 읽은 부서 대화 수 */
+.tabs button { position: relative; }
+.tab-badge { position: absolute; top: 0; right: 2px; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font-style: normal; font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+.tab-badge[hidden] { display: none; }

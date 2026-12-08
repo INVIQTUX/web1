@@ -88,12 +88,41 @@
   ];
   const CHECK = /업무추진비|업무수행경비|시설비|비품구입비/;
 
-  /** {s 세부사업, item 세부항목, basis 산출내역} → { cost, check, why } */
-  function suggestCost(row, guide) {
+  /** 작년 예산(에듀파인 세출예산명세서)에서 같은 줄을 찾아 그 비목을 써요.
+   *  prev: [{ s, item, cost, b: 산출기초 }]. 맞는 비목이 하나로 정해질 때만 돌려줘요. */
+  function prevCost(row, prev, ok) {
+    if (!prev || !prev.length) return null;
+    const ks = key(row.s); const ki = key(row.item); const kb = key(row.basis);
+    const one = (list) => { const c = [...new Set(list.map((x) => x.cost).filter((n) => n && ok(n)))]; return c.length === 1 ? c[0] : null; };
+    const byBasis = (list) => (kb.length >= 2 ? list.filter((x) => x.b && (key(x.b).includes(kb) || kb.includes(key(x.b).replace(/=.*$/, '')))) : []);
+    if (ki) {
+      const same = prev.filter((x) => key(x.item) === ki && (!ks || key(x.s) === ks));
+      let c = one(byBasis(same)) || one(same);
+      if (c) return { cost: c, check: false, why: '작년 예산(같은 세부항목)' };
+      // 세부사업 이름을 세부항목 칸에 적은 경우
+      const asSub = prev.filter((x) => key(x.s) === ki);
+      c = one(byBasis(asSub)) || one(asSub);
+      if (c) return { cost: c, check: false, why: '작년 예산(같은 세부사업)' };
+    }
+    if (kb.length >= 3) {
+      const c = one(byBasis(ks ? prev.filter((x) => key(x.s) === ks) : prev));
+      if (c) return { cost: c, check: false, why: '작년 예산(비슷한 산출내역)' };
+    }
+    return null;
+  }
+
+  /** {s 세부사업, item 세부항목, basis 산출내역} → { cost, check, why }. prev: 작년 예산 비목표(있으면 먼저 봐요) */
+  function suggestCost(row, guide, prev) {
     const costs = new Set(((guide && guide.cost) || []).filter((c) => c.pri !== false).map((c) => c.name));
     const ok = (n) => !costs.size || costs.has(n);
     const text = [row.item, row.basis].join(' ');
-    const tpl = ((guide && guide.templates) || []).filter((t) => key(t.s) === key(row.s));
+    // 0) 업무추진비처럼 꼭 살펴야 하는 낱말은 작년 값보다 먼저 확인 표시
+    const p0 = prevCost(row, prev, ok);
+    if (p0) { const chk = RULES.find(([re, , c]) => c && re.test(text)); return chk ? Object.assign(p0, { check: true }) : Object.assign(p0, { check: CHECK.test(p0.cost) }); }
+    // 세부사업 칸이 비었는데 세부항목에 세부사업 이름을 적었으면 그 세부사업으로 봐요
+    const subName = !row.s && row.item ? ((guide && guide.templates) || []).find((t) => key(t.s) === key(row.item)) : null;
+    const sKey = key(row.s || (subName && subName.s));
+    const tpl = ((guide && guide.templates) || []).filter((t) => key(t.s) === sKey);
     // 1) 같은 세부사업·세부항목의 표준안 비목이 하나뿐이면 그대로
     const same = [...new Set(tpl.filter((t) => key(t.item) === key(row.item)).map((t) => t.cost))].filter(ok);
     // 2) 산출내역 낱말 규칙
@@ -294,7 +323,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, QTY_UNITS, CNT_UNITS };
+  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

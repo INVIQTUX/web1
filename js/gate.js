@@ -31,10 +31,12 @@
     html.classList.remove('gated');
     $('#acct').hidden = false; $('#acct-email').textContent = u.email;
     if (window.ReqEmbed && $('#tab-requests').classList.contains('active')) window.ReqEmbed.show();
+    else setTimeout(preload, 1200); // 안 읽은 대화 수를 메뉴에 보여 주려고 요구서를 미리 불러 둬요
   }
+  function preload() { if (mode() === 'online' && !frame.src) load(); }
 
   async function startGate() {
-    if (!cfg || !window.ReqStore) { html.classList.remove('gated'); return; }
+    if (!cfg || !window.ReqStore) { html.classList.remove('gated'); setTimeout(preload, 1200); return; }
     lock(); part('wait');
     const slow = setTimeout(() => { $('#gate-wait-msg').textContent = '인터넷이 느리거나 끊겼어요…'; $('#gate-offline').hidden = false; }, 9000);
     store = window.ReqStore.createFirebase(cfg, emu ? { emulator: { auth: emu.split(',')[0], firestore: emu.split(',')[1] } } : null);
@@ -116,6 +118,11 @@
       if (!open) { box.style.minHeight = ''; fit(); }
       document.body.classList.toggle('rq-blur', open);
       document.body.classList.toggle('modal-open', open);
+    }
+    if (e.data.rq === 'unread') {
+      const t = document.querySelector('#tabs [data-tab="requests"]'); if (!t) return;
+      let bd = t.querySelector('.tab-badge'); if (!bd) { bd = document.createElement('em'); bd.className = 'tab-badge'; t.appendChild(bd); }
+      bd.textContent = e.data.n > 99 ? '99+' : e.data.n; bd.hidden = !e.data.n; bd.title = '안 읽은 부서 대화 ' + e.data.n + '개';
     }
     if (e.data.rq === 'tab') { const b = document.querySelector('#tabs [data-tab="' + e.data.tab + '"]'); if (b) b.click(); }
   });

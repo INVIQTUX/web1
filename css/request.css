@@ -308,3 +308,27 @@ body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns
   body.rq-sheet .rq-grid th { top: 0; }
 }
 @media (max-width: 1400px) { body.rq-sheet .rq-subs { display: none; } body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- 단가 × 수량 × 횟수: 한 묶음처럼 살짝 다른 바탕, 사이에 곱하기 ---------- */
+:root { --grp: rgba(94, 92, 230, .055); }
+:root[data-theme="dark"] { --grp: rgba(125, 122, 255, .09); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --grp: rgba(125, 122, 255, .09); } }
+.rq-grid td.c-num, .rq-grid td.c-q, .rq-grid th.c-num, .rq-grid th.c-q { background-color: var(--grp); }
+.rq-grid tbody tr:hover td.c-num, .rq-grid tbody tr:hover td.c-q { background-color: var(--fill); }
+.rq-grid td.c-q { position: relative; padding-left: 14px; }
+.rq-grid td.c-q::before, .rq-grid th.c-q::before { content: '×'; position: absolute; left: 2px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-size: 13px; font-weight: 600; pointer-events: none; }
+.rq-grid .c-q { width: 116px; }
+.rq-grid th.c-q { padding-left: 14px; }
+.rq-grid { min-width: 1084px; }
+.tag.need { background: var(--red-soft); color: var(--red); }
+#av-table .badge { font-style: normal; font-size: 11px; font-weight: 700; background: var(--red); color: #fff; border-radius: 999px; padding: 1px 7px; margin-left: 4px; }
+
+/* ---------- 대화방 안내, 떠 있는 창 옮기기·크기 조절 ---------- */
+.rq-chat-note { font-size: 10.5px; color: var(--text-3); margin-top: 1px; }
+.rq-chat-note::before { content: '👀 '; }
+@media (min-width: 761px) {
+  body.rq-sheet .rq-body.chat-open .rq-chat, .rq-body.chat-open .rq-chat[style*="left"] { resize: both; overflow: hidden; min-width: 260px; min-height: 260px; }
+  body.rq-sheet .rq-chat header { cursor: move; user-select: none; touch-action: none; }
+}
+@media (min-width: 761px) and (max-width: 1500px) { .rq-chat header { cursor: move; user-select: none; touch-action: none; } .rq-body.chat-open .rq-chat { resize: both; overflow: hidden; min-width: 260px; min-height: 260px; } }
+.rq-chat.moving { opacity: .92; box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
