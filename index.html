@@ -8,7 +8,7 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <script>/* 테마: 화면이 그려지기 전에 정해서 깜빡임 없이 */(function(){try{var t=localStorage.getItem('honam-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();</script>
-<link rel="stylesheet" href="css/style.css?v=18">
+<link rel="stylesheet" href="css/style.css?v=19">
 </head>
 <body>
 <div class="app">
@@ -126,6 +126,7 @@
         <button data-stage="req">요구</button>
         <button data-stage="adj">조정</button>
       </div>
+      <span class="undo-pair"><button class="btn" data-undo="undo" title="되돌리기 (Ctrl+Z)">↶ 되돌리기</button><button class="btn" data-undo="redo" title="다시 실행 (Ctrl+Shift+Z)">↷ 다시 실행</button></span>
       <button class="btn primary" id="btn-add-exp">+ 세출 행</button>
     </div>
   </div>
@@ -204,6 +205,6 @@
 <script src="js/hwpx.js?v=18"></script>
 <script src="js/prevbudget.js?v=18"></script>
 <script src="js/reqform.js?v=18"></script>
-<script src="js/app.js?v=18"></script>
+<script src="js/app.js?v=19"></script>
 </body>
 </html>

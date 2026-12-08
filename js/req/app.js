@@ -270,6 +270,22 @@
   }
   const stat = (v, l) => '<div class="rq-stat"><b>' + v + '</b><span>' + l + '</span></div>';
 
+  /* ---------------- 되돌리기·다시 실행 (행 단위) ---------------- */
+  const H = { undo: [], redo: [] };
+  function pushHist(op) { H.undo.push(op); if (H.undo.length > 100) H.undo.shift(); H.redo = []; histButtons(); }
+  function histButtons() { const u = $('#dv-undo'); const r = $('#dv-redo'); if (!u) return; u.disabled = !H.undo.length; r.disabled = !H.redo.length; }
+  async function travel(from, to, dir) {
+    flushAll();
+    const op = from.pop(); if (!op) { toast(dir === 'undo' ? '더 되돌릴 내용이 없어요.' : '다시 실행할 내용이 없어요.'); return; }
+    try {
+      for (const [id, before, after] of op.rows) await store.updateRow(st.year, id, dir === 'undo' ? before : after);
+      to.push(op); histButtons(); toast((dir === 'undo' ? '되돌렸어요: ' : '다시 실행했어요: ') + op.label);
+    } catch (e) { from.push(op); histButtons(); fail(e); }
+  }
+  const undoOp = () => travel(H.undo, H.redo, 'undo');
+  const redoOp = () => travel(H.redo, H.undo, 'redo');
+  const pick = (r, keys) => { const o = {}; keys.forEach((k) => (o[k] = r[k] == null ? null : r[k])); return o; };
+
   // 입력 → 화면 즉시 반영, 0.6초 뒤 저장
   const timers = {};
   function edit(id, k, v) {
@@ -295,6 +311,8 @@
     if (r.need && ('price' in p || 'qty' in p || 'cnt' in p) && !C.problems(m).length) patch.need = false;
     patch.touched = true;
     delete st.pending[id];
+    const keys = Object.keys(patch).filter((k) => k !== 'touched');
+    if (keys.length) pushHist({ label: '입력 고침', rows: [[id, pick(r, keys), pick(Object.assign({}, r, patch), keys)]] });
     store.updateRow(st.year, id, patch).then(() => saving(false), (e) => { st.pending[id] = Object.assign(p, st.pending[id] || {}); fail(e); });
   }
   function flushAll() { Object.keys(st.pending).forEach((id) => { clearTimeout(timers[id]); flush(id); }); }
@@ -305,12 +323,13 @@
     const last = deptRows(id).slice(-1)[0];
     const base = { dept: id, s: st.subFilter && st.subFilter !== '(세부사업 미입력)' ? st.subFilter : last ? last.s : '', item: '', basis: '', price: null, qty: null, qtyU: '명', cnt: 1, cntU: '회', cost: '', costAuto: true, prev: 0, deleted: false };
     const rows = (list || [{}]).map((o) => { order += 1; const r = Object.assign({}, base, o, { order }); if (r.s || r.item || r.basis) { const sg = C.suggestCost(r, guide); if (r.costAuto !== false && !o.cost) Object.assign(r, { cost: sg.cost, costCheck: sg.check, costWhy: sg.why }); } return r; });
-    try { const ids = await store.addRows(st.year, rows); if (focusK !== false) st.wantFocus = { id: ids[0], k: focusK || (base.s ? 'item' : 's') }; renderView(); saving(false); return ids; } catch (e) { fail(e); return []; }
+    try { const ids = await store.addRows(st.year, rows); pushHist({ label: '행 추가', rows: ids.map((x) => [x, { deleted: true }, { deleted: false }]) }); if (focusK !== false) st.wantFocus = { id: ids[0], k: focusK || (base.s ? 'item' : 's') }; renderView(); saving(false); return ids; } catch (e) { fail(e); return []; }
   }
 
   function delRow(id) {
     const r = st.rows.find((x) => x.id === id); if (!r) return;
-    store.updateRow(st.year, id, { deleted: true }).then(() => toast('행을 지웠어요.', { label: '되돌리기', fn: () => store.updateRow(st.year, id, { deleted: false }).catch(fail) }), fail);
+    pushHist({ label: '행 지움', rows: [[id, { deleted: false }, { deleted: true }]] });
+    store.updateRow(st.year, id, { deleted: true }).then(() => toast('행을 지웠어요. 되돌리려면 ↶ 되돌리기(Ctrl+Z)', { label: '되돌리기', fn: undoOp }), fail);
   }
 
   // 엑셀 붙여넣기: 지금 칸부터 오른쪽·아래로 채운다
@@ -468,7 +487,7 @@
     const deleted = st.rows.filter((r) => r.deleted && r.srcId).map((r) => r.srcId);
     const status = {}; depts().forEach((d) => (status[d.name] = statusOf(d.id)));
     localStorage.setItem(HANDOFF_KEY, JSON.stringify({ year: st.year, at: new Date().toISOString(), rows, deleted, status, heads: depts().map((d) => ({ name: d.name, head: d.head || '' })) }));
-    toast(rows.length + '행을 보냈어요. 편성 도우미를 열면 세출 탭에 반영돼요.', { label: '편성 도우미 열기', fn: () => window.open('index.html', 'honam-budget') });
+    toast(rows.length + '행을 세출 탭으로 보냈어요. 편성 도우미를 열면 들어가 있어요.', { label: '편성 도우미 열기', fn: () => window.open('index.html', 'honam-budget') });
   }
 
   /* ================= 관리 ================= */
@@ -565,7 +584,7 @@
     grid.addEventListener('change', (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr) return;
       const k = e.target.dataset.k;
-      if (k === 'cost') { store.updateRow(st.year, tr.dataset.id, { cost: e.target.value, costAuto: false, costCheck: false }).then(() => saving(false), fail); return; }
+      if (k === 'cost') { const r0 = st.rows.find((x) => x.id === tr.dataset.id) || {}; const after = { cost: e.target.value, costAuto: false, costCheck: false }; pushHist({ label: '비목 바꿈', rows: [[tr.dataset.id, pick(r0, Object.keys(after)), after]] }); store.updateRow(st.year, tr.dataset.id, after).then(() => saving(false), fail); return; }
       if (['price', 'qty', 'cnt'].includes(k)) { const n = C.num(e.target.value); e.target.value = n == null ? '' : fmt(n); }
       flush(tr.dataset.id);
     });
@@ -581,6 +600,16 @@
     grid.addEventListener('click', (e) => { const b = e.target.closest('button[data-act="del"]'); if (b) delRow(b.closest('tr').dataset.id); });
     $('#dv-subs').addEventListener('click', (e) => { const b = e.target.closest('button[data-sub]'); if (b) { st.subFilter = b.dataset.sub; renderView(); } });
     $('#dv-add').onclick = () => addRows();
+    $('#dv-undo').onclick = undoOp; $('#dv-redo').onclick = redoOp;
+    document.addEventListener('keydown', (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || $('#view-dept').hidden) return;
+      const k = e.key.toLowerCase(); if (k !== 'z' && k !== 'y') return;
+      const a = document.activeElement;
+      // 글자를 고치는 중(아직 저장 전)이면 입력칸 자체 되돌리기를 써요
+      if (a && a.tagName === 'INPUT' && a.closest('tr[data-id]') && st.pending[a.closest('tr').dataset.id]) return;
+      if (a && a.tagName === 'TEXTAREA') return;
+      e.preventDefault(); if (k === 'y' || e.shiftKey) redoOp(); else undoOp();
+    });
     $('#dv-submit').onclick = toggleSubmit;
     $('#dv-print').onclick = openPrint;
     $('#pv-close').onclick = () => ($('#pv-modal').hidden = true);

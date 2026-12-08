@@ -183,6 +183,7 @@
   function updateUndoButtons() {
     const u = $('#btn-undo'); const r = $('#btn-redo'); if (!u) return;
     u.disabled = !hist.undo.length; r.disabled = !hist.redo.length;
+    $$('[data-undo="undo"]').forEach((b) => (b.disabled = !hist.undo.length)); $$('[data-undo="redo"]').forEach((b) => (b.disabled = !hist.redo.length));
     u.title = '되돌리기 (Ctrl+Z)' + (hist.undo.length ? ' · ' + hist.undo.length + '번 가능' : '');
   }
   function travel(from, to, msg) {
@@ -652,7 +653,7 @@
         (has ? '<dl><div><dt>세출 요구</dt><dd>' + fmt(d.req) + '</dd></div><div><dt>전년도</dt><dd>' + fmt(d.prev) + '</dd></div><div><dt>증감</dt><dd class="' + (d.req - d.prev > 0 ? 'up' : d.req - d.prev < 0 ? 'down' : '') + '">' + fmt(d.req - d.prev) + '</dd></div><div><dt>세입 요구</dt><dd>' + fmt(d.rev) + '</dd></div></dl>' : '') +
         (d.rows.length ? '<ul class="req-top">' + top.map((e) => '<li><span>' + esc(e.item || e.s || '(미입력)') + '</span><b>' + fmt(expReq(e)) + '</b></li>').join('') + (d.rows.length > 5 ? '<li class="more">외 ' + (d.rows.length - 5) + '건</li>' : '') + '</ul>' : '<p class="empty-note">' + (has ? '세출 요구 없이 세입만 있어요.' : '아직 요구 내역이 없어요. 요구서를 받으면 여기에 쌓여요.') + '</p>') +
         (info.by ? '<p class="trail">' + esc((STATUS.find((s) => s.k === d.status) || {}).label) + ' · ' + esc(info.by) + ' · ' + esc(info.at) + '</p>' : '') +
-        '<footer><button class="btn ghost small" data-act="form" title="이 부서 요구서만 엑셀로 받기">요구서 받기</button><button class="btn ghost small" data-act="view">세출에서 보기</button>' +
+        '<footer><button class="btn ghost small" data-act="form" title="이 부서 요구서만 엑셀로 받기">엑셀로 받기</button><button class="btn ghost small" data-act="view">세출에서 보기</button>' +
         (d.status !== 'confirmed' && has ? '<button class="btn small ghost" data-act="confirm" title="중간 단계 없이 바로 확정">바로 확정</button>' : '') +
         (!has && d.status === 'draft' ? '' : d.status === 'draft' ? '<button class="btn small primary" data-act="next">제출 처리</button>' :
           d.status === 'submitted' ? '<button class="btn small ghost" data-act="back">되돌리기</button><button class="btn small primary" data-act="next">부서장 확인</button>' :
@@ -1346,6 +1347,7 @@
       showTab('progress');
     });
     $('#btn-undo').onclick = undo; $('#btn-redo').onclick = redo;
+    $$('[data-undo]').forEach((b) => (b.onclick = b.dataset.undo === 'redo' ? redo : undo));
     document.addEventListener('keydown', (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase(); if (k !== 'z' && k !== 'y') return;
