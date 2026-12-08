@@ -396,7 +396,11 @@ select { appearance: none; -webkit-appearance: none; padding-right: 26px; backgr
 .req-top li.more { color: var(--text-3); justify-content: flex-end; }
 .empty-note { color: var(--text-3); font-size: 12.5px; margin: 0; }
 .trail { font-size: 11.5px; color: var(--text-3); margin: 0; }
-.req-card footer { display: flex; gap: 6px; justify-content: flex-end; margin-top: auto; }
+.req-card { min-width: 0; }
+.req-card footer { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: auto; min-width: 0; }
+.req-card footer .btn { white-space: nowrap; }
+.undo-pair { display: inline-flex; gap: 4px; }
+.undo-pair .btn:disabled { opacity: .4; cursor: default; }
 .dept-table { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px 16px; }
 .dept-row { display: flex; gap: 8px; align-items: center; }
 .dept-row input { flex: 1; }

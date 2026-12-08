@@ -9,7 +9,7 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css?v=18">
-<link rel="stylesheet" href="css/request.css?v=5">
+<link rel="stylesheet" href="css/request.css?v=6">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -59,6 +59,7 @@
       <div class="rq-title"><h2 id="dv-title"></h2><span class="pill" id="dv-status"></span><span class="muted small" id="dv-head"></span></div>
       <div class="rq-stats" id="dv-stats"></div>
       <div class="actions">
+        <span class="undo-pair"><button class="btn" id="dv-undo" title="되돌리기 (Ctrl+Z)" disabled>↶ 되돌리기</button><button class="btn" id="dv-redo" title="다시 실행 (Ctrl+Shift+Z)" disabled>↷ 다시 실행</button></span>
         <button class="btn" id="dv-add">+ 행 추가</button>
         <button class="btn" id="dv-chat-btn" title="부서 대화방 열고 닫기">대화방<em class="badge" id="dv-chat-badge" hidden></em></button>
         <button class="btn" id="dv-print">인쇄</button>
@@ -86,10 +87,11 @@
       <div class="rq-title"><h2>전체 현황</h2><span class="muted small">부서별 요구가 실시간으로 모여요</span></div>
       <div class="rq-stats" id="av-stats"></div>
       <div class="actions">
-        <button class="btn" id="av-seed" title="편성 도우미 세출 탭에 부서가 지정된 행을 부서별 요구서의 시작 행으로 넣어요">세출 탭 행으로 시작하기</button>
-        <button class="btn primary" id="av-send" title="편성 도우미의 세출 탭으로 요구 내용을 보내요">편성 도우미로 보내기</button>
+        <button class="btn" id="av-seed" title="편성 도우미 세출 탭에서 부서를 정해 둔 작년 예산 행을 각 부서 요구서에 미리 넣어요. 선생님들은 바뀐 것만 고치면 돼요.">작년 예산으로 부서별 표 채우기</button>
+        <button class="btn primary" id="av-send" title="부서들이 쓴 요구 내용을 편성 도우미 세출 탭에 넣어요. 조정액과 메모는 그대로 둬요.">세출 탭에 반영하기</button>
       </div>
     </div>
+    <p class="rq-help"><b>작년 예산으로 부서별 표 채우기</b> 편성 도우미 세출 탭의 작년 행(부서가 정해진 것)을 각 부서 요구서에 미리 넣어요. 선생님들은 바뀐 것만 고치면 돼요. · <b>세출 탭에 반영하기</b> 부서들이 쓴 내용을 세출 탭으로 옮겨요(조정액·메모는 그대로).</p>
     <div class="card"><table class="grid rq-sum" id="av-table"></table></div>
   </section>
 
@@ -139,6 +141,6 @@
 <script src="data/firebase-config.js?v=2"></script>
 <script src="js/req/core.js?v=2"></script>
 <script src="js/req/store.js?v=3"></script>
-<script src="js/req/app.js?v=5"></script>
+<script src="js/req/app.js?v=6"></script>
 </body>
 </html>
