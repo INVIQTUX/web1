@@ -275,6 +275,8 @@
   /* ---------------- 문구 변수 ---------------- */
   const blank = (v) => (v && String(v).trim() ? v : '○○○');
   let tlEdit = null; // 일정 조정 중이면 { draft: { 단계id: 'YYYY-MM-DD' } }
+  const basePlan = (id) => { const st = S.STEPS.find((s) => s.id === id); return S.toWeekday(st.plan(+state.year)); };
+  const movedCount = () => S.STEPS.filter((st) => (tlEdit ? tlEdit.draft[st.id] : (state.schedule.plan[st.id] || basePlan(st.id))) !== basePlan(st.id)).length;
   const planDate = (id) => { if (tlEdit && tlEdit.draft[id]) return tlEdit.draft[id]; const st = S.STEPS.find((s) => s.id === id); return state.schedule.plan[id] || S.toWeekday(st.plan(+state.year)); };
   function vars() {
     const Y = +state.year; const su = state.setup; const bo = boResult();
@@ -383,8 +385,8 @@
     const changed = tlEdit ? Object.keys(tlEdit.draft).filter((k) => tlEdit.draft[k] !== tlEdit.orig[k]).length : 0;
     $('#timeline').innerHTML = '<div class="tl-head"><b>전체 편성 일정</b>' +
       (tlEdit ? '<span class="tl-edit-hint">점을 좌우로 끌면 하루씩 옮겨져요' + (changed ? ' · <b>' + changed + '개 바뀜</b>' : '') + '</span>' +
-        '<span class="tl-actions"><button class="icon-btn" data-act="tl-sound" title="딸깍 소리 ' + (tlSound() ? '끄기' : '켜기') + '" aria-label="소리">' + (tlSound() ? '🔊' : '🔇') + '</button><button class="btn small ghost" data-act="tl-cancel">취소</button><button class="btn small primary" data-act="tl-done">일정 수정 완료</button></span>'
-        : '<span class="muted small">점을 누르면 그 단계가 아래에 열려요</span><span class="tl-legend"><i class="dot done"></i>완료 <i class="dot cur"></i>진행 <i class="dot"></i>예정 <i class="dot legal"></i>법정기한</span><button class="btn small" data-act="tl-edit" title="점을 끌어서 단계 날짜를 바꿔요">일정 조정</button>') + '</div>' +
+        '<span class="tl-actions"><button class="icon-btn" data-act="tl-sound" title="딸깍 소리 ' + (tlSound() ? '끄기' : '켜기') + '" aria-label="소리">' + (tlSound() ? '🔊' : '🔇') + '</button><button class="btn small ghost" data-act="tl-reset"' + (movedCount() ? '' : ' disabled') + ' title="모든 단계를 처음 정해진 날짜로">처음 일정으로</button><button class="btn small ghost" data-act="tl-cancel">취소</button><button class="btn small primary" data-act="tl-done">일정 수정 완료</button></span>'
+        : '<span class="muted small">점을 누르면 그 단계가 아래에 열려요</span><span class="tl-legend"><i class="dot done"></i>완료 <i class="dot cur"></i>진행 <i class="dot"></i>예정 <i class="dot legal"></i>법정기한</span>' + (movedCount() ? '<button class="btn small ghost" data-act="tl-reset" title="조정한 날짜를 모두 처음 일정으로">처음 일정으로</button>' : '') + '<button class="btn small" data-act="tl-edit" title="점을 끌어서 단계 날짜를 바꿔요">일정 조정</button>') + '</div>' +
       '<div class="tl-track">' + months.map((m) => '<div class="tl-month' + (m.getMonth() === 2 ? ' fy' : '') + '" style="left:' + pos(S.iso(m)) + '%"><span>' + (m.getMonth() === 2 ? '3. 1. 회계연도 시작' : (m.getMonth() + 1) + '월') + '</span></div>').join('') +
       (today >= S.iso(start) && today <= S.iso(end) ? '<div class="tl-today" style="left:' + pos(today) + '%"><span>오늘</span></div>' : '') +
       '<div class="tl-line"><i style="width:' + (today >= S.iso(end) ? 100 : today <= S.iso(start) ? 0 : pos(today)) + '%"></i></div>' +
@@ -435,6 +437,17 @@
       if (n) { save(); toast('일정 ' + n + '개를 바꿨어요. 체크리스트와 결재문구 날짜에도 들어갔어요.'); }
     }
     renderProgress();
+  }
+  /** 조정한 날짜를 모두 처음 일정(지침 기본값)으로 */
+  function tlReset() {
+    if (tlEdit) { // 조정 중: 점만 처음 자리로(완료를 눌러야 저장)
+      S.STEPS.forEach((st) => (tlEdit.draft[st.id] = basePlan(st.id)));
+      renderTimeline(); toast('점을 처음 일정으로 옮겼어요. "일정 수정 완료"를 누르면 저장돼요.');
+      return;
+    }
+    const n = movedCount(); if (!n) return;
+    if (!confirm('조정한 날짜 ' + n + '개를 모두 처음 일정으로 되돌릴까요?')) return;
+    state.schedule.plan = {}; save(); renderProgress(); toast('처음 일정으로 되돌렸어요.');
   }
   function bindTimelineDrag() {
     const tl = $('#timeline');
@@ -561,6 +574,7 @@
       if (t.dataset.act === 'tl-edit') { tlStartEdit(); return; }
       if (t.dataset.act === 'tl-done') { tlFinish(true); return; }
       if (t.dataset.act === 'tl-cancel') { tlFinish(false); return; }
+      if (t.dataset.act === 'tl-reset') { tlReset(); return; }
       if (t.dataset.act === 'tl-sound') { try { localStorage.setItem('honam-tl-sound', tlSound() ? '0' : '1'); } catch (er) { /* 무시 */ } if (tlSound()) tick(); renderTimeline(); return; }
       if (t.dataset.step && tlEdit && t.closest('#timeline')) return; // 일정 조정 중에는 끌기만
       if (t.dataset.step) { state.selStep = t.dataset.step; save(); renderTimeline(); renderStepList(); renderStepDetail(); if (window.innerWidth < 900) $('#step-detail').scrollIntoView({ behavior: 'smooth' }); return; }
@@ -665,9 +679,9 @@
   function renderPrevCard() {
     const el = $('#prev-card'); if (!el) return;
     const pb = state.prevBudget;
-    const upload = '<label class="btn' + (pb ? '' : ' primary') + '">' + (pb ? '다른 파일 올리기' : '작년 세출예산명세서 올리기') + '<input type="file" id="file-prev" accept=".xlsx,.xls" hidden></label>';
+    const upload = '<label class="btn' + (pb ? '' : ' primary') + '">' + (pb ? '다른 파일 올리기' : '작년 예산 파일 올리기') + '<input type="file" id="file-prev" accept=".xlsx,.xls" hidden></label>';
     if (!pb) {
-      el.innerHTML = '<div class="prev-main"><b>작년 예산 자료</b><p>K-에듀파인에서 받은 <em>작년 세출예산명세서</em>(마지막 추경) 엑셀을 올리면, 세부항목마다 작년 예산과 산출기초를 붙여 드려요. 부서 요구서에도 "작년 예산" 시트로 들어가서 선생님들이 어디서부터 쓸지 바로 볼 수 있어요.</p>' +
+      el.innerHTML = '<div class="prev-main"><b>작년 예산 자료</b><p>K-에듀파인에서 받은 <em>세출예산명세서</em>나 <em>사업관리카드(현액)</em> 엑셀을 올리면, 세부항목마다 작년 예산과 원가통계비목을 붙여 드려요. 명세서에는 산출기초(단가·수량)까지 있고, 사업관리카드에는 추경 반영 금액이 있어요. 부서 요구서에도 "작년 예산" 시트로 들어가서 선생님들이 어디서부터 쓸지 바로 볼 수 있어요.</p>' +
         '<p class="muted small">파일 내용은 이 브라우저와 작업파일에만 저장되고 인터넷 어디에도 올라가지 않아요.</p></div><div class="prev-acts">' + upload + '</div>';
       return;
     }
@@ -677,6 +691,7 @@
     const made = state.expense.filter((e) => e.src === 'prev' && !String(e.reqF || '').trim()).length;
     el.innerHTML = '<div class="prev-main"><b>작년 예산 자료</b> <span class="pill">' + esc(pb.title + (pb.kind ? ' · ' + pb.kind : '')) + '</span>' +
       '<p>항목 <b>' + pb.items.length + '</b>개 · 합계 <b>' + fmt(pb.total) + '</b>원 · 지금 세출 행과 맞는 항목 <b>' + matched + '</b>개</p>' +
+      (pb.type === 'card' ? '<p class="small">작년 금액 기준 <span class="seg mini">' + [['cur', '예산현액(추경 반영)'], ['orig', '예산액(추경 전)']].map(([k, l]) => '<button data-prev="basis-' + k + '"' + (pb.basisOf === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</span> <span class="muted">사업관리카드에는 단가·수량이 없어서 산출내역 이름과 금액만 가져와요.</span></p>' : '') +
       '<p class="muted small">전년도 예산 칸에 마우스를 올리면 작년 산출기초가 보여요. 요구서 엑셀에는 "작년 예산" 시트가 함께 들어가요. 작년 파일에는 부서가 없어서, 새로 만든 행은 부서를 골라 주세요.</p></div>' +
       '<div class="prev-acts">' +
       '<button class="btn" data-prev="fill"' + (emptyPrev ? '' : ' disabled') + '>전년도 예산 채우기 (' + emptyPrev + ')</button>' +
@@ -696,7 +711,7 @@
       hist.t = 0; hist.el = null;
       const made = makeFromPrev();
       save(); renderRequests(); renderExpense();
-      toast('작년 예산서를 읽어 세출 ' + made + '행을 만들었어요' + (filled ? ' · 전년도 ' + filled + '칸 채움' : '') + '. 작년 합계 ' + fmt(state.prevBudget.total) + '원', made || filled ? { label: '되돌리기', fn: undo } : null);
+      toast((state.prevBudget.type === 'card' ? '사업관리카드(' + state.prevBudget.kind + ')를' : '작년 예산서를') + ' 읽어 세출 ' + made + '행을 만들었어요' + (filled ? ' · 전년도 ' + filled + '칸 채움' : '') + '. 작년 합계 ' + fmt(state.prevBudget.total) + '원', made || filled ? { label: '되돌리기', fn: undo } : null);
     } catch (err) { toast(err && err.message ? err.message : f.name + ' 파일을 읽지 못했어요.'); }
   }
   /** 작년 산출기초 한 줄 → { basis, reqF, amount }.  "○ 학습준비물 : 3,000원*300명 = 900,000원" */
@@ -728,6 +743,22 @@
     return n;
   }
   function prevAction(act) {
+    if (act === 'basis-cur' || act === 'basis-orig') {
+      const k = act.slice(6);
+      PB.setBasis(state.prevBudget, k);
+      // 작년 자료로 채운 전년도 칸도 새 기준으로 다시 맞춰요
+      state.expense.forEach((e) => {
+        if (isLocked(e.dept)) return;
+        if (e.src === 'prev') {
+          const x = state.prevBudget.items.find((y) => pbKey(y.s) === pbKey(e.s) && pbKey(y.item) === pbKey(e.item) && pbKey(y.cost) === pbKey(e.cost) && y.label === e.basis);
+          if (x) { e.prev = x.amount; return; }
+        }
+        if (!(+e.prev)) return;
+        const m = prevMatch(e); if (m) e.prev = m.amount;
+      });
+      save(); renderRequests(); renderExpense(); toast('작년 금액을 ' + state.prevBudget.kind + ' 기준으로 바꿨어요. 합계 ' + fmt(state.prevBudget.total) + '원');
+      return;
+    }
     if (act === 'fill') {
       let n = 0;
       state.expense.forEach((e) => { if (+e.prev || isLocked(e.dept)) return; const m = prevMatch(e); if (m) { e.prev = m.amount; n++; } });

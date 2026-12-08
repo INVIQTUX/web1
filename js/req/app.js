@@ -145,7 +145,7 @@
   // 행정실 브라우저에 올린 작년 세출예산명세서의 비목표를 선생님들도 쓰도록 요구서 설정에 넣어 둬요
   function prevTable() {
     const a = adminState(); const items = (a && a.prevBudget && a.prevBudget.items) || [];
-    return items.filter((x) => x.cost).map((x) => ({ s: x.s || '', item: x.item || '', cost: x.cost, b: String((x.basis || [])[0] || '').slice(0, 80) })).slice(0, 1500);
+    return items.filter((x) => x.cost).map((x) => ({ s: x.s || '', item: x.item || '', cost: x.cost, b: String(x.label || (x.basis || [])[0] || '').slice(0, 80) })).slice(0, 1500);
   }
   function publishPrevCosts() {
     const t = prevTable(); if (!t.length || !st.config) return;

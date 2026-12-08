@@ -458,6 +458,8 @@ tr.locked input, tr.locked select { color: var(--text-2); }
 .sum-chip .bad { color: var(--red); font-weight: 600; }
 .seg { display: inline-flex; background: var(--fill); border-radius: 10px; padding: 2px; }
 .seg button { border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 500; padding: 5px 16px; border-radius: 8px; cursor: pointer; color: var(--text-2); }
+.seg.mini { display: inline-flex; vertical-align: middle; padding: 2px; }
+.seg.mini button { padding: 3px 10px; font-size: 12px; }
 .seg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 
 /* ---------- 검토 ---------- */
@@ -713,7 +715,7 @@ html.gated .gate { display: flex; position: fixed; inset: 0; z-index: 300; align
 .req-online iframe { display: block; width: 100%; height: 640px; border: 0; background: transparent; }
 /* 요구서 안에서 부서 상세 창을 열면 바깥도 흐리게 */
 .topbar, .req-switch { transition: filter .25s ease, opacity .25s ease; }
-body.rq-blur .topbar, body.rq-blur .req-switch, body.rq-blur .tabs { filter: blur(6px) saturate(120%); opacity: .55; pointer-events: none; }
+body.rq-blur .topbar, body.rq-blur .req-switch, body.rq-blur .tabs { filter: blur(2px); opacity: .85; pointer-events: none; }
 #req-newwin[hidden] { display: none; }
 @media (max-width: 760px) { #req-switch-hint { display: none; } }
 
