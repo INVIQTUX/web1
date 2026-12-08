@@ -1,0 +1,247 @@
+/* 온라인 예산요구서 — 계산·추천·파싱 순수 함수 (브라우저와 Node 테스트에서 함께 사용) */
+(function (root) {
+  'use strict';
+
+  const fmt = (n) => (n == null || n === '' || isNaN(n) ? '' : Number(n).toLocaleString('ko-KR'));
+  const key = (s) => String(s || '').replace(/[\s()（）·․•\-_/]/g, '').toLowerCase();
+
+  /* ---------- 산출식: 단가 × 수량 × 횟수 ---------- */
+  const QTY_UNITS = ['명', '개', '식', '권', '대', '부', '학급', '팀', '세트', '건', '장', '박스', '인', '곳', '종'];
+  const CNT_UNITS = ['회', '월', '개월', '일', '차', '학기', '년', '식', '주'];
+
+  /** 숫자 칸 값 읽기: "4,807,000원" → 4807000, "2.5" → 2.5. 못 읽으면 null */
+  function num(v) {
+    if (v == null) return null;
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    const s = String(v).replace(/[,\s원]/g, '');
+    if (!s) return null;
+    const m = s.match(/^-?\d+(\.\d+)?/);
+    return m ? parseFloat(m[0]) : null;
+  }
+
+  /** 행 금액 = 단가×수량×횟수, 에듀파인처럼 1,000원 미만 올림(roundUnit) */
+  function amount(row, roundUnit) {
+    const p = num(row.price); const q = num(row.qty); const c = num(row.cnt);
+    if (p == null || q == null || c == null) return 0;
+    const raw = Math.round(p * q * c * 100) / 100;
+    const u = roundUnit == null ? 1000 : +roundUnit || 1;
+    return u <= 1 ? Math.round(raw) : Math.ceil(raw / u - 1e-9) * u;
+  }
+
+  /** 에듀파인·관리자 화면에 넘길 산출식 문자열: 30,000원×25명×2회 */
+  function formula(row) {
+    const p = num(row.price); const q = num(row.qty); const c = num(row.cnt);
+    if (p == null || q == null || c == null) return '';
+    return fmt(p) + '원×' + fmt(q) + (row.qtyU || '') + '×' + fmt(c) + (row.cntU || '');
+  }
+
+  /** 칸이 비었거나 잘못된 곳 */
+  function problems(row) {
+    const out = [];
+    if (num(row.price) == null) out.push('price'); else if (num(row.price) < 0) out.push('price');
+    if (num(row.qty) == null || num(row.qty) <= 0) out.push('qty');
+    if (num(row.cnt) == null || num(row.cnt) <= 0) out.push('cnt');
+    return out;
+  }
+
+  /** 기존 산출식 문자열을 3칸으로 나눈다. "4,807,000원*23명*12월" → {price,qty,qtyU,cnt,cntU}
+   *  + − ( ) 이 들어 있거나 곱하기가 3개를 넘으면 null (다시 입력 필요) */
+  function splitFormula(text) {
+    let s = String(text || '').trim();
+    if (!s) return null;
+    s = s.replace(/[＊xX✕]/g, '×').replace(/\*/g, '×');
+    if (/[+＋()（）\[\]{}÷/]|[^\d]-|^-/.test(s)) return null;
+    const parts = s.split('×').map((x) => x.trim()).filter(Boolean);
+    if (!parts.length || parts.length > 3) return null;
+    const read = (t) => { const m = t.replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*(.*)$/); return m ? { n: parseFloat(m[1]), u: m[2].trim() } : null; };
+    const r = parts.map(read);
+    if (r.some((x) => !x)) return null;
+    // 천원·만원 표기
+    const mul = (x) => (/^천원/.test(x.u) ? 1000 : /^만원/.test(x.u) ? 10000 : 1);
+    const price = r[0].n * mul(r[0]);
+    const q = r[1] || { n: 1, u: '식' };
+    const c = r[2] || { n: 1, u: '회' };
+    return { price, qty: q.n, qtyU: q.u || '', cnt: c.n, cntU: c.u || '' };
+  }
+
+  /* ---------- 원가통계비목 추천 ---------- */
+  // 위에서부터 먼저 맞는 규칙을 쓴다. check: 한도·자산 판단이 필요해 사람이 확인해야 하는 비목
+  const RULES = [
+    [/업무추진|협의회|간담회|격려|축하|화환|조화|조의|경조/, '일반업무추진비', true],
+    [/맞춤형복지/, '맞춤형복지비'],
+    [/교직원.*(연수|체육|생일|건강|복지|동호회|식사)|직무연수|교직원\s*피복/, '교직원복지비'],
+    [/식재료/, '급식용식재료비'],
+    [/우유/, '우유급식비'],
+    [/전기\s*요금|전기료/, '전기요금'],
+    [/상하수도|수도\s*요금/, '상하수도료'],
+    [/가스|난방유|등유|경유|휘발유|연료|주유/, '연료비'],
+    [/통신|전화|인터넷|우편|보험료|자동차세|등기/, '기타공공요금'],
+    [/출장|여비|숙박비\(교직원\)/, '여비'],
+    [/강사|강의|심사|자문|원고|보결|수당|사례/, '운영수당'],
+    [/장학금|교복|졸업앨범|체육복|학생증|교과서|학생.*(검진|검사)|정서행동/, '학생복지비'],
+    [/학습준비물|준비물/, '학습준비물'],
+    [/도서\s*구입|장서|신간|도서관\s*자료/, '도서구입비'],
+    [/공사|설계|감리|증축|개축|리모델링/, '시설비', true],
+    [/노트북|컴퓨터|태블릿|프린터|복합기|냉장고|에어컨|빔|프로젝터|칠판|비품|책상|의자|사물함|카메라|악기/, '비품구입비', true],
+    [/인쇄|복사|사무용품|소모품|토너|잉크|용지|수선|수리|임차|위탁|용역|수수료|청소|소독|방역|유지보수|정수기|사용료/, '일반수용비'],
+    [/체험|견학|수련|숙박|차량|버스|입장료|재료|교구|기자재|대회|행사|간식|다과|상품|시상|교재|프로그램|동아리|축제|캠프|활동/, '교육운영비']
+  ];
+  const CHECK = /업무추진비|업무수행경비|시설비|비품구입비/;
+
+  /** {s 세부사업, item 세부항목, basis 산출내역} → { cost, check, why } */
+  function suggestCost(row, guide) {
+    const costs = new Set(((guide && guide.cost) || []).filter((c) => c.pri !== false).map((c) => c.name));
+    const ok = (n) => !costs.size || costs.has(n);
+    const text = [row.item, row.basis].join(' ');
+    const tpl = ((guide && guide.templates) || []).filter((t) => key(t.s) === key(row.s));
+    // 1) 같은 세부사업·세부항목의 표준안 비목이 하나뿐이면 그대로
+    const same = [...new Set(tpl.filter((t) => key(t.item) === key(row.item)).map((t) => t.cost))].filter(ok);
+    // 2) 산출내역 낱말 규칙
+    for (const [re, cost, chk] of RULES) {
+      if (re.test(text) && ok(cost)) {
+        if (same.length && !same.includes(cost) && same.length === 1 && !chk) break; // 표준안이 분명하면 표준안 우선
+        return { cost, check: !!chk || CHECK.test(cost), why: '산출내역 낱말' };
+      }
+    }
+    if (same.length === 1) return { cost: same[0], check: CHECK.test(same[0]), why: '표준안' };
+    // 3) 산출내역이 표준안 산출내역과 겹치면
+    const kb = key(row.basis);
+    if (kb) {
+      const hit = tpl.find((t) => t.basis && (key(t.basis).includes(kb) || kb.includes(key(t.basis))));
+      if (hit && ok(hit.cost)) return { cost: hit.cost, check: CHECK.test(hit.cost), why: '표준안 산출내역' };
+    }
+    // 4) 그 세부사업에서 가장 많이 쓰는 비목
+    if (tpl.length && (row.item || row.basis)) {
+      const cnt = {}; tpl.forEach((t) => { if (ok(t.cost) && !CHECK.test(t.cost)) cnt[t.cost] = (cnt[t.cost] || 0) + 1; });
+      const best = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+      if (best) return { cost: best[0], check: true, why: '세부사업에서 많이 쓰는 비목' };
+    }
+    return { cost: '', check: true, why: '' };
+  }
+
+  /** 지침 표준 세부사업 목록 [{s, p, u}] */
+  function subList(guide) {
+    const out = [];
+    ((guide && guide.programs) || []).forEach((p) => (p.units || []).forEach((u) => (u.subs || []).forEach((s) => out.push({ s: s.name, p: p.name, u: u.name, items: s.items || '' }))));
+    return out;
+  }
+
+  /* ---------- 업무분장표(.hwpx) 읽기 ---------- */
+  const DEPT_MARK = /^[➊-➓❶-❿①-⑳\s]*/;
+  /** 표 행 배열([[셀,…],…]) → [{name, head, people:[{role,name}]}] */
+  function parseDuty(rows) {
+    const out = []; let cur = null;
+    const normDept = (t) => { let n = t.replace(DEPT_MARK, '').replace(/\s+/g, ''); if (/^\d학년$/.test(n)) n += '부'; return n; };
+    for (const r of rows) {
+      const cells = r.map((c) => String(c || '').trim());
+      if (!cells.length) continue;
+      if (cells[0] === '부서' || /업무분장표/.test(cells.join(''))) continue;
+      if (/담임공통|^담임|^학년반/.test(cells[0])) { cur = null; continue; }
+      let role; let name;
+      if (cells.length >= 4) {
+        if (!/부$|학년$|실$/.test(cells[0].replace(/\s/g, ''))) { cur = null; continue; }
+        cur = { name: normDept(cells[0]), head: '', people: [] }; out.push(cur);
+        role = cells[1]; name = cells[2];
+      } else if (cur && cells.length >= 2) { role = cells[0]; name = cells[1]; } else continue;
+      name = (name || '').replace(/\s+/g, '');
+      if (!name) continue;
+      if (/부장/.test(role) && !cur.head) cur.head = name;
+      cur.people.push({ role: role.replace(/\s+/g, ''), name });
+    }
+    return out.filter((d) => d.people.length);
+  }
+
+  /** hwpx section XML 문자열 → 표 행 배열 */
+  function hwpxRows(xml) {
+    const rows = [];
+    const trRe = /<hp:tr\b[^>]*>([\s\S]*?)<\/hp:tr>/g; let m;
+    while ((m = trRe.exec(xml))) {
+      const cells = []; const tcRe = /<hp:tc\b[^>]*>([\s\S]*?)<\/hp:tc>/g; let c;
+      while ((c = tcRe.exec(m[1]))) {
+        const t = []; const tRe = /<hp:t>([^<]*)<\/hp:t>/g; let x;
+        while ((x = tRe.exec(c[1]))) t.push(x[1]);
+        cells.push(t.join('').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
+      }
+      rows.push(cells);
+    }
+    return rows;
+  }
+
+  /* ---------- 명단 붙여넣기 (이름, 이메일, 부서, 관리자) ---------- */
+  function parseRoster(text, deptNames) {
+    const dn = (deptNames || []).map((d) => ({ d, k: key(d) }));
+    const findDept = (t) => { const k = key(t); if (!k) return null; const hit = dn.find((x) => x.k === k) || dn.find((x) => x.k.startsWith(k) || k.startsWith(x.k)); return hit ? hit.d : null; };
+    const out = []; const bad = [];
+    String(text || '').split(/\r?\n/).forEach((line, i) => {
+      if (!line.trim()) return;
+      const cells = line.split(/\t|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((c) => c.replace(/^"|"$/g, '').trim());
+      const email = (cells.find((c) => /@/.test(c)) || '').toLowerCase();
+      if (/이메일|email/i.test(line) && !email) return; // 머리줄
+      const name = cells.find((c) => c && !/@/.test(c) && !findDept(c) && !/^(o|O|관리자|예|y|Y)$/.test(c) && !/^\d+$/.test(c)) || '';
+      const depts = [];
+      cells.forEach((c) => c.split(/[;/·]/).forEach((p) => { const d = findDept(p); if (d && !depts.includes(d)) depts.push(d); }));
+      const admin = cells.some((c) => /^(o|O|관리자|예|y|Y)$/.test(c));
+      if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { bad.push(i + 1); return; }
+      out.push({ email, name, depts, admin });
+    });
+    return { rows: out, bad };
+  }
+
+  /* ---------- 파이어베이스 보안 규칙 ---------- */
+  function rules(ownerEmail) {
+    const owner = String(ownerEmail || '').trim().toLowerCase().replace(/[^a-z0-9@._+\-]/g, '');
+    return [
+      "rules_version = '2';",
+      '// 호남중 온라인 예산요구서 보안 규칙. 관리자 이메일만 바꿔 넣고 그대로 붙여 넣으세요.',
+      'service cloud.firestore {',
+      '  match /databases/{database}/documents {',
+      '    function signedIn() { return request.auth != null && request.auth.token.email != null && request.auth.token.email_verified == true; }',
+      '    function email() { return request.auth.token.email.lower(); }',
+      "    function owner() { return signedIn() && email() == '" + owner + "'; }",
+      '    function allowDoc() { return /databases/$(database)/documents/allow/$(email()); }',
+      '    function allowed() { return signedIn() && exists(allowDoc()); }',
+      '    function admin() { return owner() || (allowed() && get(allowDoc()).data.admin == true); }',
+      '    function inDept(d) { return allowed() && d in get(allowDoc()).data.depts; }',
+      '    function stDoc(y, d) { return /databases/$(database)/documents/years/$(y)/status/$(d); }',
+      "    function open(y, d) { return !exists(stDoc(y, d)) || get(stDoc(y, d)).data.state == 'draft'; }",
+      '    function stamped() { return request.resource.data.updatedBy == email() && request.resource.data.updatedAt == request.time; }',
+      '',
+      '    match /allow/{e} {',
+      '      allow read: if admin() || (signedIn() && e == email());',
+      '      allow write: if admin();',
+      '    }',
+      '    match /years/{y} {',
+      '      allow read: if allowed() || admin();',
+      '      allow write: if admin();',
+      '      match /rows/{id} {',
+      '        allow read: if admin() || inDept(resource.data.dept);',
+      '        allow create: if admin() || (inDept(request.resource.data.dept) && open(y, request.resource.data.dept) && stamped());',
+      '        allow update: if admin() || (inDept(resource.data.dept) && request.resource.data.dept == resource.data.dept && open(y, resource.data.dept) && stamped());',
+      '        allow delete: if admin();',
+      '      }',
+      '      match /status/{d} {',
+      '        allow read: if admin() || inDept(d);',
+      "        allow write: if admin() || (inDept(d) && request.resource.data.state in ['draft', 'submitted'] && (resource == null || resource.data.state != 'confirmed') && request.resource.data.by == email());",
+      '      }',
+      '      match /chat/{id} {',
+      '        allow read: if admin() || inDept(resource.data.dept);',
+      '        allow create: if (admin() || inDept(request.resource.data.dept)) && request.resource.data.by == email() && request.resource.data.text is string && request.resource.data.text.size() <= 1000 && request.resource.data.at == request.time;',
+      '      }',
+      '    }',
+      '  }',
+      '}'
+    ].join('\n');
+  }
+
+  /* ---------- 파이어베이스 웹 설정 붙여넣기 읽기 ---------- */
+  function parseConfig(text) {
+    const s = String(text || '');
+    const pick = (k) => { const m = s.match(new RegExp('["\']?' + k + '["\']?\\s*:\\s*["\']([^"\']+)["\']')); return m ? m[1] : ''; };
+    const c = { apiKey: pick('apiKey'), authDomain: pick('authDomain'), projectId: pick('projectId'), appId: pick('appId') };
+    return c.apiKey && c.projectId ? c : null;
+  }
+
+  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, QTY_UNITS, CNT_UNITS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.ReqCore = api;
+})(typeof window !== 'undefined' ? window : globalThis);

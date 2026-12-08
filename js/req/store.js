@@ -1,0 +1,119 @@
+/* 온라인 예산요구서 — 저장소 어댑터
+ *  - firebase: 구글 파이어베이스(Auth + Firestore). 실시간 동기화
+ *  - local   : 파이어베이스 연결 전 체험용. 이 브라우저에만 저장, 같은 브라우저의 다른 탭과는 실시간 동기화
+ *  두 어댑터는 같은 메서드를 가진다. */
+(function () {
+  'use strict';
+  const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
+  // 로그인 링크에 붙는 값을 뺀 주소
+  const cleanUrl = () => { const u = new URL(location.href); ['mode', 'oobCode', 'apiKey', 'lang', 'continueUrl', 'tenantId'].forEach((k) => u.searchParams.delete(k)); return u; };
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  /* ================= 체험(로컬) ================= */
+  function createLocal() {
+    const KEY = 'honam-req-demo-v1';
+    const ch = 'BroadcastChannel' in window ? new BroadcastChannel(KEY) : null;
+    const subs = new Set();
+    const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
+    let db = load();
+    const commit = () => { localStorage.setItem(KEY, JSON.stringify(db)); if (ch) ch.postMessage(1); subs.forEach((f) => f()); };
+    if (ch) ch.onmessage = () => { db = load(); subs.forEach((f) => f()); };
+    const yr = (y) => (db['y' + y] = db['y' + y] || { config: null, rows: {}, status: {}, chat: [] });
+    const watch = (fn) => { subs.add(fn); fn(); return () => subs.delete(fn); };
+    const me = { email: 'demo@체험', name: '체험 사용자' };
+    const now = () => new Date().toISOString();
+    return {
+      mode: 'local',
+      async init() {},
+      onAuth(cb) { setTimeout(() => cb(me), 0); return () => {}; },
+      async signInGoogle() {}, async sendLink() {}, async completeLink() { return false; }, async signOut() {},
+      async getAllow() { return { name: me.name, depts: [], admin: true }; },
+      watchAllow(cb) { return watch(() => cb(Object.entries(db.allow || {}).map(([email, v]) => Object.assign({ email }, v)))); },
+      async setAllow(email, v) { db.allow = db.allow || {}; db.allow[email] = v; commit(); },
+      async removeAllow(email) { if (db.allow) delete db.allow[email]; commit(); },
+      watchConfig(y, cb) { return watch(() => cb(yr(y).config)); },
+      async saveConfig(y, data) { yr(y).config = Object.assign({}, yr(y).config, data); commit(); },
+      watchRows(y, dept, cb) { return watch(() => cb(Object.entries(yr(y).rows).map(([id, r]) => Object.assign({ id }, r)).filter((r) => !dept || r.dept === dept))); },
+      async addRows(y, list) { const ids = list.map((r) => { const id = r.id || uid(); const o = Object.assign({}, r, { updatedBy: me.email, updatedAt: now() }); delete o.id; yr(y).rows[id] = o; return id; }); commit(); return ids; },
+      async updateRow(y, id, patch) { const r = yr(y).rows[id]; if (!r) return; Object.assign(r, patch, { updatedBy: me.email, updatedAt: now() }); commit(); },
+      async deleteRows(y, ids) { ids.forEach((id) => delete yr(y).rows[id]); commit(); },
+      watchStatus(y, cb) { return watch(() => cb(Object.assign({}, yr(y).status))); },
+      async setStatus(y, dept, data) { yr(y).status[dept] = Object.assign({}, yr(y).status[dept], data, { by: me.email, at: now() }); commit(); },
+      watchChat(y, dept, cb) { return watch(() => cb(yr(y).chat.filter((m) => m.dept === dept))); },
+      async sendChat(y, dept, text, name) { yr(y).chat.push({ id: uid(), dept, text, by: me.email, name: name || me.name, at: now() }); commit(); },
+      async resetDemo() { db = {}; commit(); }
+    };
+  }
+
+  /* ================= 파이어베이스 ================= */
+  function createFirebase(cfg, opt) {
+    let A; let F; let auth; let fs; let user = null;
+    const emu = opt && opt.emulator;
+    const ts = (v) => (v && v.toDate ? v.toDate().toISOString() : v || '');
+    const snapList = (snap) => snap.docs.map((d) => { const o = d.data(); o.id = d.id; if (o.updatedAt) o.updatedAt = ts(o.updatedAt); if (o.at) o.at = ts(o.at); return o; });
+    const me = () => (user && user.email ? user.email.toLowerCase() : '');
+    return {
+      mode: 'firebase',
+      async init() {
+        const [app, a, f] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
+        A = a; F = f;
+        const fa = app.initializeApp(cfg);
+        auth = A.getAuth(fa); auth.languageCode = 'ko';
+        fs = F.getFirestore(fa);
+        if (emu) { A.connectAuthEmulator(auth, 'http://' + emu.auth, { disableWarnings: true }); const [h, p] = emu.firestore.split(':'); F.connectFirestoreEmulator(fs, h, +p); }
+      },
+      onAuth(cb) { return A.onAuthStateChanged(auth, (u) => { user = u; cb(u ? { email: me(), name: u.displayName || '' } : null); }); },
+      async signInGoogle() { const p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); await A.signInWithPopup(auth, p); },
+      async sendLink(email) {
+        const url = cleanUrl(); url.hash = '';
+        await A.sendSignInLinkToEmail(auth, email, { url: url.toString(), handleCodeInApp: true });
+        localStorage.setItem('honam-req-link-email', email);
+      },
+      async completeLink() {
+        if (!A.isSignInWithEmailLink(auth, location.href)) return false;
+        let email = localStorage.getItem('honam-req-link-email');
+        if (!email) email = window.prompt('로그인 링크를 받은 이메일 주소를 다시 적어 주세요.');
+        if (!email) return false;
+        await A.signInWithEmailLink(auth, email, location.href);
+        localStorage.removeItem('honam-req-link-email');
+        history.replaceState(null, '', cleanUrl().toString());
+        return true;
+      },
+      async signOut() { await A.signOut(auth); },
+      async getAllow(email) { const d = await F.getDoc(F.doc(fs, 'allow', email)); return d.exists() ? d.data() : null; },
+      watchAllow(cb) { return F.onSnapshot(F.collection(fs, 'allow'), (s) => cb(s.docs.map((d) => Object.assign({ email: d.id }, d.data()))), () => cb([])); },
+      async setAllow(email, v) { await F.setDoc(F.doc(fs, 'allow', email), v); },
+      async removeAllow(email) { await F.deleteDoc(F.doc(fs, 'allow', email)); },
+      watchConfig(y, cb, err) { return F.onSnapshot(F.doc(fs, 'years', String(y)), (d) => cb(d.exists() ? d.data() : null), err); },
+      async saveConfig(y, data) { await F.setDoc(F.doc(fs, 'years', String(y)), data, { merge: true }); },
+      watchRows(y, dept, cb, err) {
+        const col = F.collection(fs, 'years', String(y), 'rows');
+        return F.onSnapshot(dept ? F.query(col, F.where('dept', '==', dept)) : col, (s) => cb(snapList(s)), err);
+      },
+      async addRows(y, list) {
+        const ids = []; const chunks = [];
+        for (let i = 0; i < list.length; i += 400) chunks.push(list.slice(i, i + 400));
+        for (const part of chunks) {
+          const b = F.writeBatch(fs);
+          part.forEach((r) => { const ref = F.doc(F.collection(fs, 'years', String(y), 'rows')); ids.push(ref.id); const o = Object.assign({}, r, { updatedBy: me(), updatedAt: F.serverTimestamp() }); delete o.id; b.set(ref, o); });
+          await b.commit();
+        }
+        return ids;
+      },
+      async updateRow(y, id, patch) { await F.updateDoc(F.doc(fs, 'years', String(y), 'rows', id), Object.assign({}, patch, { updatedBy: me(), updatedAt: F.serverTimestamp() })); },
+      async deleteRows(y, ids) { const b = F.writeBatch(fs); ids.forEach((id) => b.delete(F.doc(fs, 'years', String(y), 'rows', id))); await b.commit(); },
+      watchStatus(y, cb, err, dept) {
+        if (dept) return F.onSnapshot(F.doc(fs, 'years', String(y), 'status', dept), (d) => cb(d.exists() ? { [dept]: d.data() } : {}), err);
+        return F.onSnapshot(F.collection(fs, 'years', String(y), 'status'), (s) => { const o = {}; s.docs.forEach((d) => (o[d.id] = d.data())); cb(o); }, err);
+      },
+      async setStatus(y, dept, data) { await F.setDoc(F.doc(fs, 'years', String(y), 'status', dept), Object.assign({}, data, { by: me(), at: new Date().toISOString() }), { merge: true }); },
+      watchChat(y, dept, cb, err) {
+        const q = F.query(F.collection(fs, 'years', String(y), 'chat'), F.where('dept', '==', dept));
+        return F.onSnapshot(q, (s) => cb(snapList(s).sort((a, b) => String(a.at).localeCompare(String(b.at)))), err);
+      },
+      async sendChat(y, dept, text, name) { await F.addDoc(F.collection(fs, 'years', String(y), 'chat'), { dept, text, by: me(), name: name || '', at: F.serverTimestamp() }); }
+    };
+  }
+
+  window.ReqStore = { createLocal, createFirebase, uid };
+})();
