@@ -8,7 +8,9 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <script>/* 테마: 화면이 그려지기 전에 정해서 깜빡임 없이 */(function(){try{var t=localStorage.getItem('honam-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();</script>
-<link rel="stylesheet" href="css/style.css?v=19">
+<script src="data/firebase-config.js?v=2"></script>
+<script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honam-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
+<link rel="stylesheet" href="css/style.css?v=20">
 </head>
 <body>
 <div class="app">
@@ -37,6 +39,7 @@
       <button data-theme-set="dark" role="radio" title="다크"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
       <button data-theme-set="system" role="radio" title="시스템 설정 따라가기"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></svg></button>
     </div>
+    <span class="acct" id="acct" hidden><span id="acct-email"></span><button class="btn small ghost" id="acct-out">로그아웃</button></span>
     <button class="icon-btn gear" id="btn-settings" data-tab-go="settings" title="설정 (학교 정보 · 지침 · 초기화)" aria-label="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
     <button class="btn small" id="btn-save-file" title="작업 내용을 파일로 저장해 다른 PC에서도 이어서 작업">파일 저장</button>
     <label class="btn small" title="저장해 둔 작업파일 불러오기">불러오기<input type="file" id="file-load" accept=".json" hidden></label>
@@ -56,10 +59,19 @@
 
 <!-- 예산요구서 -->
 <section class="tab-panel" id="tab-requests">
+  <div class="req-switch" id="req-switch">
+    <div class="seg" role="tablist" aria-label="요구서 받는 방법">
+      <button data-req-mode="online" role="tab">온라인 요구서</button>
+      <button data-req-mode="offline" role="tab">엑셀 · 구글 시트</button>
+    </div>
+    <span class="muted small" id="req-switch-hint">선생님들이 학교 구글 계정으로 들어와 함께 써요. 쓰는 즉시 여기 모여요.</span>
+    <a class="btn small ghost" id="req-newwin" href="request.html" target="honam-request" title="요구서만 새 창으로 크게 열기">새 창</a>
+  </div>
+  <div class="req-online" id="req-online"><iframe id="req-frame" title="온라인 예산요구서" allow="clipboard-write"></iframe></div>
+  <div id="req-offline" hidden>
   <div class="page-head">
     <div><h2>부서별 예산요구서</h2><p class="hint">부서가 요구서를 내면 <b>제출 → 부서장 확인 → 확정</b> 순서로 처리합니다. 확정한 부서의 요구 내역은 잠겨서 실수로 바뀌지 않아요.</p></div>
     <div class="actions">
-      <a class="btn primary" href="request.html" target="honam-request" title="선생님들이 학교 구글 계정으로 로그인해 함께 쓰는 온라인 요구서">온라인 요구서 열기</a>
       <button class="btn" id="btn-export-req">엑셀 양식 받기</button>
       <button class="btn" id="btn-export-gsheet">구글 시트용 받기</button>
       <label class="btn">돌려받은 요구서 올리기<input type="file" id="file-req" accept=".xlsx" multiple hidden></label>
@@ -86,6 +98,7 @@
     <div class="card-head" style="margin-top:14px"><span></span><button class="btn small" id="btn-add-dept">+ 부서 추가</button></div>
     <div class="dept-table" id="dept-table"></div>
   </details>
+  </div>
 </section>
 
 <!-- 세입 -->
@@ -191,6 +204,27 @@
   </div>
 </div>
 
+<div class="gate" id="gate">
+  <div class="gate-card">
+    <img class="gate-logo" src="img/favicon.svg" alt="" aria-hidden="true">
+    <h2>본예산 편성 도우미</h2>
+    <p class="muted" id="gate-sub">학교 구글 계정으로 한 번만 로그인하면 편성 도우미와 예산요구서를 모두 쓸 수 있어요.</p>
+    <div id="gate-wait" class="gate-wait"><span class="spin" aria-hidden="true"></span><span id="gate-wait-msg">로그인 확인 중…</span></div>
+    <div id="gate-login" hidden>
+      <button class="btn primary wide" id="gate-google"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#fff" opacity=".85" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/></svg>구글 계정으로 로그인</button>
+      <div class="gate-or"><span>구글 로그인이 막혀 있으면</span></div>
+      <form id="gate-link" class="gate-link"><input type="email" id="gate-email" placeholder="학교 이메일 주소" autocomplete="email" required><button class="btn">로그인 링크 받기</button></form>
+    </div>
+    <div id="gate-denied" hidden>
+      <p class="gate-email" id="gate-denied-email"></p>
+      <p class="small" id="gate-denied-msg">행정실이 등록한 선생님만 들어올 수 있어요.</p>
+      <button class="btn" id="gate-other">다른 계정으로 로그인</button>
+    </div>
+    <p class="small gate-msg" id="gate-msg"></p>
+    <div id="gate-offline" hidden><button class="btn ghost small" id="gate-retry">다시 시도</button><button class="btn ghost small" id="gate-local" title="인터넷이 안 될 때 이 컴퓨터에 저장된 편성 자료만 봐요. 온라인 요구서는 쓸 수 없어요.">이 컴퓨터 자료로 계속</button></div>
+    <p class="muted small gate-foot">한 번 로그인하면 로그아웃할 때까지 이 컴퓨터에서 유지돼요. 함께 쓰는 컴퓨터라면 다 쓰고 오른쪽 위 <b>로그아웃</b>을 눌러 주세요.</p>
+  </div>
+</div>
 <div class="toast" id="toast" role="status"></div>
 <datalist id="dl-depts"></datalist>
 
@@ -205,6 +239,8 @@
 <script src="js/hwpx.js?v=18"></script>
 <script src="js/prevbudget.js?v=18"></script>
 <script src="js/reqform.js?v=18"></script>
-<script src="js/app.js?v=19"></script>
+<script src="js/app.js?v=20"></script>
+<script src="js/req/store.js?v=4"></script>
+<script src="js/gate.js?v=1"></script>
 </body>
 </html>

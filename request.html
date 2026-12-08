@@ -8,8 +8,8 @@
 <title>예산요구서 · 호남중 본예산</title>
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
-<link rel="stylesheet" href="css/style.css?v=18">
-<link rel="stylesheet" href="css/request.css?v=6">
+<link rel="stylesheet" href="css/style.css?v=20">
+<link rel="stylesheet" href="css/request.css?v=7">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -52,6 +52,7 @@
 </section>
 
 <main class="rq-main" id="rq-main" hidden>
+  <div class="rq-backdrop" id="rq-backdrop"></div>
   <div class="card rq-login" id="view-none" hidden><h2>담당 부서가 아직 없어요</h2><p>행정실에서 부서를 지정하면 여기에 요구서가 나타나요.</p></div>
   <!-- 부서 요구서 -->
   <section id="view-dept" hidden>
@@ -60,12 +61,14 @@
       <div class="rq-stats" id="dv-stats"></div>
       <div class="actions">
         <span class="undo-pair"><button class="btn" id="dv-undo" title="되돌리기 (Ctrl+Z)" disabled>↶ 되돌리기</button><button class="btn" id="dv-redo" title="다시 실행 (Ctrl+Shift+Z)" disabled>↷ 다시 실행</button></span>
-        <button class="btn" id="dv-add">+ 행 추가</button>
-        <button class="btn" id="dv-chat-btn" title="부서 대화방 열고 닫기">대화방<em class="badge" id="dv-chat-badge" hidden></em></button>
+        <button class="btn" id="dv-add" title="새 줄을 하나 더 만들어요 (마지막 칸에서 Enter도 돼요)">+ 줄 추가</button>
+        <button class="btn" id="dv-chat-btn" title="행정실과 주고받는 대화창을 열고 닫아요">행정실과 대화<em class="badge" id="dv-chat-badge" hidden></em></button>
         <button class="btn" id="dv-print">인쇄</button>
         <button class="btn primary" id="dv-submit">제출하기</button>
+        <button class="btn" id="dv-close" title="전체 현황으로 돌아가요 (Esc)">닫기 ×</button>
       </div>
     </div>
+    <div class="rq-guide" id="dv-guide"><span><b>①</b> <em>+ 줄 추가</em>를 눌러요</span><span><b>②</b> 무엇에 쓸지 적고 <em>단가·수량·횟수</em>만 넣어요. 금액은 저절로 계산돼요</span><span><b>③</b> 다 쓰면 <em>제출하기</em>를 눌러요</span></div>
     <div class="rq-note" id="dv-note" hidden></div>
     <div class="rq-body">
       <aside class="rq-subs card" id="dv-subs"></aside>
@@ -84,7 +87,7 @@
   <!-- 전체 현황 (행정실) -->
   <section id="view-all" hidden>
     <div class="rq-bar">
-      <div class="rq-title"><h2>전체 현황</h2><span class="muted small">부서별 요구가 실시간으로 모여요</span></div>
+      <div class="rq-title"><h2>전체 현황</h2><span class="muted small">부서별 요구가 실시간으로 모여요. 부서 줄을 누르면 상세보기가 열려요</span></div>
       <div class="rq-stats" id="av-stats"></div>
       <div class="actions">
         <button class="btn" id="av-seed" title="편성 도우미 세출 탭에서 부서를 정해 둔 작년 예산 행을 각 부서 요구서에 미리 넣어요. 선생님들은 바뀐 것만 고치면 돼요.">작년 예산으로 부서별 표 채우기</button>
@@ -140,7 +143,7 @@
 <script src="data/school-honam.js?v=16"></script>
 <script src="data/firebase-config.js?v=2"></script>
 <script src="js/req/core.js?v=2"></script>
-<script src="js/req/store.js?v=3"></script>
-<script src="js/req/app.js?v=6"></script>
+<script src="js/req/store.js?v=4"></script>
+<script src="js/req/app.js?v=7"></script>
 </body>
 </html>

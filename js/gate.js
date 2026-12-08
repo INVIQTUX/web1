@@ -1,0 +1,123 @@
+/* 편성 도우미 첫 화면 로그인 + 예산요구서 탭 안의 온라인 요구서
+ *  - 파이어베이스가 연결돼 있으면 한 번 로그인해야 편성 화면이 열려요.
+ *    같은 사이트라 로그인이 요구서(request.html)와 함께 쓰여서, 다시 로그인하지 않아요.
+ *  - 행정실(관리자)은 편성 도우미로, 선생님은 자기 부서 요구서로 바로 가요.
+ *  - 예산요구서 탭에는 온라인 요구서를 그대로 넣어 보여 줘요(request.html?embed=1). */
+(function () {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const params = new URLSearchParams(location.search);
+  const CFG_KEY = 'honam-req-fb';
+  const OWNER_KEY = 'honam-req-owner';
+  const MODE_KEY = 'honam-req-mode';
+  const html = document.documentElement;
+  const emu = params.get('emu');
+  const keep = (url) => (emu ? url + (url.includes('?') ? '&' : '?') + 'emu=' + encodeURIComponent(emu) : url);
+
+  function config() {
+    if (params.get('demo')) return null;
+    if (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey) return window.FIREBASE_CONFIG;
+    try { const c = JSON.parse(localStorage.getItem(CFG_KEY)); if (c && c.apiKey) return c; } catch (e) { /* 무시 */ }
+    return null;
+  }
+
+  /* ================= 로그인 ================= */
+  const cfg = config();
+  let store = null; let poll = null;
+  const part = (which) => { ['wait', 'login', 'denied'].forEach((k) => ($('#gate-' + k).hidden = k !== which)); };
+  const msg = (t) => ($('#gate-msg').textContent = t || '');
+  function lock() { html.classList.add('gated'); $('#acct').hidden = true; }
+  function open(u) {
+    html.classList.remove('gated');
+    $('#acct').hidden = false; $('#acct-email').textContent = u.email;
+    if (window.ReqEmbed && $('#tab-requests').classList.contains('active')) window.ReqEmbed.show();
+  }
+
+  async function startGate() {
+    if (!cfg || !window.ReqStore) { html.classList.remove('gated'); return; }
+    lock(); part('wait');
+    const slow = setTimeout(() => { $('#gate-wait-msg').textContent = '인터넷이 느리거나 끊겼어요…'; $('#gate-offline').hidden = false; }, 9000);
+    store = window.ReqStore.createFirebase(cfg, emu ? { emulator: { auth: emu.split(',')[0], firestore: emu.split(',')[1] } } : null);
+    try { await store.init(); } catch (e) {
+      clearTimeout(slow); part(null); $('#gate-offline').hidden = false;
+      msg('로그인 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'); return;
+    }
+    try { if (await store.completeLink()) msg(''); } catch (e) { msg('로그인 링크가 만료됐거나 잘못됐어요. 다시 받아 주세요.'); }
+    store.onAuth(async (u) => {
+      clearTimeout(slow); $('#gate-offline').hidden = true; clearInterval(poll);
+      if (!u) { lock(); part('login'); return; }
+      part('wait'); $('#gate-wait-msg').textContent = '등록된 계정인지 확인 중…';
+      let allow = null;
+      try {
+        allow = await store.getAllow(u.email);
+        if (!allow && localStorage.getItem(OWNER_KEY) === u.email) { allow = { name: u.name || '', depts: [], admin: true }; await store.setAllow(u.email, allow); }
+      } catch (e) { allow = null; }
+      if (allow && allow.admin) { part(null); msg(''); open(u); return; }
+      if (allow) { $('#gate-wait-msg').textContent = '부서 요구서로 가는 중…'; location.replace(keep('request.html')); return; }
+      lock(); part('denied');
+      $('#gate-denied-email').textContent = u.email;
+      store.requestAccess(u.name || '').then(() => ($('#gate-denied-msg').textContent = '행정실에 승인 요청을 보냈어요. 승인되면 이 화면이 저절로 바뀌어요.'), () => ($('#gate-denied-msg').textContent = '행정실에 이 이메일을 알려 주세요.'));
+      poll = setInterval(async () => { try { if (await store.getAllow(u.email)) { clearInterval(poll); location.reload(); } } catch (e) { /* 무시 */ } }, 15000);
+    });
+  }
+
+  $('#gate-google').onclick = () => store && store.signInGoogle().catch((e) => msg(/popup|cancel/i.test(e.code || '') ? '로그인 창이 닫혔어요. 다시 눌러 주세요.' : /unauthorized|disallowed|admin|policy|access/i.test((e.code || '') + (e.message || '')) ? '학교 계정에서 외부 로그인을 막아 두었어요. 아래 "로그인 링크 받기"를 써 주세요.' : '로그인하지 못했어요: ' + (e.code || e.message)));
+  $('#gate-link').onsubmit = (e) => {
+    e.preventDefault(); const em = $('#gate-email').value.trim().toLowerCase();
+    store.sendLink(em).then(() => msg(em + ' 로 로그인 링크를 보냈어요. 메일의 링크를 이 컴퓨터에서 눌러 주세요. 안 보이면 스팸함도 확인해 주세요.'), (er) => msg('링크를 보내지 못했어요: ' + (er.code || er.message)));
+  };
+  $('#gate-other').onclick = () => store.signOut();
+  $('#gate-retry').onclick = () => location.reload();
+  $('#gate-local').onclick = () => { html.classList.remove('gated'); setMode('offline'); };
+  $('#acct-out').onclick = () => { if (store) store.signOut().then(() => location.reload()); };
+
+  /* ================= 예산요구서 탭 안의 온라인 요구서 ================= */
+  const frame = $('#req-frame');
+  let frameYear = null;
+  const mode = () => { try { return localStorage.getItem(MODE_KEY) || 'online'; } catch (e) { return 'online'; } };
+  function setMode(m) {
+    try { localStorage.setItem(MODE_KEY, m); } catch (e) { /* 무시 */ }
+    document.querySelectorAll('[data-req-mode]').forEach((b) => { b.classList.toggle('on', b.dataset.reqMode === m); b.setAttribute('aria-selected', b.dataset.reqMode === m); });
+    $('#req-online').hidden = m !== 'online'; $('#req-offline').hidden = m === 'online';
+    $('#req-switch-hint').textContent = m === 'online' ? '선생님들이 학교 구글 계정으로 들어와 함께 써요. 쓰는 즉시 여기 모여요.' : '인터넷이 안 되거나 엑셀로 주고받을 때 써요.';
+    $('#req-newwin').hidden = m !== 'online';
+    if (m === 'online') load();
+  }
+  function load() {
+    if (html.classList.contains('gated')) return; // 로그인 뒤에 불러요(요구서도 같은 로그인을 써요)
+    const y = +($('#year-select') && $('#year-select').value) || frameYear || 2027;
+    if (frameYear === y && frame.src) { fit(); return; }
+    frameYear = y;
+    const q = new URLSearchParams({ embed: '1', y: String(y) });
+    if (params.get('demo')) q.set('demo', '1');
+    if (emu) q.set('emu', emu);
+    frame.src = 'request.html?' + q.toString();
+    $('#req-newwin').href = 'request.html?' + (params.get('demo') ? 'demo=1&' : '') + 'y=' + y;
+    fit();
+  }
+  // 화면 아래 끝까지 채우기
+  function fit() {
+    if ($('#req-online').hidden || !$('#tab-requests').classList.contains('active')) return;
+    const top = frame.getBoundingClientRect().top + window.scrollY;
+    const tabs = document.querySelector('.tabs'); const tb = tabs && getComputedStyle(tabs).position === 'fixed' && tabs.getBoundingClientRect().top > innerHeight / 2 ? tabs.offsetHeight : 0;
+    frame.style.height = Math.max(520, innerHeight - top - tb - 14) + 'px';
+  }
+  window.addEventListener('resize', fit);
+  document.querySelectorAll('[data-req-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.reqMode)));
+  // 요구서 안에서 보내는 신호: 상세 창 열림(바깥 흐리게), 다른 탭으로 가기
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data || !e.data.rq) return;
+    if (e.data.rq === 'modal') document.body.classList.toggle('rq-blur', !!e.data.open);
+    if (e.data.rq === 'tab') { const b = document.querySelector('#tabs [data-tab="' + e.data.tab + '"]'); if (b) b.click(); }
+  });
+  window.ReqEmbed = {
+    show(year) {
+      if (year && frameYear && +year !== frameYear) frameYear = null;
+      setMode(mode());
+      requestAnimationFrame(fit);
+    }
+  };
+  if ($('#tab-requests').classList.contains('active')) window.ReqEmbed.show();
+
+  startGate();
+})();

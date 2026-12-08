@@ -229,3 +229,30 @@ body.rq-page { min-height: 100vh; }
 .rq-help b { color: var(--text); font-weight: 600; margin-right: 4px; }
 .undo-pair { display: inline-flex; gap: 4px; }
 .undo-pair .btn:disabled { opacity: .4; cursor: default; }
+
+/* ---------- 요구서 색: 편성 도우미와 같은 모양, 강조색만 보라 계열 ---------- */
+body.rq-page { --blue: var(--req); --blue-2: var(--req); --blue-soft: var(--req-soft); }
+.rq-tabs button.on { color: var(--req); }
+
+/* ---------- 편성 도우미 안에 들어갔을 때 (?embed=1) ---------- */
+body.rq-embed { min-height: 0; background: var(--bg); }
+.rq-embed .rq-brand, .rq-embed #rq-year, .rq-embed .rq-user, .rq-embed #rq-out { display: none; }
+.rq-embed .rq-top { padding: 8px 14px; }
+.rq-embed .rq-main { padding: 10px 14px 18px; }
+
+/* ---------- 쉬운 안내 한 줄 ---------- */
+.rq-guide { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 0 0 10px; padding: 9px 14px; border-radius: 12px; background: var(--req-soft); font-size: 13px; }
+.rq-guide b { color: var(--req); }
+.rq-guide[hidden] { display: none; }
+
+/* ---------- 행정실: 부서 상세는 바깥이 흐려지는 창으로 ---------- */
+.rq-backdrop { display: none; }
+body.rq-sheet .rq-backdrop { display: block; position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, .22); -webkit-backdrop-filter: blur(12px) saturate(140%); backdrop-filter: blur(12px) saturate(140%); animation: fade .2s ease; }
+body.rq-sheet #view-dept { position: fixed; inset: 18px 18px 18px 18px; z-index: 81; overflow: auto; background: var(--bg); border-radius: 20px; padding: 14px 16px 18px; box-shadow: var(--shadow-lg), 0 0 0 1px var(--line); animation: sheet-in .22s ease; }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+#dv-close { display: none; }
+body.rq-sheet #dv-close { display: inline-flex; }
+body.rq-sheet { overflow: hidden; }
+#av-table tbody tr[data-d] { cursor: pointer; }
+#av-table tbody tr[data-d]:hover td { background: var(--req-soft); }
+@media (max-width: 760px) { body.rq-sheet #view-dept { inset: 6px; border-radius: 14px; padding: 10px; } }
