@@ -26,7 +26,7 @@
     user: null, allow: null, admin: false,
     config: null, rows: [], status: {}, chat: [], allowList: [], requests: [], reqErr: false,
     view: null, // 부서 id | 'all' | 'admin'
-    subFilter: '', pending: {}, wantFocus: null, unread: {}
+    subFilter: '', pending: {}, wantFocus: null, unread: {}, fold: new Set()
   };
   let guide = guideOf(st.year);
   let subs = C.subList(guide);
@@ -223,7 +223,6 @@
 
   /* ================= 부서 요구서 ================= */
   const COLS = [
-    { k: 's', h: '세부사업', cls: 'c-s', list: 'dl-subs', t: '어느 사업에 쓰는 돈인지 골라요 (칸을 누르면 목록이 나와요)' },
     { k: 'item', h: '세부항목', cls: 'c-item', area: true, t: '사업 안에서 무엇을 하는지 짧게 (예: 학년 체험학습)' },
     { k: 'basis', h: '산출내역', cls: 'c-basis', area: true, t: '무엇을 사거나 누구에게 주는지 (예: 버스 임차료). 이걸 보고 비목을 자동으로 골라요' },
     { k: 'price', h: '단가(원)', cls: 'c-num', num: true, t: '하나에 얼마인지' },
@@ -233,6 +232,117 @@
   const FIELDS = ['s', 'item', 'basis', 'price', 'qty', 'qtyU', 'cnt', 'cntU'];
   const val = (r, k) => { const p = st.pending[r.id]; return p && k in p ? p[k] : r[k]; };
   const merged = (r) => { const o = Object.assign({}, r, st.pending[r.id] || {}); return o; };
+
+  /* ---------------- 세부사업 박스와 줄 순서 ----------------
+   * 박스 = 세부사업. 새로 만든 박스는 g(박스 id), 예전 줄·작년 줄은 세부사업 이름으로 묶어요.
+   * 순서는 줄마다 order(소수 가능). 박스 순서 = 박스 안 가장 작은 order.
+   * 한 줄을 옮기면 그 줄 order만 이웃 사이 값으로 바꿔요(여럿이 동시에 고쳐도 서로 안 덮어써요). */
+  const byOrd = (a, b) => (a.order || 0) - (b.order || 0) || String(a.id).localeCompare(String(b.id));
+  const boxKey = (r) => r.g || (r.s ? 's:' + C.key(r.s) : '');
+  function boxesOf(rows) {
+    const m = new Map();
+    rows.forEach((r) => { const k = boxKey(r); let b = m.get(k); if (!b) m.set(k, (b = { key: k, name: '', rows: [], min: Infinity })); b.rows.push(r); b.min = Math.min(b.min, r.order || 0); if (!b.name && r.s) b.name = r.s; });
+    const list = [...m.values()]; list.forEach((b) => b.rows.sort(byOrd));
+    return list.sort((a, b) => (a.key === '' ? 1 : 0) - (b.key === '' ? 1 : 0) || a.min - b.min || a.key.localeCompare(b.key));
+  }
+  const deptBoxes = (id) => boxesOf(deptRows(id).map(merged));
+  const orderedRows = (id) => deptBoxes(id).flatMap((b) => b.rows);
+  const boxFields = (b) => (b.key === '' ? { s: '', g: null } : b.key.startsWith('s:') ? { s: b.name, g: null } : { s: b.name || '', g: b.key });
+  /** 줄 순서 저장: desired = 부서 전체 줄 id(보이는 순서), moved = 옮긴 줄, extra = 줄별 추가 변경(세부사업 이동) */
+  async function applyOrder(id, desired, moved, extra, label) {
+    extra = extra || {};
+    const cur = new Map(deptRows(id).map((r) => [r.id, r]));
+    const want = desired.join(',');
+    const sim = (ord) => boxesOf(desired.map((x) => Object.assign({}, cur.get(x), extra[x] || {}, { order: ord[x] }))).flatMap((b) => b.rows.map((r) => r.id)).join(',');
+    const ord = {}; desired.forEach((x) => (ord[x] = cur.get(x).order || 0));
+    const mv = new Set(moved);
+    // 1) 옮긴 줄만 앞뒤 줄 사이 값으로
+    for (let i = 0; i < desired.length;) {
+      if (!mv.has(desired[i])) { i++; continue; }
+      let j = i; while (j < desired.length && mv.has(desired[j])) j++;
+      const lo = i > 0 ? ord[desired[i - 1]] : null; const hi = j < desired.length ? ord[desired[j]] : null;
+      const n = j - i;
+      const a = lo != null ? lo : (hi != null ? hi - 1024 * (n + 1) : 0); const b = hi != null ? hi : a + 1024 * (n + 1);
+      for (let k = 0; k < n; k++) ord[desired[i + k]] = a + ((b - a) * (k + 1)) / (n + 1);
+      i = j;
+    }
+    let ok = sim(ord) === want;
+    for (let i = 1; ok && i < desired.length; i++) if (!(ord[desired[i]] - ord[desired[i - 1]] > 1e-7)) ok = false;
+    // 2) 안 되면 부서 전체 번호를 다시 매겨요
+    if (!ok) desired.forEach((x, i) => (ord[x] = (i + 1) * 1024));
+    const changes = [];
+    desired.forEach((x) => {
+      const r = cur.get(x); const patch = Object.assign({}, extra[x] || {});
+      if ((r.order || 0) !== ord[x]) patch.order = ord[x];
+      Object.keys(patch).forEach((k) => { if ((r[k] == null ? null : r[k]) === patch[k]) delete patch[k]; });
+      if (Object.keys(patch).length) changes.push([x, pick(r, Object.keys(patch)), patch]);
+    });
+    if (!changes.length) return;
+    // 화면 먼저 반영
+    changes.forEach(([x, , p2]) => Object.assign(cur.get(x), p2));
+    renderView();
+    if (label) pushHist({ label, rows: changes });
+    try { await store.updateRows(st.year, changes.map(([x, , p2]) => [x, p2])); saving(false); } catch (e) { fail(e); }
+  }
+  function moveRow(rowId, toKey, beforeId) {
+    const id = st.view; if (!editable(id)) return;
+    const boxes = deptBoxes(id);
+    const from = boxes.find((b) => b.rows.some((r) => r.id === rowId)); const to = boxes.find((b) => b.key === toKey);
+    if (!from || !to) return;
+    const row = from.rows.find((r) => r.id === rowId);
+    from.rows = from.rows.filter((r) => r.id !== rowId);
+    let at = beforeId ? to.rows.findIndex((r) => r.id === beforeId) : -1; if (at < 0) at = to.rows.length;
+    to.rows.splice(at, 0, row);
+    const desired = boxes.flatMap((b) => b.rows.map((r) => r.id));
+    const extra = from === to ? {} : { [rowId]: boxFields(to) };
+    if (from !== to && row.costAuto !== false && !row.cost) { const sg = suggest(Object.assign({}, row, boxFields(to))); if (sg && sg.cost) Object.assign(extra[rowId], { cost: sg.cost, costCheck: sg.check, costWhy: sg.why, costAuto: true }); }
+    applyOrder(id, desired, [rowId], extra, from === to ? '줄 순서 바꿈' : '줄을 다른 세부사업으로 옮김');
+  }
+  function moveBox(key, beforeKey) {
+    const id = st.view; if (!editable(id)) return;
+    const boxes = deptBoxes(id); const b = boxes.find((x) => x.key === key); if (!b || key === '') return;
+    const rest = boxes.filter((x) => x !== b);
+    let at = beforeKey != null ? rest.findIndex((x) => x.key === beforeKey) : -1; if (at < 0) at = rest.length;
+    // 미분류는 늘 맨 아래
+    const unk = rest.findIndex((x) => x.key === ''); if (unk >= 0 && at > unk) at = unk;
+    rest.splice(at, 0, b);
+    applyOrder(id, rest.flatMap((x) => x.rows.map((r) => r.id)), b.rows.map((r) => r.id), {}, '세부사업 순서 바꿈');
+  }
+  /** 키보드로 옮기기: 줄은 한 칸, 박스는 한 박스씩 */
+  function nudgeRow(rowId, dir) {
+    const boxes = deptBoxes(st.view); const bi = boxes.findIndex((b) => b.rows.some((r) => r.id === rowId)); if (bi < 0) return;
+    const b = boxes[bi]; const i = b.rows.findIndex((r) => r.id === rowId);
+    if (dir < 0) { if (i > 0) moveRow(rowId, b.key, b.rows[i - 1].id); else if (bi > 0) moveRow(rowId, boxes[bi - 1].key, null); else return; }
+    else { if (i < b.rows.length - 1) moveRow(rowId, b.key, b.rows[i + 2] ? b.rows[i + 2].id : null); else if (bi < boxes.length - 1) moveRow(rowId, boxes[bi + 1].key, boxes[bi + 1].rows[0] ? boxes[bi + 1].rows[0].id : null); else return; }
+  }
+  function nudgeBox(key, dir) {
+    const boxes = deptBoxes(st.view).filter((b) => b.key !== ''); const i = boxes.findIndex((b) => b.key === key); if (i < 0) return;
+    if (dir < 0 && i > 0) moveBox(key, boxes[i - 1].key);
+    if (dir > 0 && i < boxes.length - 1) moveBox(key, boxes[i + 2] ? boxes[i + 2].key : (deptBoxes(st.view).some((b) => b.key === '') ? '' : null));
+  }
+  async function renameBox(key, name) {
+    const id = st.view; if (!editable(id)) return;
+    const b = deptBoxes(id).find((x) => x.key === key); if (!b) return;
+    name = String(name || '').trim(); if (name === (b.name || '')) return;
+    const changes = b.rows.map((r) => {
+      const patch = { s: name };
+      if (key === '' && !name) return null;
+      if (r.costAuto !== false && !r.cost) { const sg = suggest(Object.assign({}, r, { s: name })); Object.assign(patch, { cost: sg.cost, costCheck: sg.check, costWhy: sg.why, costAuto: true }); }
+      return [r.id, pick(st.rows.find((x) => x.id === r.id) || r, Object.keys(patch)), patch];
+    }).filter(Boolean);
+    if (!changes.length) return;
+    pushHist({ label: '세부사업 이름 바꿈', rows: changes });
+    changes.forEach(([x, , p2]) => Object.assign(st.rows.find((r) => r.id === x) || {}, p2));
+    renderView();
+    try { await store.updateRows(st.year, changes.map(([x, , p2]) => [x, p2])); saving(false); } catch (e) { fail(e); }
+  }
+  async function delBox(key) {
+    const id = st.view; const b = deptBoxes(id).find((x) => x.key === key); if (!b || !editable(id)) return;
+    const changes = b.rows.map((r) => [r.id, { deleted: false }, { deleted: true }]);
+    pushHist({ label: '세부사업 지움', rows: changes });
+    try { await store.updateRows(st.year, changes.map(([x, , p2]) => [x, p2])); toast((b.name || '이 세부사업') + '의 줄 ' + b.rows.length + '개를 지웠어요.', { label: '되돌리기', fn: undoOp }); } catch (e) { fail(e); }
+  }
+  const newBoxKey = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
   function renderDept(id) {
     const d = depts().find((x) => x.id === id) || { name: id };
@@ -244,22 +354,25 @@
     $('#dv-status').textContent = STATUS[s][0]; $('#dv-status').className = 'pill ' + STATUS[s][1];
     $('#dv-stats').innerHTML = stat(fmt(total), '요구액(원)') + stat(fmt(prev), '작년(원)') + stat('<span class="' + (total - prev > 0 ? 'up' : total - prev < 0 ? 'down' : '') + '">' + (total - prev > 0 ? '+' : '') + fmt(total - prev) + '</span>', '작년보다') + stat(rows.length, '줄');
     $('#dv-add').disabled = !can;
+    $('#dv-add').textContent = '+ 세부사업 추가';
     $('#dv-submit').textContent = s === 'draft' ? '제출하기' : s === 'submitted' ? '제출 취소' : '확정됨';
     $('#dv-submit').disabled = s === 'confirmed' && !st.admin;
     $('#dv-submit').className = 'btn ' + (s === 'draft' ? 'primary' : '');
     const note = $('#dv-note');
     note.hidden = s === 'draft';
     note.innerHTML = s === 'submitted' ? '제출했어요. 행정실이 확인 중이에요. 고칠 게 있으면 <b>제출 취소</b>를 누르세요.' + (st.admin ? ' (행정실은 그대로 고칠 수 있어요)' : '') : s === 'confirmed' ? '행정실이 확정해서 잠겼어요. 바꿀 게 있으면 대화방에 남겨 주세요.' : '';
-    // 세부사업 목록
-    const bySub = {}; rows.forEach((r) => { const k = r.s || '(세부사업 미입력)'; (bySub[k] = bySub[k] || { n: 0, t: 0, p: 0 }); bySub[k].n++; bySub[k].t += amt(r); bySub[k].p += +r.prev || 0; });
-    $('#dv-subs').innerHTML = '<button class="' + (st.subFilter ? '' : 'on') + '" data-sub=""><span>전체</span><b>' + fmt(total) + '</b></button>' +
-      Object.entries(bySub).map(([k, v]) => '<button class="' + (st.subFilter === k ? 'on' : '') + '" data-sub="' + esc(k) + '"><span>' + esc(k) + '</span><b>' + fmt(v.t) + '</b>' + (v.p !== v.t ? '<small class="' + (v.t > v.p ? 'up' : 'down') + '">' + (v.t > v.p ? '+' : '') + fmt(v.t - v.p) + '</small>' : '') + '</button>').join('');
+    // 세부사업 박스(왼쪽 목록은 바로 가기)
+    const boxes = boxesOf(rows);
+    const bName = (b) => (b.key === '' ? '미분류' : b.name || '(이름 없음)');
+    const bSum = (b) => b.rows.reduce((a, r) => a + amt(r), 0); const bPrev = (b) => b.rows.reduce((a, r) => a + (+r.prev || 0), 0);
+    $('#dv-subs').innerHTML = '<button data-sub=""><span>전체</span><b>' + fmt(total) + '</b></button>' +
+      boxes.map((b) => { const t = bSum(b); const p0 = bPrev(b); return '<button data-sub="' + esc(b.key) + '"><span>' + esc(bName(b)) + '</span><b>' + fmt(t) + '</b>' + (p0 !== t ? '<small class="' + (t > p0 ? 'up' : 'down') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</button>'; }).join('');
     // 표
-    const shown = st.subFilter ? rows.filter((r) => (r.s || '(세부사업 미입력)') === st.subFilter) : rows;
+    const shown = boxes.flatMap((b) => (st.fold.has(b.key) ? [] : b.rows));
     const costOpts = guide.cost.filter((c) => c.pri !== false);
     const groups = {}; costOpts.forEach((c) => { const g = (c.group || '').replace(/^\w+\s*/, ''); (groups[g] = groups[g] || []).push(c.name); });
     const costSelect = (r) => '<select data-k="cost"' + (can ? '' : ' disabled') + '><option value="">비목 선택</option>' + Object.entries(groups).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === r.cost ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (r.cost && !costOpts.some((c) => c.name === r.cost) ? '<option selected>' + esc(r.cost) + '</option>' : '') + '</select>';
-    const head = '<thead><tr><th class="c-no">#</th>' + COLS.map((c) => '<th class="' + c.cls + '" title="' + esc(c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : c.h) + '</th>').join('') + '<th class="c-amt" title="단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요">요구금액</th><th class="c-cost" title="회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요">원가통계비목</th><th class="c-prev">작년</th><th class="c-x"></th></tr></thead>';
+    const head = '<thead><tr><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요">#</th>' + COLS.map((c) => '<th class="' + c.cls + '" title="' + esc(c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : c.h) + '</th>').join('') + '<th class="c-amt" title="단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요">요구금액</th><th class="c-cost" title="회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요">원가통계비목</th><th class="c-prev">작년</th><th class="c-x"></th></tr></thead>';
     const rowHtml = (r, i) => {
       const bad = C.problems(r); const a = amt(r); const diff = a - (+r.prev || 0);
       const cell = (c) => {
@@ -270,19 +383,32 @@
         return '<td class="' + c.cls + (bad.includes(c.k) && r.touched ? ' bad' : '') + '">' + (u ? '<div class="pair">' + inp + u + '</div>' : inp) + '</td>';
       };
       const chip = !r.cost ? (r.s || r.item || r.basis ? '<span class="tag need" title="작년 예산과 표준안에서 비목을 찾지 못했어요. 골라 주세요.">확인 필요</span>' : '') : r.cost ? (r.costCheck ? '<span class="tag check" title="' + esc(r.costWhy || '') + '">확인</span>' : r.costAuto !== false ? '<span class="tag auto" title="' + esc(r.costWhy || '') + '">자동</span>' : '') : '';
-      return '<tr data-id="' + r.id + '" class="' + (r.need ? 'need' : '') + '"><td class="c-no">' + (i + 1) + '</td>' + COLS.map(cell).join('') +
+      return '<tr data-id="' + r.id + '" class="' + (r.need ? 'need' : '') + '"><td class="c-no">' + (can ? '<span class="grip" data-grip="row" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>' : '') + '<span class="no">' + (i + 1) + '</span></td>' + COLS.map(cell).join('') +
         '<td class="c-amt num"><b>' + fmt(a) + '</b>' + (r.prev || diff ? '<small class="' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '+' : '') + fmt(diff) + '</small>' : '') + '</td>' +
         '<td class="c-cost"><div class="pair">' + costSelect(r) + chip + '</div></td>' +
         '<td class="c-prev num"' + (r.prevF ? ' title="' + esc('작년 산출식: ' + r.prevF) + '"' : '') + '>' + (r.prev ? fmt(r.prev) : '') + (r.need ? '<small class="bad-text">다시 입력</small>' : '') + '</td>' +
         '<td class="c-x">' + (can ? '<button class="icon" data-act="del" title="이 줄 지우기">×</button>' : '') + '</td></tr>';
     };
-    const foot = '<tr><td></td><td colspan="6">합계' + (st.subFilter ? ' (' + esc(st.subFilter) + ')' : '') + '</td><td class="num"><b>' + fmt(shown.reduce((x, r) => x + amt(r), 0)) + '</b></td><td></td><td class="num">' + fmt(shown.reduce((x, r) => x + (+r.prev || 0), 0)) + '</td><td></td></tr>';
+    const foot = '<tr><td></td><td colspan="5">합계</td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td class="num">' + fmt(prev) + '</td><td></td></tr>';
+    const boxHead = (b) => { const t = bSum(b); const p0 = bPrev(b); const f = st.fold.has(b.key);
+      return '<tr class="box-head" data-box="' + esc(b.key) + '"><td class="c-no">' + (can && b.key !== '' ? '<span class="grip" data-grip="box" tabindex="0" title="끌어서 세부사업 순서 바꾸기 (Alt+↑↓)" aria-label="세부사업 순서 바꾸기">⋮⋮</span>' : '') + '</td>' +
+        '<td colspan="5"><div class="box-title"><button class="fold-btn" data-act="fold" title="' + (f ? '펼치기' : '접기') + '" aria-expanded="' + !f + '">' + (f ? '▸' : '▾') + '</button>' +
+        (b.key === '' ? '<span class="box-label">미분류</span><input class="box-name" data-box-name value="" placeholder="세부사업을 정하면 이 줄들이 그 박스로 옮겨져요" list="dl-subs"' + (can ? '' : ' disabled') + '>'
+          : '<span class="box-label">세부사업</span><input class="box-name" data-box-name value="' + esc(b.name) + '" placeholder="세부사업 이름을 고르거나 적어요" list="dl-subs"' + (can ? '' : ' disabled') + '>') +
+        '<span class="muted small">' + b.rows.length + '줄</span></div></td>' +
+        '<td class="c-amt num"><b>' + fmt(t) + '</b>' + (p0 || t ? '<small class="' + (t > p0 ? 'up' : t < p0 ? 'down' : '') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</td><td></td>' +
+        '<td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td class="c-x">' + (can ? '<button class="icon" data-act="del-box" title="이 세부사업과 줄을 모두 지우기">×</button>' : '') + '</td></tr>'; };
+    const boxAdd = (b) => (can && !st.fold.has(b.key) ? '<tr class="box-add" data-box="' + esc(b.key) + '"><td></td><td colspan="9"><button class="btn small ghost" data-act="add-item">+ 세부항목 추가</button></td></tr>' : '');
+    const body = () => boxes.map((b) => '<tbody class="box' + (st.fold.has(b.key) ? ' folded' : '') + (b.key === '' ? ' unk' : '') + '" data-box="' + esc(b.key) + '">' + boxHead(b) + (st.fold.has(b.key) ? '' : b.rows.map((r, i) => rowHtml(r, i)).join('')) + boxAdd(b) + '</tbody>').join('') +
+      (can ? '<tbody class="box-new"><tr><td></td><td colspan="9"><button class="btn primary" data-act="add-box">+ 세부사업 추가</button><span class="muted small"> 세부사업마다 박스가 생기고, 그 안에서 세부항목 줄을 늘려요</span></td></tr></tbody>' : '');
     const grid = $('#dv-grid');
-    const sig = id + '|' + can + '|' + st.subFilter + '|' + shown.map((r) => r.id).join(',');
+    const sig = id + '|' + can + '|' + boxes.map((b) => b.key + (st.fold.has(b.key) ? '~' : '') + ':' + b.rows.map((r) => r.id).join(',')).join('|');
     const active = document.activeElement && document.activeElement.closest && document.activeElement.closest('#dv-grid tr[data-id]') ? document.activeElement : null;
-    if (grid.dataset.sig === sig && shown.length) {
+    if (grid.dataset.sig === sig && boxes.length) {
       // 행 구성이 그대로면 바뀐 행만 고친다. 입력 중인 칸은 건드리지 않는다
-      shown.forEach((r, i) => {
+      const idx = {}; boxes.forEach((b) => b.rows.forEach((r, i) => (idx[r.id] = i)));
+      shown.forEach((r) => {
+        const i = idx[r.id];
         const tr = $('tr[data-id="' + r.id + '"]', grid); if (!tr) return;
         const html = rowHtml(r, i);
         if (tr._html === html) return;
@@ -299,21 +425,32 @@
         });
         tr.className = nt.className; tr._html = html;
       });
+      // 박스 머리: 이름(입력 중 아니면)·합계
+      boxes.forEach((b) => {
+        const tr = $('tr.box-head[data-box="' + CSS.escape(b.key) + '"]', grid); if (!tr) return;
+        const tmp = document.createElement('tbody'); tmp.innerHTML = boxHead(b); const nt = tmp.firstChild;
+        [6, 8].forEach((j) => { if (tr.children[j] && tr.children[j].innerHTML !== nt.children[j].innerHTML) tr.children[j].innerHTML = nt.children[j].innerHTML; });
+        const ni = $('.box-name', tr); if (ni && ni !== active && document.activeElement !== ni && b.key !== '' && ni.value !== b.name) ni.value = b.name;
+        const cnt = $('.box-title .muted', tr); if (cnt) cnt.textContent = b.rows.length + '줄';
+      });
       growAll(grid);
       $('tfoot', grid).innerHTML = foot;
     } else {
       const focus = active ? { id: active.closest('tr').dataset.id, k: active.dataset.k, s: active.selectionStart } : null;
-      grid.innerHTML = head + (shown.length ? '<tbody>' + shown.map(rowHtml).join('') + '</tbody>' : '<tbody><tr><td colspan="11" class="empty-note">' + (can ? '아직 쓴 내용이 없어요. <b>+ 줄 추가</b>를 누르거나 엑셀에서 복사해 붙여 넣으세요.' : '요구 내역이 없어요.') + '</td></tr></tbody>') + '<tfoot>' + foot + '</tfoot>';
-      $$('tr[data-id]', grid).forEach((tr, i) => (tr._html = rowHtml(shown[i], i)));
+      grid.innerHTML = head + (boxes.length ? body() : '<tbody><tr><td colspan="10" class="empty-note">' + (can ? '<button class="btn primary big" data-act="add-box">+ 세부사업 추가</button><p>먼저 세부사업을 하나 만들고, 그 안에서 <b>+ 세부항목 추가</b>로 줄을 늘려요.</p>' : '요구 내역이 없어요.') + '</td></tr></tbody>') + '<tfoot>' + foot + '</tfoot>';
+      const idx2 = {}; boxes.forEach((b) => b.rows.forEach((r, i) => (idx2[r.id] = [r, i])));
+      $$('tr[data-id]', grid).forEach((tr) => { const x = idx2[tr.dataset.id]; if (x) tr._html = rowHtml(x[0], x[1]); });
       grid.dataset.sig = sig;
       growAll(grid);
       const want = st.wantFocus || focus;
-      if (want) {
+      if (want && want.id) {
         const el = $('tr[data-id="' + want.id + '"] [data-k="' + want.k + '"]', grid);
         if (el) { el.focus(); if (want.s != null) try { el.setSelectionRange(want.s, want.s); } catch (e) { /* 무시 */ } }
       }
     }
-    if (st.wantFocus) { const el = $('tr[data-id="' + st.wantFocus.id + '"] [data-k="' + st.wantFocus.k + '"]', grid); if (el) { el.focus(); st.wantFocus = null; } }
+    if (st.wantFocus && st.wantFocus.box != null) { const el = $('tr.box-head[data-box="' + CSS.escape(st.wantFocus.box) + '"] .box-name', grid); if (el) { el.focus(); st.wantFocus = null; } }
+    if (st.wantFocus && st.wantFocus.grip) { const el = $('tr[data-id="' + st.wantFocus.grip + '"] [data-k="item"]', grid); if (el) { el.focus(); st.wantFocus = null; } }
+    if (st.wantFocus && st.wantFocus.id) { const el = $('tr[data-id="' + st.wantFocus.id + '"] [data-k="' + st.wantFocus.k + '"]', grid); if (el) { el.focus(); st.wantFocus = null; } }
   }
   const stat = (v, l) => '<div class="rq-stat"><b>' + v + '</b><span>' + l + '</span></div>';
 
@@ -369,13 +506,38 @@
   }
   function flushAll() { Object.keys(st.pending).forEach((id) => { clearTimeout(timers[id]); flush(id); }); }
 
-  async function addRows(list, focusK) {
+  /** 줄 추가. boxKey: 넣을 세부사업 박스(없으면 마지막 박스), afterId: 이 줄 바로 아래에 */
+  async function addRows(list, focusK, boxKey, afterId) {
+    const id = st.view; if (!editable(id)) return [];
+    const boxes = deptBoxes(id);
+    let b = boxKey != null ? boxes.find((x) => x.key === boxKey) : null;
+    if (!b && boxKey == null) b = boxes.filter((x) => x.key !== '').slice(-1)[0] || boxes.slice(-1)[0];
+    const flat = boxes.flatMap((x) => x.rows);
+    let lo; let hi;
+    if (b && b.rows.length) {
+      const at = afterId ? b.rows.findIndex((r) => r.id === afterId) : b.rows.length - 1;
+      const last = b.rows[at < 0 ? b.rows.length - 1 : at];
+      lo = last.order || 0; const nx = flat[flat.indexOf(last) + 1]; hi = nx ? nx.order || 0 : null;
+      if (hi != null && !(hi > lo)) hi = null;
+    } else { lo = Math.max(0, ...flat.map((r) => r.order || 0)); hi = null; }
+    const n = (list || [{}]).length;
+    const ordAt = (k) => (hi != null ? lo + ((hi - lo) * (k + 1)) / (n + 1) : lo + 1024 * (k + 1));
+    const bf = b ? boxFields(b) : { s: '', g: null };
+    const base = Object.assign({ dept: id, item: '', basis: '', price: null, qty: null, qtyU: '명', cnt: 1, cntU: '회', cost: '', costAuto: true, prev: 0, deleted: false }, bf);
+    const rows = (list || [{}]).map((o, k) => { const r = Object.assign({}, base, o, { order: ordAt(k) }); if (r.s || r.item || r.basis) { const sg = suggest(r); if (r.costAuto !== false && !o.cost) Object.assign(r, { cost: sg.cost, costCheck: sg.check, costWhy: sg.why }); } return r; });
+    try { const ids = await store.addRows(st.year, rows); pushHist({ label: '줄 추가', rows: ids.map((x) => [x, { deleted: true }, { deleted: false }]) }); if (focusK !== false) st.wantFocus = { id: ids[0], k: focusK || 'item' }; renderView(); saving(false); return ids; } catch (e) { fail(e); return []; }
+  }
+  /** 세부사업 박스 만들기: 빈 줄 하나와 함께, 이름 칸에 바로 커서 */
+  async function addBox() {
     const id = st.view; if (!editable(id)) return;
-    let order = Math.max(0, ...deptRows(id).map((r) => r.order || 0));
-    const last = deptRows(id).slice(-1)[0];
-    const base = { dept: id, s: st.subFilter && st.subFilter !== '(세부사업 미입력)' ? st.subFilter : last ? last.s : '', item: '', basis: '', price: null, qty: null, qtyU: '명', cnt: 1, cntU: '회', cost: '', costAuto: true, prev: 0, deleted: false };
-    const rows = (list || [{}]).map((o) => { order += 1; const r = Object.assign({}, base, o, { order }); if (r.s || r.item || r.basis) { const sg = suggest(r); if (r.costAuto !== false && !o.cost) Object.assign(r, { cost: sg.cost, costCheck: sg.check, costWhy: sg.why }); } return r; });
-    try { const ids = await store.addRows(st.year, rows); pushHist({ label: '줄 추가', rows: ids.map((x) => [x, { deleted: true }, { deleted: false }]) }); if (focusK !== false) st.wantFocus = { id: ids[0], k: focusK || (base.s ? 'item' : 's') }; renderView(); saving(false); return ids; } catch (e) { fail(e); return []; }
+    const flat = orderedRows(id); const unk = deptBoxes(id).find((b) => b.key === '');
+    const real = flat.filter((r) => boxKey(r) !== '');
+    const lo = real.length ? Math.max(...real.map((r) => r.order || 0)) : 0;
+    const hiRow = unk && unk.rows.length ? Math.min(...unk.rows.map((r) => r.order || 0)) : null;
+    const key = newBoxKey();
+    const order = hiRow != null && hiRow > lo ? (lo + hiRow) / 2 : lo + 1024;
+    const r = { dept: id, g: key, s: '', item: '', basis: '', price: null, qty: null, qtyU: '명', cnt: 1, cntU: '회', cost: '', costAuto: true, prev: 0, deleted: false, order };
+    try { const ids = await store.addRows(st.year, [r]); pushHist({ label: '세부사업 추가', rows: ids.map((x) => [x, { deleted: true }, { deleted: false }]) }); st.fold.delete(key); st.wantFocus = { box: key }; renderView(); saving(false); } catch (e) { fail(e); }
   }
 
   function delRow(id) {
@@ -390,10 +552,11 @@
     if (!t || !/[\t\n]/.test(t.trim())) return;
     const input = e.target; const tr = input.closest('tr[data-id]'); if (!tr) return;
     e.preventDefault();
-    const order = ['s', 'item', 'basis', 'price', 'qty', 'cnt'];
+    const order = ['item', 'basis', 'price', 'qty', 'cnt'];
     let start = order.indexOf(input.dataset.k); if (start < 0) start = 0;
     const lines = t.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((l) => l.split('\t'));
-    const rows = deptRows(st.view); const at = rows.findIndex((r) => r.id === tr.dataset.id);
+    const box = deptBoxes(st.view).find((b) => b.rows.some((r) => r.id === tr.dataset.id)) || { key: null, rows: [] };
+    const rows = box.rows; const at = rows.findIndex((r) => r.id === tr.dataset.id);
     const toFields = (cells) => {
       const o = {};
       cells.forEach((c, j) => {
@@ -410,7 +573,7 @@
       if (r) Object.entries(f).forEach(([k, v]) => edit(r.id, k, v)); else extra.push(f);
     });
     Object.keys(st.pending).forEach((id) => { clearTimeout(timers[id]); flush(id); });
-    if (extra.length) addRows(extra, false);
+    if (extra.length) addRows(extra, false, box.key, rows[rows.length - 1] && rows[rows.length - 1].id);
     toast(lines.length + '줄을 붙여 넣었어요.');
   }
 
@@ -472,10 +635,10 @@
   /* ---------------- 인쇄 ---------------- */
   function printHtml(id, approval) {
     const d = depts().find((x) => x.id === id) || { name: id };
-    const rows = deptRows(id); const s = statusOf(id);
+    const rows = orderedRows(id); const s = statusOf(id);
     const boxes = String(approval || '').split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
     const total = rows.reduce((a, r) => a + amt(r), 0); const prev = rows.reduce((a, r) => a + (+r.prev || 0), 0);
-    const bySub = []; rows.forEach((r) => { let g = bySub.find((x) => x.s === r.s); if (!g) bySub.push((g = { s: r.s, rows: [] })); g.rows.push(r); });
+    const bySub = deptBoxes(id).map((b) => ({ s: b.key === '' ? '(미분류)' : b.name, rows: b.rows }));
     const sign = (v) => (v > 0 ? '+' : '') + fmt(v);
     return '<div class="pp' + (s === 'draft' ? ' draft' : '') + '">' +
       '<div class="pp-top"><div><h1>' + st.year + '학년도 본예산 세출 예산요구서</h1><p>' + esc(school.name || '') + ' · ' + esc(d.name) + (d.head ? ' · 부서장 ' + esc(d.head) : '') + ' · ' + new Date().toLocaleDateString('ko-KR') + '</p></div>' +
@@ -588,7 +751,7 @@
       const g = suggest(r); if (g && g.cost) fills.push([r.id, { cost: g.cost, costAuto: true, costCheck: !!g.check, costWhy: g.why || '' }]);
     });
     if (!list.length && !fills.length) { toast('이미 다 채워져 있어요. 새로 넣을 줄이 없어요' + (noDept ? ' (부서를 안 정한 ' + noDept + '줄은 건너뜀)' : '') + '.'); return; }
-    const order = {}; list.forEach((r) => { order[r.dept] = (order[r.dept] || Math.max(0, ...deptRows(r.dept).map((x) => x.order || 0))) + 1; r.order = order[r.dept]; });
+    const order = {}; list.forEach((r) => { order[r.dept] = (order[r.dept] || Math.max(0, ...deptRows(r.dept).map((x) => x.order || 0))) + 1024; r.order = order[r.dept]; });
     try {
       if (list.length) await store.addRows(st.year, list);
       for (const [id, patch] of fills) await store.updateRow(st.year, id, patch);
@@ -633,7 +796,7 @@
   // 편성 도우미(index.html)로 보내기: 같은 사이트 브라우저 저장소를 통해 넘기고, 편성 도우미가 열릴 때 반영
   function sendToAdmin() {
     flushAll();
-    const rows = st.rows.filter(live).map((r) => ({ id: r.id, srcId: r.srcId || '', dept: deptName(r.dept), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), price: C.num(r.price), qty: C.num(r.qty), qtyU: r.qtyU || '', cnt: C.num(r.cnt), cntU: r.cntU || '', amount: amt(r), prev: +r.prev || 0 }));
+    const rows = depts().flatMap((d) => orderedRows(d.id)).concat(st.rows.filter((r) => live(r) && !depts().some((d) => d.id === r.dept))).map((r, i) => ({ seq: i, id: r.id, srcId: r.srcId || '', dept: deptName(r.dept), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), price: C.num(r.price), qty: C.num(r.qty), qtyU: r.qtyU || '', cnt: C.num(r.cnt), cntU: r.cntU || '', amount: amt(r), prev: +r.prev || 0 }));
     const deleted = st.rows.filter((r) => r.deleted && r.srcId).map((r) => r.srcId);
     const status = {}; depts().forEach((d) => (status[d.name] = statusOf(d.id)));
     localStorage.setItem(HANDOFF_KEY, JSON.stringify({ year: st.year, at: new Date().toISOString(), rows, deleted, status, heads: depts().map((d) => ({ name: d.name, head: d.head || '' })) }));
@@ -720,6 +883,56 @@
     return out.join('');
   }
 
+  /* ---------------- 끌어서 순서 바꾸기 (마우스·터치) ---------------- */
+  function bindDrag(grid) {
+    let d = null;
+    const line = document.createElement('div'); line.className = 'drop-line'; line.hidden = true; document.body.appendChild(line);
+    const scroller = () => (document.body.classList.contains('rq-sheet') ? $('#view-dept') : document.scrollingElement);
+    const showLine = (y, x0, w) => { line.hidden = false; line.style.top = (y - 1) + 'px'; line.style.left = x0 + 'px'; line.style.width = w + 'px'; };
+    function target(y) {
+      const gr = grid.getBoundingClientRect();
+      if (d.kind === 'row') {
+        const trs = $$('tr[data-id]', grid).filter((t) => t.dataset.id !== d.id);
+        for (const t of trs) { const r = t.getBoundingClientRect(); if (y < r.top + r.height / 2) return { box: t.closest('tbody').dataset.box, before: t.dataset.id, y: r.top, x: gr.left, w: gr.width }; }
+        // 박스 머리 위(접힌 박스 포함)·박스 끝
+        const heads = $$('tbody.box', grid);
+        for (let i = heads.length - 1; i >= 0; i--) { const r = heads[i].getBoundingClientRect(); if (y >= r.top) { const add = $('tr.box-add', heads[i]) || heads[i].lastElementChild; return { box: heads[i].dataset.box, before: null, y: add.getBoundingClientRect().top, x: gr.left, w: gr.width }; } }
+        return null;
+      }
+      const bs = $$('tbody.box', grid).filter((t) => t.dataset.box !== d.key && t.dataset.box !== '');
+      for (const t of bs) { const r = t.getBoundingClientRect(); if (y < r.top + r.height / 2) return { before: t.dataset.box, y: r.top, x: gr.left, w: gr.width }; }
+      const all = $$('tbody.box', grid).filter((t) => t.dataset.box !== '' && t.dataset.box !== d.key); const last = all[all.length - 1];
+      const unk = $('tbody.box.unk', grid);
+      return { before: unk ? '' : null, y: last ? last.getBoundingClientRect().bottom : gr.top, x: gr.left, w: gr.width };
+    }
+    let raf = 0;
+    function autoScroll() {
+      if (!d) return;
+      const sc = scroller(); const top = document.body.classList.contains('rq-sheet') ? $('#view-dept').getBoundingClientRect().top + 60 : 40;
+      const v = d.y < top + 40 ? -14 : d.y > innerHeight - 50 ? 14 : 0;
+      if (v) { sc.scrollTop += v; move(d.y); }
+      raf = requestAnimationFrame(autoScroll);
+    }
+    function move(y) { d.y = y; d.t = target(y); if (d.t) showLine(d.t.y, d.t.x, d.t.w); else line.hidden = true; }
+    grid.addEventListener('pointerdown', (e) => {
+      const g = e.target.closest('.grip'); if (!g || e.button > 0) return;
+      e.preventDefault(); flushAll();
+      const tr = g.closest('tr');
+      d = g.dataset.grip === 'box' ? { kind: 'box', key: tr.dataset.box, el: tr.closest('tbody') } : { kind: 'row', id: tr.dataset.id, el: tr };
+      d.el.classList.add('dragging'); document.body.classList.add('rq-dragging');
+      try { g.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
+      move(e.clientY); raf = requestAnimationFrame(autoScroll);
+      const mv = (ev) => move(ev.clientY);
+      const up = () => {
+        g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
+        cancelAnimationFrame(raf); line.hidden = true; d.el.classList.remove('dragging'); document.body.classList.remove('rq-dragging');
+        const t = d.t; const x = d; d = null; if (!t) return;
+        if (x.kind === 'row') moveRow(x.id, t.box, t.before); else moveBox(x.key, t.before);
+      };
+      g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+    });
+  }
+
   /* ---------------- 이벤트 ---------------- */
   function bind() {
     window.addEventListener('hashchange', () => { if (st.config) route(); });
@@ -746,17 +959,40 @@
       flush(tr.dataset.id);
     });
     grid.addEventListener('keydown', (e) => {
+      // Alt+↑↓: 줄(또는 세부사업 박스) 순서 바꾸기
+      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.isComposing) {
+        const dir = e.key === 'ArrowUp' ? -1 : 1;
+        const head = e.target.closest('tr.box-head'); const tr = e.target.closest('tr[data-id]');
+        if (head) { e.preventDefault(); flushAll(); const k = head.dataset.box; st.wantFocus = { box: k }; nudgeBox(k, dir); return; }
+        if (tr) { e.preventDefault(); flushAll(); const rid = tr.dataset.id; const kk = e.target.dataset.k || 'item'; st.wantFocus = { id: rid, k: kk }; nudgeRow(rid, dir); return; }
+      }
       if (e.key !== 'Enter' || e.isComposing) return;
+      if (e.target.classList.contains('box-name')) { e.preventDefault(); e.target.blur(); return; }
       const inp = e.target; const tr = inp.closest('tr[data-id]'); if (!tr) return;
       e.preventDefault();
       const next = tr.nextElementSibling;
       if (next && next.dataset.id) { const el = $('[data-k="' + inp.dataset.k + '"]', next); if (el) el.focus(); }
-      else { flush(tr.dataset.id); addRows([{ s: (st.rows.find((r) => r.id === tr.dataset.id) || {}).s || '' }], inp.dataset.k === 's' ? 's' : 'item'); }
+      else { flush(tr.dataset.id); addRows([{}], 'item', tr.closest('tbody').dataset.box, tr.dataset.id); }
     });
     grid.addEventListener('paste', paste);
-    grid.addEventListener('click', (e) => { const b = e.target.closest('button[data-act="del"]'); if (b) delRow(b.closest('tr').dataset.id); });
-    $('#dv-subs').addEventListener('click', (e) => { const b = e.target.closest('button[data-sub]'); if (b) { st.subFilter = b.dataset.sub; renderView(); } });
-    $('#dv-add').onclick = () => addRows();
+    grid.addEventListener('change', (e) => { if (e.target.classList.contains('box-name')) renameBox(e.target.closest('tr').dataset.box, e.target.value); });
+    grid.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-act]'); if (!b) return;
+      const act = b.dataset.act; const key = b.closest('[data-box]') ? b.closest('[data-box]').dataset.box : null;
+      if (act === 'del') delRow(b.closest('tr').dataset.id);
+      else if (act === 'add-box') addBox();
+      else if (act === 'add-item') addRows([{}], 'item', key);
+      else if (act === 'fold') { if (st.fold.has(key)) st.fold.delete(key); else st.fold.add(key); renderView(); }
+      else if (act === 'del-box') { const bx = deptBoxes(st.view).find((x) => x.key === key); if (bx && confirm((bx.name || '이 세부사업') + '의 줄 ' + bx.rows.length + '개를 모두 지울까요? (되돌리기로 살릴 수 있어요)')) delBox(key); }
+    });
+    bindDrag(grid);
+    $('#dv-subs').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-sub]'); if (!b) return;
+      const k = b.dataset.sub; if (st.fold.has(k)) { st.fold.delete(k); renderView(); }
+      const el = k ? $('tbody.box[data-box="' + CSS.escape(k) + '"]', grid) : grid;
+      if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+    });
+    $('#dv-add').onclick = () => addBox();
     $('#dv-undo').onclick = undoOp; $('#dv-redo').onclick = redoOp;
     document.addEventListener('keydown', (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || $('#view-dept').hidden) return;

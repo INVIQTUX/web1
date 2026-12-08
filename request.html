@@ -8,8 +8,8 @@
 <title>예산요구서 · 호남중 본예산</title>
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
-<link rel="stylesheet" href="css/style.css?v=27">
-<link rel="stylesheet" href="css/request.css?v=15">
+<link rel="stylesheet" href="css/style.css?v=28">
+<link rel="stylesheet" href="css/request.css?v=17">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -61,20 +61,20 @@
       <div class="rq-stats" id="dv-stats"></div>
       <div class="actions">
         <span class="undo-pair"><button class="btn" id="dv-undo" title="되돌리기 (Ctrl+Z)" disabled>↶ 되돌리기</button><button class="btn" id="dv-redo" title="다시 실행 (Ctrl+Shift+Z)" disabled>↷ 다시 실행</button></span>
-        <button class="btn" id="dv-add" title="새 줄을 하나 더 만들어요 (마지막 칸에서 Enter도 돼요)">+ 줄 추가</button>
+        <button class="btn" id="dv-add" title="세부사업 박스를 하나 더 만들어요">+ 세부사업 추가</button>
         <button class="btn" id="dv-chat-btn" title="부서원끼리 의견을 나누는 대화방을 열고 닫아요">부서 대화방<em class="badge" id="dv-chat-badge" hidden></em></button>
         <button class="btn" id="dv-print">인쇄</button>
         <button class="btn primary" id="dv-submit">제출하기</button>
         <button class="btn" id="dv-close" title="전체 현황으로 돌아가요 (Esc)">닫기 ×</button>
       </div>
     </div>
-    <div class="rq-guide" id="dv-guide"><span><b>①</b> <em>+ 줄 추가</em>를 눌러요</span><span><b>②</b> 무엇에 쓸지 적고 <em>단가·수량·횟수</em>만 넣어요. 금액은 저절로 계산돼요</span><span><b>③</b> 다 쓰면 <em>제출하기</em>를 눌러요</span></div>
+    <div class="rq-guide" id="dv-guide"><span><b>①</b> <em>+ 세부사업 추가</em>로 박스를 만들고, 그 안에서 <em>+ 세부항목 추가</em></span><span><b>②</b> 무엇에 쓸지 적고 <em>단가·수량·횟수</em>만 넣어요. 금액은 저절로 계산돼요</span><span><b>③</b> 다 쓰면 <em>제출하기</em>를 눌러요</span></div>
     <div class="rq-note" id="dv-note" hidden></div>
     <div class="rq-body">
       <aside class="rq-subs card" id="dv-subs"></aside>
       <div class="rq-sheet card">
         <div class="rq-table-wrap"><table class="rq-grid" id="dv-grid"></table></div>
-        <p class="rq-foot muted small">산출식은 <b>단가 × 수량 × 횟수</b>로만 받아요. 금액은 1,000원 미만 올림. 원가통계비목은 작년 예산과 산출내역을 보고 자동으로 골라요(<span class="tag need">확인 필요</span> 못 찾았으니 골라 주세요, <span class="tag auto">자동</span> 바꾸면 그대로 둬요, <span class="tag check">확인</span> 한도·자산 여부를 살펴 주세요). Enter는 아래 칸, 엑셀에서 여러 줄 복사해 붙여 넣을 수 있어요. 강사 실명 같은 개인정보는 적지 마세요.</p>
+        <p class="rq-foot muted small">산출식은 <b>단가 × 수량 × 횟수</b>로만 받아요. 금액은 1,000원 미만 올림. 원가통계비목은 작년 예산과 산출내역을 보고 자동으로 골라요(<span class="tag need">확인 필요</span> 못 찾았으니 골라 주세요, <span class="tag auto">자동</span> 바꾸면 그대로 둬요, <span class="tag check">확인</span> 한도·자산 여부를 살펴 주세요). Enter는 아래 칸, 줄 왼쪽 ⋮⋮를 끌거나 Alt+↑↓로 순서를 바꿔요. 엑셀에서 여러 줄 복사해 붙여 넣을 수 있어요. 강사 실명 같은 개인정보는 적지 마세요.</p>
       </div>
       <aside class="rq-chat card" id="dv-chat">
         <header id="dv-chat-head" title="제목줄을 잡고 끌면 옮겨져요"><div><b>부서 대화방</b><span class="muted small">우리 부서 의견을 먼저 맞춰 보세요</span><span class="rq-chat-note">행정실 담당자도 볼 수 있어요</span></div><button class="icon" id="dv-chat-close" title="닫기">×</button></header>
@@ -152,7 +152,7 @@
 <script src="data/school-honam.js?v=16"></script>
 <script src="data/firebase-config.js?v=2"></script>
 <script src="js/req/core.js?v=4"></script>
-<script src="js/req/store.js?v=4"></script>
-<script src="js/req/app.js?v=13"></script>
+<script src="js/req/store.js?v=5"></script>
+<script src="js/req/app.js?v=14"></script>
 </body>
 </html>

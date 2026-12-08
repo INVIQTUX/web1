@@ -1071,7 +1071,7 @@
     const dis = lock ? ' disabled' : '';
     const t = (v) => ' title="' + esc(v) + '"';
     return '<tr data-id="' + e.id + '" class="' + (LABOR_RE.test((costByName[e.cost] || {}).code || '') ? 'labor' : '') + (lock ? ' locked' : '') + '">' +
-      '<td class="muted">' + idx + (lock ? '<span class="lock" title="확정된 부서">' + ICON.lock + '</span>' : '') + '</td>' +
+      '<td class="muted c-idx">' + (lock ? '' : '<span class="grip" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>') + idx + (lock ? '<span class="lock" title="확정된 부서">' + ICON.lock + '</span>' : '') + '</td>' +
       '<td><input data-k="dept" list="dl-depts" value="' + esc(e.dept) + '" placeholder="부서"' + t(e.dept) + ro + '><input data-k="owner" value="' + esc(e.owner) + '" placeholder="담당"' + ro + '></td>' +
       '<td><select data-k="s"' + t(e.s) + dis + '>' + subOptions(e.s) + '</select>' + (m ? '<div class="crumb"' + t(m.p + ' › ' + m.u) + '>' + esc(m.p) + ' › ' + esc(m.u) + '</div>' : '') + '</td>' +
       '<td><input data-k="item" list="dl-item-' + e.id + '" value="' + esc(e.item) + '" placeholder="세부항목"' + t(e.item) + ro + '><datalist id="dl-item-' + e.id + '">' + itemSuggestions(e.s) + '</datalist><select data-k="cost"' + t(e.cost) + dis + '>' + costOptions(e.s, e.cost) + '</select></td>' +
@@ -1126,8 +1126,57 @@
     $('#exp-sum').innerHTML = '<span>' + rows.length + '행</span><span>요구 <b>' + fmt(sum(rows, expReq)) + '</b></span>' + (adj ? '<span>조정 <b>' + fmt(sum(rows, expAdj)) + '</b></span>' : '') +
       '<span class="' + (diff === 0 ? 'ok' : 'bad') + '">세입 대비 ' + (diff === 0 ? '일치' : (diff > 0 ? '남음 ' : '초과 ') + fmt(Math.abs(diff))) + '</span>';
   }
+  /** 세출 행 순서 바꾸기: id 행을 beforeId 행 앞으로(null이면 보이는 마지막 행 뒤로) */
+  function moveExp(id, beforeId, afterId) {
+    const i = state.expense.findIndex((e) => e.id === id); if (i < 0) return;
+    const [x] = state.expense.splice(i, 1);
+    let at = beforeId ? state.expense.findIndex((e) => e.id === beforeId) : -1;
+    if (at < 0 && afterId) at = state.expense.findIndex((e) => e.id === afterId) + 1;
+    if (at < 0) at = state.expense.length;
+    state.expense.splice(at, 0, x);
+    save(); renderExpense();
+  }
+  function bindExpenseDrag(tbl) {
+    let d = null; let raf = 0;
+    const line = document.createElement('div'); line.className = 'drop-line'; line.hidden = true; document.body.appendChild(line);
+    const target = (y) => {
+      const trs = $$('tbody tr[data-id]', tbl).filter((t) => t.dataset.id !== d.id); const gr = tbl.getBoundingClientRect();
+      for (const t of trs) { const r = t.getBoundingClientRect(); if (y < r.top + r.height / 2) return { before: t.dataset.id, y: r.top, x: gr.left, w: gr.width }; }
+      const last = trs[trs.length - 1]; return last ? { before: null, after: last.dataset.id, y: last.getBoundingClientRect().bottom, x: gr.left, w: gr.width } : null;
+    };
+    const move = (y) => { d.y = y; d.t = target(y); if (d.t) { line.hidden = false; line.style.top = (d.t.y - 1) + 'px'; line.style.left = d.t.x + 'px'; line.style.width = d.t.w + 'px'; } else line.hidden = true; };
+    const auto = () => { if (!d) return; const v = d.y < 90 ? -14 : d.y > innerHeight - 60 ? 14 : 0; if (v) { window.scrollBy(0, v); move(d.y); } raf = requestAnimationFrame(auto); };
+    tbl.addEventListener('pointerdown', (e) => {
+      const g = e.target.closest('.grip'); if (!g || e.button > 0) return;
+      e.preventDefault();
+      const tr = g.closest('tr'); d = { id: tr.dataset.id, el: tr };
+      tr.classList.add('dragging'); document.body.classList.add('rq-dragging');
+      try { g.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
+      move(e.clientY); raf = requestAnimationFrame(auto);
+      const mv = (ev) => move(ev.clientY);
+      const up = () => {
+        g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
+        cancelAnimationFrame(raf); line.hidden = true; tr.classList.remove('dragging'); document.body.classList.remove('rq-dragging');
+        const t = d.t; const id = d.id; d = null; if (t) moveExp(id, t.before, t.after);
+      };
+      g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+    });
+    // Alt+↑↓: 보이는 행 기준으로 한 칸씩
+    tbl.addEventListener('keydown', (e) => {
+      if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+      e.preventDefault();
+      const k = e.target.dataset.k; const id = tr.dataset.id;
+      const vis = $$('tbody tr[data-id]', tbl).map((t) => t.dataset.id); const i = vis.indexOf(id);
+      if (e.key === 'ArrowUp' && i > 0) moveExp(id, vis[i - 1]);
+      else if (e.key === 'ArrowDown' && i < vis.length - 1) moveExp(id, vis[i + 2] || null, vis[i + 1]);
+      else return;
+      const el = $('tr[data-id="' + id + '"] [data-k="' + k + '"]', tbl); if (el) el.focus();
+    });
+  }
   function bindExpense() {
     const tbl = $('#exp-table');
+    bindExpenseDrag(tbl);
     tbl.addEventListener('input', (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr || e.target.tagName === 'SELECT' || e.target.readOnly) return;
       const x = state.expense.find((r) => r.id === tr.dataset.id); const box = e.target.closest('.f3[data-stage]');
@@ -1430,6 +1479,11 @@
       if (x.price != null) Object.assign(f, { price: x.price, qty: x.qty, qtyU: x.qtyU || '', cnt: x.cnt, cntU: x.cntU || '회' });
       if (cur) { Object.assign(cur, f); nu++; } else { if (isLocked(x.dept)) { nl++; return; } state.expense.push(newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' }))); na++; }
     });
+    // 온라인 요구서 순서(세부사업 박스·줄 순서) 그대로: 온라인 행이 있던 자리들을 그 순서로 다시 채워요
+    const seq = {}; h.rows.forEach((x, i) => (seq[x.id] = x.seq != null ? x.seq : i));
+    const slots = []; state.expense.forEach((e, i) => { if (e.onlineId && seq[e.onlineId] != null) slots.push(i); });
+    const sorted = slots.map((i) => state.expense[i]).sort((a, b) => seq[a.onlineId] - seq[b.onlineId]);
+    slots.forEach((i, k) => (state.expense[i] = sorted[k]));
     (h.deleted || []).forEach((id) => { const e = state.expense.find((x) => x.id === id); if (e && !isLocked(e.dept)) { e.reqF = '0원'; e.memo = (e.memo ? e.memo + ' / ' : '') + '온라인 요구서에서 삭제'; } });
     const at = new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     Object.entries(h.status || {}).forEach(([name, s]) => { if (s === 'submitted' && statusOf(name) === 'draft') state.reqStatus[name] = { status: 'submitted', by: name, at }; if (s === 'confirmed' && statusOf(name) !== 'confirmed') state.reqStatus[name] = { status: 'confirmed', by: state.setup.officer || '행정실', at }; });
