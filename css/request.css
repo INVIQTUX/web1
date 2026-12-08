@@ -508,3 +508,12 @@ body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns
 .rq-grid .won-wrap input { padding-right: 1px; }
 .rq-grid .won { color: var(--text); font-size: 13px; padding-right: 6px; }
 .rq-grid .won-wrap input:placeholder-shown + .won, .rq-grid .won-wrap input[value=""] + .won { color: var(--text-3); }
+/* 글자 위계: 열 제목 12.5px, 세부사업 머리줄 이름 14.5px 굵게 (높이는 그대로) */
+.rq-grid thead th { font-size: 12.5px; }
+.rq-grid tbody.box > tr.box-head .box-name { font-size: 14.5px; font-weight: 700; }
+.rq-grid tbody.box > tr.box-head .box-label { font-size: 11.5px; }
+.rq-grid tbody.box > tr.box-head .box-title .muted { font-size: 12px; }
+.rq-grid tbody.box > tr.box-head td.c-amt b { font-size: 14px; }
+.rq-grid tbody.box > tr.box-head td.c-prev { font-size: 12.5px; }
+.rq-grid tbody.box > tr.box-head .box-own select { font-size: 13px; }
+.box-plus { font-size: 12.5px; }
