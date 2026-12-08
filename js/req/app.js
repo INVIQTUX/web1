@@ -95,7 +95,7 @@
     $('#rq-school').textContent = school.name || '';
     $('#rq-year').innerHTML = [st.year - 1, st.year, st.year + 1].map((y) => '<option value="' + y + '"' + (y === st.year ? ' selected' : '') + '>' + y + '학년도</option>').join('');
     $('#rq-year').onchange = (e) => { params.set('y', e.target.value); location.search = params.toString(); };
-    $('#dl-qty').innerHTML = C.QTY_UNITS.map((u) => '<option value="' + u + '">').join('');
+    $('#dl-qty').innerHTML = [...new Set([...C.QTY_UNITS, ...C.EDU_UNITS])].map((u) => '<option value="' + u + '">').join('');
     $('#dl-cnt').innerHTML = C.CNT_UNITS.map((u) => '<option value="' + u + '">').join('');
     $('#dl-subs').innerHTML = subs.map((s) => '<option value="' + esc(s.s) + '">' + esc(s.u) + '</option>').join('');
     bind();
@@ -232,7 +232,7 @@
   const COLS = [
     { k: 'item', h: '세부항목', cls: 'c-item', area: true, t: '사업 안에서 무엇을 하는지 짧게 (예: 학년 체험학습)' },
     { k: 'basis', h: '산출내역', cls: 'c-basis', area: true, t: '무엇을 사거나 누구에게 주는지 (예: 버스 임차료). 이걸 보고 비목을 자동으로 골라요' },
-    { k: 'price', h: '단가(원)', cls: 'c-num', num: true, t: '하나에 얼마인지' },
+    { k: 'price', h: '단가', cls: 'c-num', num: true, t: '하나에 얼마인지' },
     { k: 'qty', h: '수량', cls: 'c-q', num: true, unit: 'qtyU', list: 'dl-qty', t: '몇 개·몇 명인지' },
     { k: 'cnt', h: '횟수', cls: 'c-q', num: true, unit: 'cntU', list: 'dl-cnt', t: '몇 번인지 (한 번이면 1)' }
   ];
@@ -425,8 +425,10 @@
         const v = val(r, c.k); const dis = can ? '' : ' disabled';
         const inp = c.area ? '<textarea data-k="' + c.k + '" rows="1"' + dis + '>' + esc(v) + '</textarea>'
           : '<input data-k="' + c.k + '" value="' + esc(c.num ? (v === '' || v == null ? '' : fmt(C.num(v))) : v) + '"' + (c.list && !c.unit ? ' list="' + c.list + '"' : '') + (c.num ? ' inputmode="decimal" class="num"' : '') + (c.k === 's' && v ? ' title="' + esc(v) + '"' : '') + dis + '>';
-        const u = c.unit ? '<input data-k="' + c.unit + '" class="unit" lang="ko" autocomplete="off" value="' + esc(val(r, c.unit)) + '" list="' + c.list + '" title="단위 (영문 자판으로 쳐도 한글로 바뀌어요)"' + dis + '>' : '';
-        return '<td class="' + c.cls + (bad.includes(c.k) && r.touched ? ' bad' : '') + '">' + (u ? '<div class="pair">' + inp + u + '</div>' : inp) + '</td>';
+        const uv = c.unit ? val(r, c.unit) : ''; const uok = C.unitOk(uv);
+        const u = c.unit ? '<input data-k="' + c.unit + '" class="unit' + (uok ? '' : ' unk') + '" lang="ko" autocomplete="off" value="' + esc(uv) + '" list="' + c.list + '" title="' + (uok ? '단위: 직접 치거나 목록에서 골라요 (영문 자판으로 쳐도 한글로 바뀌어요)' : '에듀파인 단위 목록에 없는 단위예요. 목록에서 골라 주세요') + '"' + dis + '>' : '';
+        const won = c.k === 'price' ? '<div class="won-wrap">' + inp + '<span class="won" aria-hidden="true">원</span></div>' : '';
+        return '<td class="' + c.cls + (bad.includes(c.k) && r.touched ? ' bad' : '') + '">' + (u ? '<div class="pair">' + inp + u + '</div>' : won || inp) + '</td>';
       };
       const chip = !r.cost ? (r.s || r.item || r.basis ? '<span class="tag need" title="작년 예산과 표준안에서 비목을 찾지 못했어요. 골라 주세요.">확인 필요</span>' : '') : r.cost ? (r.costCheck ? '<span class="tag check" title="' + esc(r.costWhy || '') + '">확인</span>' : r.costAuto !== false ? '<span class="tag auto" title="' + esc(r.costWhy || '') + '">자동</span>' : '') : '';
       return '<tr data-id="' + r.id + '" class="' + (r.need ? 'need' : '') + '"><td class="c-no">' + (can ? '<span class="grip" data-grip="row" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>' : '') + '<span class="no">' + (i + 1) + '</span></td>' + COLS.map(cell).join('') +
@@ -1068,6 +1070,7 @@
       const t = e.target; const tr = t.closest('tr[data-id]'); if (!tr || !t.dataset.k || t.dataset.k === 'cost') return;
       // 단위 칸: 영문 자판 그대로 쳐도 한글로 (qnsrl → 분기). 목록에서 고른 값은 그대로
       if (t.classList.contains('unit') && !e.isComposing && e.inputType !== 'insertReplacementText' && /[A-Za-z]/.test(t.value)) t.value = C.toHangul(t.value);
+      if (t.classList.contains('unit')) { const ok = C.unitOk(t.value); t.classList.toggle('unk', !ok); t.title = ok ? '단위: 직접 치거나 목록에서 골라요' : '에듀파인 단위 목록에 없는 단위예요. 목록에서 골라 주세요'; }
       if (t.tagName === 'TEXTAREA') grow(t);
       edit(tr.dataset.id, t.dataset.k, t.value);
     });

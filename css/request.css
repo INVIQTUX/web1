@@ -473,3 +473,31 @@ body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns
 .rq-subs button b { grid-column: 2; grid-row: 2; text-align: right; }
 .rq-subs button small { grid-column: 1; grid-row: 2; text-align: left; align-self: baseline; }
 @media (max-width: 1400px) { body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns: minmax(0, 1fr); } }
+
+.rq-brand .app-ver { font-style: normal; font-size: 10px; color: var(--text-3); }
+.rq-brand .app-ver.stale { color: #fff; background: var(--orange, #ff9500); border-radius: 999px; padding: 0 6px; cursor: pointer; }
+
+/* 단가 옆 '원' */
+.rq-grid .won-wrap { display: flex; align-items: center; gap: 3px; }
+.rq-grid .won-wrap input { flex: 1; min-width: 0; }
+.rq-grid .won { color: var(--text-3); font-size: 12px; flex: none; }
+/* 단위: 기본은 치기, 칸에 들어가면 ▾ 목록. 목록에 없는 단위는 주황 밑줄 */
+.rq-grid input.unit:focus::-webkit-calendar-picker-indicator { display: block !important; opacity: .6; width: 10px; margin: 0; }
+.rq-grid input.unit.unk { color: var(--orange, #ff9500); box-shadow: inset 0 -2px 0 var(--orange, #ff9500); border-radius: 4px 4px 0 0; }
+/* 세부사업 책갈피: 작고 차분하게, 줄 높이와 맞춤 */
+.rq-grid tbody.box > tr.box-head > td { padding-top: 4px; padding-bottom: 4px; height: 36px; box-sizing: border-box; }
+.rq-grid tbody.box > tr.box-head .box-title { gap: 6px; }
+.rq-grid tbody.box > tr.box-head .box-label { font-size: 10.5px; font-weight: 600; letter-spacing: .2px; }
+.rq-grid tbody.box > tr.box-head .box-name { font-size: 13px; font-weight: 600; padding: 3px 6px; border-radius: 6px; min-width: 100px; max-width: 360px; }
+.rq-grid tbody.box > tr.box-head .box-name::-webkit-calendar-picker-indicator { opacity: 0; }
+.rq-grid tbody.box > tr.box-head .box-name:hover::-webkit-calendar-picker-indicator, .rq-grid tbody.box > tr.box-head .box-name:focus::-webkit-calendar-picker-indicator { opacity: .5; }
+.rq-grid tbody.box > tr.box-head .box-title .muted { font-size: 11px; }
+.rq-grid tbody.box > tr.box-head td.c-amt b { font-size: 12.5px; }
+.rq-grid tbody.box > tr.box-head .box-own span { font-size: 10px; }
+.rq-grid tbody.box > tr.box-head .fold-btn { width: 18px; height: 18px; font-size: 10px; }
+/* 요구금액 칸 넓게: 금액·증감 모두 한 줄 */
+.rq-grid .c-amt { width: 126px; }
+@media (max-width: 1500px) { .rq-grid .c-amt { width: 118px; } .rq-grid .c-cost { width: 132px; } }
+.rq-grid td.c-amt small { white-space: nowrap; }
+.rq-grid .c-num { width: 122px; }
+@media (max-width: 1500px) { .rq-grid .c-num { width: 114px; } }
