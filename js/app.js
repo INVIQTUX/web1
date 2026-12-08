@@ -631,15 +631,16 @@
   }
 
   function renderRequests() {
+    if (window.ReqEmbed) window.ReqEmbed.show(state.year); // 온라인 요구서(같은 탭 안)
     renderPrevCard();
     const ds = deptStats();
     const active = ds.filter((d) => d.rows.length || d.revRows.length);
     const conf = active.filter((d) => d.status === 'confirmed').length;
     $('#req-summary').innerHTML =
       '<div class="stat"><b>' + conf + '<small>/' + active.length + '</small></b><span>확정한 부서</span></div>' +
-      '<div class="stat"><b>' + fmt(sum(ds, (d) => d.req)) + '</b><span>세출 요구 합계(원)</span></div>' +
-      '<div class="stat"><b>' + fmt(sum(ds, (d) => d.rev)) + '</b><span>부서 세입 요구(원)</span></div>' +
-      '<div class="stat"><b>' + fmt(sum(ds, (d) => d.req) - sum(ds, (d) => d.prev)) + '</b><span>전년 대비 증감(원)</span></div>' +
+      '<div class="stat"><b>' + fmt(sum(ds, (d) => d.req)) + '</b><span>요구 금액 합계(원)</span></div>' +
+      '<div class="stat"><b>' + fmt(sum(ds, (d) => d.rev)) + '</b><span>수입(세입) 요구(원)</span></div>' +
+      '<div class="stat"><b>' + fmt(sum(ds, (d) => d.req) - sum(ds, (d) => d.prev)) + '</b><span>작년보다(원)</span></div>' +
       '<div class="flow">' + STATUS.map((s, i) => '<span class="flow-step">' + (i + 1) + '. ' + s.label + '</span>').join('<i>' + ICON.chev + '</i>') + '</div>';
     const ordered = active.concat(ds.filter((d) => !active.includes(d)));
     $('#req-cards').innerHTML = ordered.map((d) => {
@@ -650,15 +651,16 @@
       return '<article class="req-card s-' + d.status + (has ? '' : ' compact') + '" data-dept="' + esc(d.name) + '">' +
         '<header><div><h3>' + (d.name ? esc(d.name) : '부서 미지정') + (d.status === 'confirmed' ? ' <span class="lock">' + ICON.lock + '</span>' : '') + '</h3><small>' + (d.name ? '부서장 ' + esc(d.head || '미지정') : '세출 탭에서 부서를 정해 주세요') + '</small></div><span class="status">' + esc(d.statusLabel) + '</span></header>' +
         '<div class="steps-bar">' + STATUS.map((s, i) => '<i class="' + (i <= si ? 'on' : '') + '"></i>').join('') + '</div>' +
-        (has ? '<dl><div><dt>세출 요구</dt><dd>' + fmt(d.req) + '</dd></div><div><dt>전년도</dt><dd>' + fmt(d.prev) + '</dd></div><div><dt>증감</dt><dd class="' + (d.req - d.prev > 0 ? 'up' : d.req - d.prev < 0 ? 'down' : '') + '">' + fmt(d.req - d.prev) + '</dd></div><div><dt>세입 요구</dt><dd>' + fmt(d.rev) + '</dd></div></dl>' : '') +
+        (has ? '<dl><div><dt>요구 금액</dt><dd>' + fmt(d.req) + '</dd></div><div><dt>전년도</dt><dd>' + fmt(d.prev) + '</dd></div><div><dt>작년보다</dt><dd class="' + (d.req - d.prev > 0 ? 'up' : d.req - d.prev < 0 ? 'down' : '') + '">' + fmt(d.req - d.prev) + '</dd></div><div><dt>수입(세입) 요구</dt><dd>' + fmt(d.rev) + '</dd></div></dl>' : '') +
         (d.rows.length ? '<ul class="req-top">' + top.map((e) => '<li><span>' + esc(e.item || e.s || '(미입력)') + '</span><b>' + fmt(expReq(e)) + '</b></li>').join('') + (d.rows.length > 5 ? '<li class="more">외 ' + (d.rows.length - 5) + '건</li>' : '') + '</ul>' : '<p class="empty-note">' + (has ? '세출 요구 없이 세입만 있어요.' : '아직 요구 내역이 없어요. 요구서를 받으면 여기에 쌓여요.') + '</p>') +
         (info.by ? '<p class="trail">' + esc((STATUS.find((s) => s.k === d.status) || {}).label) + ' · ' + esc(info.by) + ' · ' + esc(info.at) + '</p>' : '') +
-        '<footer><button class="btn ghost small" data-act="form" title="이 부서 요구서만 엑셀로 받기">엑셀로 받기</button><button class="btn ghost small" data-act="view">세출에서 보기</button>' +
-        (d.status !== 'confirmed' && has ? '<button class="btn small ghost" data-act="confirm" title="중간 단계 없이 바로 확정">바로 확정</button>' : '') +
-        (!has && d.status === 'draft' ? '' : d.status === 'draft' ? '<button class="btn small primary" data-act="next">제출 처리</button>' :
-          d.status === 'submitted' ? '<button class="btn small ghost" data-act="back">되돌리기</button><button class="btn small primary" data-act="next">부서장 확인</button>' :
-            d.status === 'reviewed' ? '<button class="btn small ghost" data-act="back">되돌리기</button><button class="btn small primary" data-act="next">확정</button>' :
-              '<button class="btn small ghost" data-act="back">확정 취소</button>') + '</footer></article>';
+        '<footer><div class="req-open"><button class="btn small" data-act="view" title="이 부서가 요구한 항목을 한 줄씩 보고 고쳐요">상세보기 ›</button><button class="btn ghost small" data-act="form" title="이 부서 요구서만 엑셀 파일로 받아요">엑셀로 받기</button></div>' +
+        (!has && d.status === 'draft' ? '' : '<div class="req-admin"><span class="muted small">행정실 처리</span>' +
+          (d.status === 'draft' ? '<button class="btn small primary" data-act="next" title="부서에서 요구서를 받았으면 눌러요">받았어요</button>' :
+            d.status === 'submitted' ? '<button class="btn small ghost" data-act="back" title="작성 중으로 돌려요">이전으로</button><button class="btn small primary" data-act="next" title="부서장이 내용을 확인했으면 눌러요">부서장 확인함</button>' :
+              d.status === 'reviewed' ? '<button class="btn small ghost" data-act="back" title="받음 단계로 돌려요">이전으로</button><button class="btn small primary" data-act="next" title="확정하면 이 부서 내용이 잠겨서 바뀌지 않아요">확정(잠그기)</button>' :
+                '<button class="btn small ghost" data-act="back" title="잠금을 풀고 다시 고칠 수 있게 해요">잠금 풀기</button>') +
+          (d.status !== 'confirmed' && d.status !== 'reviewed' && has ? '<button class="btn small ghost" data-act="confirm" title="중간 단계 없이 바로 확정해서 잠가요">바로 확정</button>' : '') + '</div>') + '</footer></article>';
     }).join('') || '<p class="empty-note">부서를 추가하세요.</p>';
     $('#dept-table').innerHTML = state.depts.map((d) => '<div class="dept-row" data-id="' + d.id + '"><input data-k="name" value="' + esc(d.name) + '" placeholder="부서명"><input data-k="head" value="' + esc(d.head) + '" placeholder="부서장 이름"><button class="icon" data-act="del-dept" title="삭제">×</button></div>').join('');
     $('#dl-depts').innerHTML = state.depts.map((d) => '<option value="' + esc(d.name) + '">').join('');
