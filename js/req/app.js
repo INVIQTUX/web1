@@ -477,15 +477,17 @@
   }
   function renderConn() {
     const cfg = firebaseConfig(); const owner = localStorage.getItem(OWNER_KEY) || (store.mode === 'firebase' ? st.user.email : '');
+    const host = esc(location.hostname || 'inviqtux.github.io');
+    const find = '<span class="find">못 찾겠으면 화면 맨 위 검색창에 <code>%</code> 입력</span>';
     const steps = [
-      ['프로젝트 만들기', '<a href="https://console.firebase.google.com/" target="_blank" rel="noopener">파이어베이스 콘솔</a>에 선생님 구글 계정으로 들어가 <em>프로젝트 만들기</em>를 눌러요. 이름은 학교가 드러나지 않게(예: <code>budget-req-2027</code>), 애널리틱스는 꺼도 돼요. 요금제는 무료(Spark) 그대로 둡니다.'],
-      ['로그인 켜기', '왼쪽 <em>빌드 → Authentication → 시작하기</em>. <em>Google</em>을 사용 설정하고, <em>이메일/비밀번호</em>에서 <em>이메일 링크(비밀번호 없는 로그인)</em>도 켜요. <em>설정 → 승인된 도메인</em>에 <code>' + esc(location.hostname || 'inviqtux.github.io') + '</code>를 추가해요.'],
-      ['데이터베이스 만들기', '<em>빌드 → Firestore Database → 데이터베이스 만들기</em>. 위치는 <code>asia-northeast3 (서울)</code>, <em>프로덕션 모드</em>로 시작해요.'],
-      ['보안 규칙 붙여 넣기', '아래 관리자 이메일을 확인하고 <em>규칙 복사</em>를 누른 뒤 Firestore의 <em>규칙</em> 탭에 통째로 붙여 넣고 <em>게시</em>해요. 담당자가 바뀌어도 다시 할 필요 없어요.'],
-      ['웹 앱 설정 붙여 넣기', '<em>프로젝트 설정(톱니) → 내 앱 → 웹(&lt;/&gt;)</em>으로 앱을 등록하면 <code>firebaseConfig</code>가 나와요. 그 내용을 아래 칸에 붙여 넣고 <em>연결</em>을 눌러요.']
+      ['프로젝트 만들기', ['<a href="https://console.firebase.google.com/" target="_blank" rel="noopener">파이어베이스 콘솔</a>을 선생님 구글 계정으로 열기', '<em>프로젝트 만들기</em>(또는 <em>Firebase 프로젝트 시작하기</em>) 누르기', '이름은 <code>budget-req-2027</code>처럼 학교가 안 드러나게, Gemini·애널리틱스는 꺼도 됨', '요금제는 무료(Spark) 그대로']],
+      ['로그인 켜기', ['왼쪽 메뉴 <em>보안(Security)</em> → <em>Authentication</em> → <em>시작하기</em>', '<em>로그인 방법</em> 탭에서 <em>Google</em> 누르고 <em>사용 설정</em> 스위치 켜기 → 지원 이메일에 선생님 메일 고르고 <em>저장</em>', '<em>새 제공업체 추가</em> → <em>이메일/비밀번호</em> → 위 스위치와 <em>이메일 링크(비밀번호 없는 로그인)</em> 스위치 둘 다 켜고 <em>저장</em>', '<em>설정</em> 탭 → <em>승인된 도메인</em> → <em>도메인 추가</em>에 <code>' + host + '</code>', find.replace('%', 'Authentication')]],
+      ['데이터베이스 만들기', ['왼쪽 메뉴 <em>데이터베이스 및 스토리지(Databases &amp; Storage)</em> → <em>Firestore</em>', '<em>데이터베이스 만들기</em> 누르기 → 버전은 <em>Standard</em>', '위치는 <code>asia-northeast3 (Seoul)</code>', '<em>프로덕션 모드</em>로 시작 → <em>만들기</em>', find.replace('%', 'Firestore')]],
+      ['보안 규칙 붙여 넣기', ['아래 <em>관리자 이메일</em>이 선생님 학교 메일인지 확인하고 <em>규칙 복사</em>', 'Firestore 화면 위쪽 <em>규칙(Rules)</em> 탭 → 있던 글을 모두 지우고 붙여 넣기 → <em>게시</em>', '한 번만 하면 돼요. 담당자가 바뀌어도 다시 안 해요']],
+      ['웹 앱 연결', ['왼쪽 맨 위 <em>프로젝트 개요</em> 옆 톱니 → <em>프로젝트 설정</em>', '아래쪽 <em>내 앱</em>에서 <code>&lt;/&gt;</code>(웹) 아이콘 → 앱 이름 아무거나(예: 요구서) → <em>앱 등록</em>(호스팅 체크는 안 함)', '나오는 <code>const firebaseConfig = { … };</code> 부분을 통째로 복사해 아래 칸에 붙여 넣고 <em>연결</em>']]
     ];
     $('#ad-conn').innerHTML = '<div class="card-head"><h3>연결 설정 <small>' + (store.mode === 'firebase' ? '파이어베이스 연결됨 · ' + esc(cfg && cfg.projectId) : '체험 모드') + '</small></h3>' + (store.mode === 'local' ? '<button class="btn small ghost" id="ad-reset-demo">체험 자료 지우기</button>' : '') + '</div>' +
-      '<ol class="rq-steps">' + steps.map((s) => '<li><b>' + s[0] + '</b><span>' + s[1] + '</span></li>').join('') + '</ol>' +
+      '<ol class="rq-steps">' + steps.map((s) => '<li><b>' + s[0] + '</b><ul>' + s[1].map((x) => '<li>' + x + '</li>').join('') + '</ul></li>').join('') + '</ol>' +
       '<div class="rq-field"><label>관리자 이메일</label><input id="ad-owner" value="' + esc(owner) + '" placeholder="선생님 학교 구글 이메일"><button class="btn small" id="ad-copy-rules">규칙 복사</button></div>' +
       '<div class="rq-field top"><label>firebaseConfig</label><textarea id="ad-cfg" rows="4" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, authDomain: &quot;…&quot;, projectId: &quot;…&quot;, … };">' + (cfg ? esc(JSON.stringify(cfg, null, 1)) : '') + '</textarea><button class="btn small primary" id="ad-connect">연결</button></div>' +
       (cfg ? '<div class="rq-field"><label>선생님용 주소</label><input readonly value="' + esc(teacherLink(cfg)) + '"><button class="btn small" id="ad-copy-link">주소 복사</button></div><p class="hint small">이 주소를 메신저로 보내면 선생님들은 로그인만 하면 돼요. 주소에 연결 정보가 들어 있어요(공개돼도 되는 값이고, 실제 접근은 허용 명단이 막아요).</p>' : '') +
