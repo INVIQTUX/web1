@@ -733,3 +733,28 @@ details[open] > summary .fold-more[data-open]::before { content: attr(data-open)
 .setup-head:focus-visible, summary:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .setup-summary { cursor: pointer; }
 .setup-summary:hover .chip { background: var(--fill-2); }
+
+/* ---------- 일정 조정: 점 끌기 ---------- */
+.tl-head .btn[data-act="tl-edit"] { margin-left: 4px; }
+.tl-edit-hint { font-size: 12.5px; color: var(--blue); font-weight: 500; }
+.tl-edit-hint b { color: var(--orange); }
+.tl-actions { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.tl-actions .icon-btn { font-size: 15px; }
+.timeline.editing { box-shadow: 0 0 0 2px var(--blue-soft), var(--shadow); }
+.timeline.editing .tl-pt { cursor: grab; touch-action: none; }
+.timeline.editing .tl-pt i { border-style: dashed; border-color: var(--blue); }
+.timeline.editing .tl-pt.done i { border-style: solid; border-color: #fff; box-shadow: 0 0 0 2px var(--blue); }
+.timeline.dragging, .timeline.dragging * { cursor: grabbing !important; user-select: none; }
+.tl-pt.dragging { z-index: 5; transition: none; }
+.tl-pt.dragging i { transform: scale(1.3); background: linear-gradient(145deg, #f4f4f6, #c7c7cc); color: #1d1d1f; border: 1px solid rgba(0, 0, 0, .25); box-shadow: 0 4px 12px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .9); }
+.tl-pt.click i { animation: tl-click .09s ease; }
+@keyframes tl-click { 0% { transform: scale(1.3); } 50% { transform: scale(1.2) translateY(1px); } 100% { transform: scale(1.3); } }
+.tl-bubble { position: absolute; top: 2px; transform: translateX(-50%); z-index: 6; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 11px; border-radius: 12px; background: var(--text); color: var(--bg); font-size: 12px; line-height: 1.3; white-space: nowrap; box-shadow: var(--shadow-lg); }
+.tl-bubble::after { content: ""; position: absolute; bottom: -5px; left: 50%; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: var(--text); }
+.tl-bubble[hidden] { display: none; }
+.tl-bubble b { font-size: 13px; }
+.tl-bubble span { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tl-bubble span.plus { color: #30d158; }
+.tl-bubble span.minus { color: #64d2ff; }
+.tl-bubble em { font-style: normal; font-size: 11px; color: #ffd60a; }
+.tl-bubble em.bad { color: #ff6961; }
