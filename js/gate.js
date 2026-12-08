@@ -103,8 +103,10 @@
     const top = frame.getBoundingClientRect().top + window.scrollY;
     const tabs = document.querySelector('.tabs'); const tb = tabs && getComputedStyle(tabs).position === 'fixed' && tabs.getBoundingClientRect().top > innerHeight / 2 ? tabs.offsetHeight : 0;
     if ($('#req-online').classList.contains('full')) return;
-    frame.style.height = Math.max(520, innerHeight - top - tb - 14) + 'px';
+    // 요구서 내용 높이만큼 늘려서 스크롤바는 페이지 하나만(안쪽 스크롤 없음)
+    frame.style.height = Math.max(520, innerHeight - top - tb - 14, contentH) + 'px';
   }
+  let contentH = 0;
   window.addEventListener('resize', fit);
   document.querySelectorAll('[data-req-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.reqMode)));
   // 요구서 안에서 보내는 신호: 상세 창 열림(바깥 흐리게), 다른 탭으로 가기
@@ -124,6 +126,7 @@
       let bd = t.querySelector('.tab-badge'); if (!bd) { bd = document.createElement('em'); bd.className = 'tab-badge'; t.appendChild(bd); }
       bd.textContent = e.data.n > 99 ? '99+' : e.data.n; bd.hidden = !e.data.n; bd.title = '안 읽은 부서 대화 ' + e.data.n + '개';
     }
+    if (e.data.rq === 'height') { const h = Math.ceil(+e.data.h || 0); if (Math.abs(h - contentH) > 2) { contentH = h; fit(); } }
     if (e.data.rq === 'tab') { const b = document.querySelector('#tabs [data-tab="' + e.data.tab + '"]'); if (b) b.click(); }
   });
   window.ReqEmbed = {
