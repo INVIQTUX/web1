@@ -274,7 +274,8 @@
 
   /* ---------------- 문구 변수 ---------------- */
   const blank = (v) => (v && String(v).trim() ? v : '○○○');
-  const planDate = (id) => { const st = S.STEPS.find((s) => s.id === id); return state.schedule.plan[id] || S.toWeekday(st.plan(+state.year)); };
+  let tlEdit = null; // 일정 조정 중이면 { draft: { 단계id: 'YYYY-MM-DD' } }
+  const planDate = (id) => { if (tlEdit && tlEdit.draft[id]) return tlEdit.draft[id]; const st = S.STEPS.find((s) => s.id === id); return state.schedule.plan[id] || S.toWeekday(st.plan(+state.year)); };
   function vars() {
     const Y = +state.year; const su = state.setup; const bo = boResult();
     const v = {
@@ -346,11 +347,16 @@
       '</div><div class="setup-foot">학급·학생 수, 교직원 수 같은 숫자 정보는 <a href="#" data-goto="settings">설정</a>에서, 부서와 부서장은 <a href="#" data-goto="requests">예산요구서</a>에서 관리합니다.</div></div>' +
       (!setupOpen ? '<div class="setup-summary" data-act="toggle-setup" title="눌러서 고치기">' + SETUP_FIELDS.slice(0, 8).map(([s, k, l]) => '<span class="chip"><i>' + l + '</i>' + esc(getField(s, k) || '—') + '</span>').join('') + '</div>' : '');
   }
-  function renderTimeline() {
+  // 일정 막대의 날짜 ↔ 위치(%)
+  function tlScale() {
     const Y = +state.year;
     const start = new Date(Y - 1, 10, 15); const end = new Date(Y, 2, 8);
     const span = end - start;
     const pos = (ds) => Math.max(0, Math.min(100, ((new Date(ds + 'T00:00:00') - start) / span) * 100));
+    return { Y, start, end, span, pos };
+  }
+  function renderTimeline() {
+    const { Y, start, end, span, pos } = tlScale();
     const months = [];
     for (let m = new Date(Y - 1, 11, 1); m <= end; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) months.push(m);
     const today = S.iso(new Date());
@@ -373,7 +379,12 @@
       '<div class="stat"><b>' + pr.steps + '<small>/' + pr.total + '</small></b><span>완료한 단계</span></div>' +
       '<div class="stat"><b>' + pr.d + '<small>/' + pr.n + '</small></b><span>체크한 할 일</span></div>' +
       '<div class="stat"><b>' + fmt(revTotal()) + '</b><span>세입 합계(원)</span></div></div>';
-    $('#timeline').innerHTML = '<div class="tl-head"><b>전체 편성 일정</b><span class="muted small">점을 누르면 그 단계가 아래에 열려요</span><span class="tl-legend"><i class="dot done"></i>완료 <i class="dot cur"></i>진행 <i class="dot"></i>예정 <i class="dot legal"></i>법정기한</span></div>' +
+    $('#timeline').classList.toggle('editing', !!tlEdit);
+    const changed = tlEdit ? Object.keys(tlEdit.draft).filter((k) => tlEdit.draft[k] !== tlEdit.orig[k]).length : 0;
+    $('#timeline').innerHTML = '<div class="tl-head"><b>전체 편성 일정</b>' +
+      (tlEdit ? '<span class="tl-edit-hint">점을 좌우로 끌면 하루씩 옮겨져요' + (changed ? ' · <b>' + changed + '개 바뀜</b>' : '') + '</span>' +
+        '<span class="tl-actions"><button class="icon-btn" data-act="tl-sound" title="딸깍 소리 ' + (tlSound() ? '끄기' : '켜기') + '" aria-label="소리">' + (tlSound() ? '🔊' : '🔇') + '</button><button class="btn small ghost" data-act="tl-cancel">취소</button><button class="btn small primary" data-act="tl-done">일정 수정 완료</button></span>'
+        : '<span class="muted small">점을 누르면 그 단계가 아래에 열려요</span><span class="tl-legend"><i class="dot done"></i>완료 <i class="dot cur"></i>진행 <i class="dot"></i>예정 <i class="dot legal"></i>법정기한</span><button class="btn small" data-act="tl-edit" title="점을 끌어서 단계 날짜를 바꿔요">일정 조정</button>') + '</div>' +
       '<div class="tl-track">' + months.map((m) => '<div class="tl-month' + (m.getMonth() === 2 ? ' fy' : '') + '" style="left:' + pos(S.iso(m)) + '%"><span>' + (m.getMonth() === 2 ? '3. 1. 회계연도 시작' : (m.getMonth() + 1) + '월') + '</span></div>').join('') +
       (today >= S.iso(start) && today <= S.iso(end) ? '<div class="tl-today" style="left:' + pos(today) + '%"><span>오늘</span></div>' : '') +
       '<div class="tl-line"><i style="width:' + (today >= S.iso(end) ? 100 : today <= S.iso(start) ? 0 : pos(today)) + '%"></i></div>' +
@@ -384,7 +395,105 @@
           '<button class="tl-pt' + (done ? ' done' : '') + (cur ? ' cur' : '') + (state.selStep === st.id ? ' sel' : '') + (i % 2 ? ' low' : '') + '" style="left:' + px[i] + '%" data-step="' + st.id + '" title="' + esc(st.title + ' · ' + S.korDate(planDate(st.id))) + '">' +
           '<i>' + (done ? ICON.check : i + 1) + '</i><span>' + esc(st.short) + '</span></button>' +
           (dl ? '<div class="tl-dl" style="left:' + pos(dl) + '%" title="' + esc(st.legal + ' ' + S.korDate(dl)) + '"></div>' : '');
-      }).join('') + '</div>';
+      }).join('') + '<div class="tl-bubble" id="tl-bubble" hidden></div></div>';
+  }
+
+  /* ---------------- 일정 막대: 점을 끌어 날짜 조정 ---------------- */
+  const tlSound = () => { try { return localStorage.getItem('honam-tl-sound') !== '0'; } catch (e) { return true; } };
+  let audio = null;
+  // 금속 버튼이 딸깍 걸리는 짧은 소리 (아주 작게)
+  function tick(strong) {
+    if (navigator.vibrate) try { navigator.vibrate(strong ? 12 : 5); } catch (e) { /* 무시 */ }
+    if (!tlSound()) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      const t = audio.currentTime; const out = audio.destination;
+      const o = audio.createOscillator(); const g = audio.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(strong ? 2300 : 3300, t); o.frequency.exponentialRampToValueAtTime(900, t + 0.035);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(strong ? 0.07 : 0.04, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.06);
+      const len = Math.floor(audio.sampleRate * 0.012); const buf = audio.createBuffer(1, len, audio.sampleRate); const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 5);
+      const n = audio.createBufferSource(); n.buffer = buf; const bp = audio.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 5200; bp.Q.value = 1.5;
+      const g2 = audio.createGain(); g2.gain.value = strong ? 0.14 : 0.09; n.connect(bp); bp.connect(g2); g2.connect(out); n.start(t);
+    } catch (e) { /* 소리 못 내도 괜찮아요 */ }
+  }
+  const addDays = (ds, n) => { const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n); return S.iso(d); };
+  const dayDiff = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+  const md = (ds) => { const d = new Date(ds + 'T00:00:00'); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일(' + '일월화수목금토'[d.getDay()] + ')'; };
+  function tlStartEdit() {
+    const orig = {}; S.STEPS.forEach((st) => (orig[st.id] = planDate(st.id)));
+    tlEdit = { orig, draft: Object.assign({}, orig) };
+    renderTimeline();
+  }
+  function tlFinish(keep) {
+    if (!tlEdit) return;
+    const ed = tlEdit; tlEdit = null;
+    if (keep) {
+      let n = 0;
+      S.STEPS.forEach((st) => { if (ed.draft[st.id] !== ed.orig[st.id]) { state.schedule.plan[st.id] = ed.draft[st.id]; n++; } });
+      if (n) { save(); toast('일정 ' + n + '개를 바꿨어요. 체크리스트와 결재문구 날짜에도 들어갔어요.'); }
+    }
+    renderProgress();
+  }
+  function bindTimelineDrag() {
+    const tl = $('#timeline');
+    let drag = null;
+    tl.addEventListener('pointerdown', (e) => {
+      if (!tlEdit) return;
+      const b = e.target.closest('.tl-pt'); if (!b) return;
+      e.preventDefault();
+      const id = b.dataset.step; const i = S.STEPS.findIndex((s) => s.id === id); const st = S.STEPS[i];
+      const Y = +state.year; const d0 = planDate(id);
+      // 앞 단계보다 앞으로, 뒤 단계보다 뒤로는 못 가요. 법정기한도 못 넘어요.
+      const lo = i > 0 ? planDate(S.STEPS[i - 1].id) : null;
+      let hi = i < S.STEPS.length - 1 ? planDate(S.STEPS[i + 1].id) : null;
+      const dl = st.deadline ? st.deadline(Y) : null;
+      if (dl && (!hi || dl < hi)) hi = dl;
+      if (hi && hi < d0) hi = d0; // 이미 넘어가 있던 날짜는 앞으로만
+      const lo2 = lo && lo > d0 ? d0 : lo;
+      const track = $('.tl-track', tl);
+      drag = { b, id, d0, cur: d0, lo: lo2, hi, dl, track, rect: track.getBoundingClientRect(), x0: e.clientX, left0: parseFloat(b.style.left) };
+      b.setPointerCapture(e.pointerId); b.classList.add('dragging'); tl.classList.add('dragging');
+      showBubble();
+    });
+    const showBubble = () => {
+      const bub = $('#tl-bubble'); if (!bub || !drag) return;
+      const diff = dayDiff(drag.d0, drag.cur);
+      const w = new Date(drag.cur + 'T00:00:00').getDay();
+      const atHi = drag.hi && drag.cur === drag.hi; const atLo = drag.lo && drag.cur === drag.lo;
+      bub.hidden = false;
+      bub.style.left = drag.b.style.left;
+      bub.innerHTML = '<b>' + md(drag.cur) + '</b><span class="' + (diff > 0 ? 'plus' : diff < 0 ? 'minus' : '') + '">' + (diff === 0 ? '그대로' : (diff > 0 ? '+' : '−') + Math.abs(diff) + '일') + '</span>' +
+        (atHi && drag.dl && drag.hi === drag.dl ? '<em class="bad">법정기한까지만</em>' : atHi ? '<em>다음 단계까지만</em>' : atLo ? '<em>앞 단계까지만</em>' : (w === 0 || w === 6) ? '<em class="warn">주말이에요</em>' : '');
+    };
+    tl.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      // 처음 자리를 기준으로 끈 거리만큼 하루씩 딱딱 붙어요
+      const days = Math.round(((e.clientX - drag.x0) / drag.rect.width) * (tlScale().span / 86400000));
+      let nd = addDays(drag.d0, days);
+      if (drag.lo && nd < drag.lo) nd = drag.lo;
+      if (drag.hi && nd > drag.hi) nd = drag.hi;
+      if (nd !== drag.cur) {
+        const hitWall = (drag.hi && nd === drag.hi) || (drag.lo && nd === drag.lo);
+        drag.cur = nd; tick(hitWall);
+        drag.b.classList.remove('click'); void drag.b.offsetWidth; drag.b.classList.add('click');
+      }
+      drag.b.style.left = (drag.left0 + (dayDiff(drag.d0, drag.cur) * 86400000 / tlScale().span) * 100) + '%';
+      showBubble();
+    });
+    const end = () => {
+      if (!drag) return;
+      const d = drag; drag = null;
+      d.b.classList.remove('dragging'); tl.classList.remove('dragging');
+      const bub = $('#tl-bubble'); if (bub) bub.hidden = true;
+      if (d.cur !== d.d0) { tlEdit.draft[d.id] = d.cur; }
+      renderTimeline();
+    };
+    tl.addEventListener('pointerup', end);
+    tl.addEventListener('pointercancel', end);
+    tl.addEventListener('lostpointercapture', end);
+    document.addEventListener('keydown', (e) => { if (tlEdit && e.key === 'Escape' && !drag) tlFinish(false); });
   }
   function ddLabel(dd) {
     if (dd == null) return '';
@@ -449,6 +558,11 @@
         return;
       }
       if (t.dataset.act === 'toggle-setup') { setupOpen = !setupOpen; renderSetup(); return; }
+      if (t.dataset.act === 'tl-edit') { tlStartEdit(); return; }
+      if (t.dataset.act === 'tl-done') { tlFinish(true); return; }
+      if (t.dataset.act === 'tl-cancel') { tlFinish(false); return; }
+      if (t.dataset.act === 'tl-sound') { try { localStorage.setItem('honam-tl-sound', tlSound() ? '0' : '1'); } catch (er) { /* 무시 */ } if (tlSound()) tick(); renderTimeline(); return; }
+      if (t.dataset.step && tlEdit && t.closest('#timeline')) return; // 일정 조정 중에는 끌기만
       if (t.dataset.step) { state.selStep = t.dataset.step; save(); renderTimeline(); renderStepList(); renderStepDetail(); if (window.innerWidth < 900) $('#step-detail').scrollIntoView({ behavior: 'smooth' }); return; }
       const st = S.STEPS.find((s) => s.id === state.selStep);
       if (t.dataset.copy) copyText(S.fill(t.dataset.copy === 'title' ? st.docTitle : st.docBody, vars()));
@@ -1339,7 +1453,7 @@
     $('#alloc-title').textContent = AN; $('#alloc-sum-title').textContent = AS + ' 편성 현황';
     state.expense.forEach(syncF3); // 산출식 세 칸 값을 채워 둬요(온라인 요구서와 같은 형식)
     renderHeader();
-    bindProgress(); bindRequests(); bindBasicOp(); bindRevenue(); bindExpense(); bindSettings();
+    bindProgress(); bindTimelineDrag(); bindRequests(); bindBasicOp(); bindRevenue(); bindExpense(); bindSettings();
     $('#btn-settings').addEventListener('click', () => showTab('settings'));
     $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
     // 로고: 처음 화면(편성 진행)으로, 다음 할 일 단계를 열어 둬요.
