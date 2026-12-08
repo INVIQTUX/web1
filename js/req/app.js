@@ -361,8 +361,8 @@
     myDepts().forEach((d) => {
       chatUnsubs[d] = store.watchChat(st.year, d, (msgs) => {
         const seen = localStorage.getItem(seenKey(d)) || '';
-        st.unread[d] = st.view === d ? 0 : msgs.filter((m) => String(m.at) > seen && m.by !== st.user.email).length;
-        renderTabs();
+        st.unread[d] = st.view === d && chatOpen() ? 0 : msgs.filter((m) => String(m.at) > seen && m.by !== st.user.email).length;
+        renderTabs(); renderChatBadge();
       }, () => {});
     });
   }
@@ -375,9 +375,11 @@
     }).join('') : '<p class="muted small rq-chat-empty">부서원과 행정실이 함께 보는 대화방이에요. 요구액이나 사업을 미리 맞춰 보세요.</p>';
     if (atBottom || !box.dataset.init) { box.scrollTop = box.scrollHeight; box.dataset.init = 1; }
     const last = st.chat.slice(-1)[0];
-    if (last) localStorage.setItem(seenKey(st.view), String(last.at));
-    st.unread[st.view] = 0;
+    if (last && chatOpen()) { localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; }
+    renderChatBadge();
   }
+  const chatOpen = () => $('.rq-body').classList.contains('chat-open');
+  function renderChatBadge() { const n = st.unread[st.view] || 0; const b = $('#dv-chat-badge'); b.hidden = !n || chatOpen(); b.textContent = n; }
   function sendChat() {
     const ta = $('#dv-text'); const t = ta.value.trim(); if (!t) return;
     ta.value = '';
@@ -568,6 +570,11 @@
     $('#pv-close').onclick = () => ($('#pv-modal').hidden = true);
     $('#pv-approval').oninput = () => ($('#pv-paper').innerHTML = printHtml(st.view, $('#pv-approval').value));
     $('#pv-print').onclick = doPrint;
+    const CHAT_KEY = 'honam-req-chat-open';
+    const setChat = (open) => { $('.rq-body').classList.toggle('chat-open', open); localStorage.setItem(CHAT_KEY, open ? '1' : '0'); if (open) { const last = st.chat.slice(-1)[0]; if (last) localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; renderTabs(); renderChatBadge(); } };
+    setChat(localStorage.getItem(CHAT_KEY) != null ? localStorage.getItem(CHAT_KEY) === '1' : window.innerWidth >= 1700);
+    $('#dv-chat-btn').onclick = () => setChat(!$('.rq-body').classList.contains('chat-open'));
+    $('#dv-chat-close').onclick = () => setChat(false);
     $('#dv-send').onsubmit = (e) => { e.preventDefault(); sendChat(); };
     $('#dv-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); } });
 

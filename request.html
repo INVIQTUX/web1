@@ -6,8 +6,8 @@
 <meta name="color-scheme" content="light dark">
 <script>try { var t = localStorage.getItem('honam-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
 <title>예산요구서 · 호남중 본예산</title>
-<link rel="stylesheet" href="css/style.css?v=15">
-<link rel="stylesheet" href="css/request.css?v=1">
+<link rel="stylesheet" href="css/style.css?v=16">
+<link rel="stylesheet" href="css/request.css?v=2">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -57,6 +57,7 @@
       <div class="rq-stats" id="dv-stats"></div>
       <div class="actions">
         <button class="btn" id="dv-add">+ 행 추가</button>
+        <button class="btn" id="dv-chat-btn" title="부서 대화방 열고 닫기">대화방<em class="badge" id="dv-chat-badge" hidden></em></button>
         <button class="btn" id="dv-print">인쇄</button>
         <button class="btn primary" id="dv-submit">제출하기</button>
       </div>
@@ -69,7 +70,7 @@
         <p class="rq-foot muted small">산출식은 <b>단가 × 수량 × 횟수</b>로만 받아요. 금액은 1,000원 미만 올림. 원가통계비목은 산출내역을 보고 자동으로 골라요(<span class="tag auto">자동</span> 바꾸면 그대로 둬요, <span class="tag check">확인</span> 한도·자산 여부를 살펴 주세요). Enter는 아래 칸, 엑셀에서 여러 줄 복사해 붙여 넣을 수 있어요. 강사 실명 같은 개인정보는 적지 마세요.</p>
       </div>
       <aside class="rq-chat card" id="dv-chat">
-        <header><b>부서 대화방</b><span class="muted small">행정실과 사전 조율</span></header>
+        <header><div><b>부서 대화방</b><span class="muted small">행정실과 사전 조율</span></div><button class="icon" id="dv-chat-close" title="닫기">×</button></header>
         <div class="rq-msgs" id="dv-msgs"></div>
         <form class="rq-send" id="dv-send"><textarea id="dv-text" rows="2" maxlength="1000" placeholder="메시지 (Enter 보내기, Shift+Enter 줄바꿈)"></textarea><button class="btn primary small">보내기</button></form>
       </aside>
@@ -128,12 +129,12 @@
 <datalist id="dl-qty"></datalist>
 <datalist id="dl-cnt"></datalist>
 
-<script src="data/guide-jb-private-2026.js?v=15"></script>
-<script src="data/guide-jb-private-2027.js?v=15"></script>
-<script src="data/school-honam.js?v=15"></script>
+<script src="data/guide-jb-private-2026.js?v=16"></script>
+<script src="data/guide-jb-private-2027.js?v=16"></script>
+<script src="data/school-honam.js?v=16"></script>
 <script src="data/firebase-config.js?v=1"></script>
 <script src="js/req/core.js?v=1"></script>
-<script src="js/req/store.js?v=1"></script>
-<script src="js/req/app.js?v=1"></script>
+<script src="js/req/store.js?v=2"></script>
+<script src="js/req/app.js?v=2"></script>
 </body>
 </html>

@@ -291,16 +291,18 @@
     const filled = SETUP_FIELDS.filter(([s, k]) => String(getField(s, k) || '').trim()).length;
     const m = $('#setup-card .setup-meta'); if (m) m.textContent = filled + ' / ' + SETUP_FIELDS.length + ' 입력됨 · 모든 결재문구와 첨부파일에 자동으로 들어갑니다';
   }
+  // 기본 정보는 평소엔 접어 두고(한 줄 요약), 누를 때만 펼쳐요.
+  let setupOpen = false;
   function renderSetup() {
     const filled = SETUP_FIELDS.filter(([s, k]) => String(getField(s, k) || '').trim()).length;
     const el = $('#setup-card');
-    el.classList.toggle('open', !!state.setupOpen);
-    el.innerHTML = '<button class="setup-head" data-act="toggle-setup"><span class="badge-num">1</span><span class="setup-title">처음 한 번만 입력하는 기본 정보</span>' +
+    el.classList.toggle('open', setupOpen);
+    el.innerHTML = '<button class="setup-head" data-act="toggle-setup"><span class="setup-title">처음 한 번만 입력하는 기본 정보</span>' +
       '<span class="setup-meta">' + filled + ' / ' + SETUP_FIELDS.length + ' 입력됨 · 모든 결재문구와 첨부파일에 자동으로 들어갑니다</span><span class="chev">' + ICON.chev + '</span></button>' +
       '<div class="setup-body"><div class="setup-grid">' +
       SETUP_FIELDS.map(([s, k, l]) => '<label class="field' + (k === 'refDoc' || k === 'adjusters' ? ' wide' : '') + '"><span>' + l + '</span><input data-scope="' + s + '" data-k="' + k + '" value="' + esc(getField(s, k)) + '" placeholder="' + (s === 'setup' ? '이름' : '') + '"></label>').join('') +
       '</div><div class="setup-foot">학급·학생 수, 교직원 수 같은 숫자 정보는 <a href="#" data-goto="settings">설정</a>에서, 부서와 부서장은 <a href="#" data-goto="requests">예산요구서</a>에서 관리합니다.</div></div>' +
-      (!state.setupOpen ? '<div class="setup-summary">' + SETUP_FIELDS.slice(0, 8).map(([s, k, l]) => '<span class="chip"><i>' + l + '</i>' + esc(getField(s, k) || '—') + '</span>').join('') + '</div>' : '');
+      (!setupOpen ? '<div class="setup-summary">' + SETUP_FIELDS.slice(0, 8).map(([s, k, l]) => '<span class="chip"><i>' + l + '</i>' + esc(getField(s, k) || '—') + '</span>').join('') + '</div>' : '');
   }
   function renderTimeline() {
     const Y = +state.year;
@@ -322,13 +324,14 @@
     const next = S.STEPS.find((st) => !stepDone(st));
     const nextDd = next ? S.dday(planDate(next.id)) : null;
     $('#hero').innerHTML =
-      '<div class="hero-text"><div class="eyebrow">' + esc(state.school.name) + ' · 사립 · 교비회계</div><h1>' + Y + '학년도 본예산 편성</h1>' +
-      '<p>' + (next ? '다음 할 일 <b>' + esc(next.title) + '</b> · ' + esc(S.korDate(planDate(next.id))) + ' ' + ddLabel(nextDd) : '모든 단계를 마쳤습니다.') + '</p></div>' +
-      '<div class="hero-stats"><div class="ring" style="--deg:' + deg + 'deg"><div><b>' + Math.round((pr.d / (pr.n || 1)) * 100) + '%</b><span>진행</span></div></div>' +
+      '<div class="hero-text"><div class="ring" style="--deg:' + deg + 'deg" title="할 일 진행률"><div><b>' + Math.round((pr.d / (pr.n || 1)) * 100) + '%</b><span>진행</span></div></div>' +
+      '<div><div class="eyebrow">' + esc(state.school.name) + ' · 사립 · 교비회계</div><h1>' + Y + '학년도 본예산 편성</h1></div>' +
+      '<p>' + (next ? '다음 할 일 <button class="next-link" data-step="' + next.id + '" title="이 단계 열기">' + esc(next.title) + '</button> ' + esc(S.korDate(planDate(next.id))) + ' ' + ddLabel(nextDd) : '모든 단계를 마쳤습니다.') + '</p></div>' +
+      '<div class="hero-stats">' +
       '<div class="stat"><b>' + pr.steps + '<small>/' + pr.total + '</small></b><span>완료한 단계</span></div>' +
       '<div class="stat"><b>' + pr.d + '<small>/' + pr.n + '</small></b><span>체크한 할 일</span></div>' +
       '<div class="stat"><b>' + fmt(revTotal()) + '</b><span>세입 합계(원)</span></div></div>';
-    $('#timeline').innerHTML = '<div class="tl-head"><span class="badge-num">2</span><b>전체 편성 일정</b><span class="tl-legend"><i class="dot done"></i>완료 <i class="dot cur"></i>진행 <i class="dot"></i>예정 <i class="dot legal"></i>법정기한</span></div>' +
+    $('#timeline').innerHTML = '<div class="tl-head"><b>전체 편성 일정</b><span class="muted small">점을 누르면 그 단계가 아래에 열려요</span><span class="tl-legend"><i class="dot done"></i>완료 <i class="dot cur"></i>진행 <i class="dot"></i>예정 <i class="dot legal"></i>법정기한</span></div>' +
       '<div class="tl-track">' + months.map((m) => '<div class="tl-month' + (m.getMonth() === 2 ? ' fy' : '') + '" style="left:' + pos(S.iso(m)) + '%"><span>' + (m.getMonth() === 2 ? '3. 1. 회계연도 시작' : (m.getMonth() + 1) + '월') + '</span></div>').join('') +
       (today >= S.iso(start) && today <= S.iso(end) ? '<div class="tl-today" style="left:' + pos(today) + '%"><span>오늘</span></div>' : '') +
       '<div class="tl-line"><i style="width:' + (today >= S.iso(end) ? 100 : today <= S.iso(start) ? 0 : pos(today)) + '%"></i></div>' +
@@ -347,6 +350,7 @@
     return '<span class="pill ' + (dd < 0 ? 'bad' : dd <= 7 ? 'warn' : '') + '">' + t + '</span>';
   }
   function renderStepList() {
+    if (!$('#step-list')) return; // 세로 단계 목록은 없앴어요. 위 일정 막대에서 단계를 골라요.
     const next = S.STEPS.find((st) => !stepDone(st));
     $('#step-list').innerHTML = '<div class="list-title">편성 단계</div>' + S.STEPS.map((st, i) => {
       const done = stepDone(st); const ts = todoState(st);
@@ -368,7 +372,7 @@
       '<div class="sd-meta"><span class="pill">' + esc(st.who) + '</span>' + (st.legal ? '<span class="pill bad">법정 ' + esc(st.legal) + (dl ? ' · ' + esc(S.korDate(dl)) : '') + '</span>' : '') + (late ? '<span class="pill bad">계획일이 법정기한보다 늦음</span>' : '') + '</div></div></div>' +
       '<label class="date-field"><span>계획일</span><input type="date" data-act="plan" value="' + p + '">' + ddLabel(S.dday(p)) + '</label></header>' +
       '<div class="sd-grid"><section class="sd-col">' +
-      '<h3>해야 할 일</h3><ul class="todo">' + ts.map((t, i) => '<li class="' + (t.done ? 'done' : '') + (t.auto ? ' auto' : '') + '"><label><input type="checkbox" data-todo="' + i + '"' + (t.done ? ' checked' : '') + (t.auto ? ' disabled' : '') + '><span class="box">' + ICON.check + '</span><span>' + esc(S.fill(t.t, v)) + (t.auto ? '<em>자동 확인</em>' : '') + '</span></label></li>').join('') + '</ul>' +
+      '<h3>해야 할 일 <span class="todo-count">' + ts.filter((t) => t.done).length + '/' + ts.length + '</span>' + (ts.some((t) => !t.auto) ? '<button class="btn small ' + (done ? 'ghost' : 'primary') + ' todo-all" data-act="todo-all">' + (ts.filter((t) => !t.auto).every((t) => t.done) ? '체크 모두 해제' : '모두 완료') + '</button>' : '') + '</h3><ul class="todo">' + ts.map((t, i) => '<li class="' + (t.done ? 'done' : '') + (t.auto ? ' auto' : '') + '"><label><input type="checkbox" data-todo="' + i + '"' + (t.done ? ' checked' : '') + (t.auto ? ' disabled' : '') + '><span class="box">' + ICON.check + '</span><span>' + esc(S.fill(t.t, v)) + (t.auto ? '<em>자동 확인</em>' : '') + '</span></label></li>').join('') + '</ul>' +
       ((st.fields || []).length ? '<h3>이 단계 입력값</h3><div class="sd-fields">' + st.fields.map((f) => '<label class="field"><span>' + esc(f.label) + '</span><input data-field="' + f.k + '" value="' + esc(fv[f.k] != null ? fv[f.k] : '') + '" placeholder="' + esc(S.fill(f.def, v)) + '"></label>').join('') + '</div>' : '') +
       '<div class="basis">근거 · ' + esc(st.basis) + '</div>' +
       '</section><section class="sd-col">' +
@@ -389,7 +393,20 @@
       const t = e.target.closest('[data-step],[data-act],[data-copy],[data-doc],[data-hwpx],[data-xlsx],[data-goto]');
       if (!t) return;
       if (t.dataset.goto) { e.preventDefault(); showTab(t.dataset.goto); return; }
-      if (t.dataset.act === 'toggle-setup') { state.setupOpen = !state.setupOpen; save(); renderSetup(); return; }
+      if (t.dataset.act === 'todo-all') {
+        const st = S.STEPS.find((s) => s.id === state.selStep); const ts = todoState(st);
+        const manual = ts.map((x, i) => (x.auto ? -1 : i)).filter((i) => i >= 0);
+        const allOn = manual.every((i) => ts[i].done);
+        const arr = state.schedule.todo[st.id] = state.schedule.todo[st.id] || [];
+        manual.forEach((i) => { arr[i] = !allOn; });
+        save(); renderTimeline(); renderStepList(); renderStepDetail();
+        if (!allOn) {
+          const nx = S.STEPS.find((x) => !stepDone(x));
+          toast('"' + st.title + '" 완료' + (stepDone(st) ? '' : ' · 자동 확인 항목이 남았어요'), nx && stepDone(st) ? { label: '다음 단계', fn: () => { state.selStep = nx.id; save(); renderTimeline(); renderStepDetail(); } } : null);
+        }
+        return;
+      }
+      if (t.dataset.act === 'toggle-setup') { setupOpen = !setupOpen; renderSetup(); return; }
       if (t.dataset.step) { state.selStep = t.dataset.step; save(); renderTimeline(); renderStepList(); renderStepDetail(); if (window.innerWidth < 900) $('#step-detail').scrollIntoView({ behavior: 'smooth' }); return; }
       const st = S.STEPS.find((s) => s.id === state.selStep);
       if (t.dataset.copy) copyText(S.fill(t.dataset.copy === 'title' ? st.docTitle : st.docBody, vars()));
@@ -1133,7 +1150,15 @@
     $$('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
     renders[t]();
     try { sessionStorage.setItem('honam-tab', t); } catch (e) { /* 무시 */ }
+    // 주소 끝(#expense 등)을 탭과 맞춰 두면 브라우저 '뒤로 가기'가 이전 탭으로 돌아가요.
+    if (location.hash.slice(1) !== t) history.pushState(null, '', '#' + t);
     window.scrollTo({ top: 0 });
+  }
+  /* ---------------- 테마: 라이트 · 다크 · 시스템 ---------------- */
+  function applyTheme(m) {
+    if (m === 'light' || m === 'dark') document.documentElement.dataset.theme = m; else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem('honam-theme', m); } catch (e) { /* 무시 */ }
+    $$('#theme-seg button').forEach((b) => { const on = b.dataset.themeSet === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   }
   function renderAll() { renderHeader(); renders[curTab](); }
 
@@ -1142,6 +1167,17 @@
     renderHeader();
     bindProgress(); bindRequests(); bindBasicOp(); bindRevenue(); bindExpense(); bindSettings();
     $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
+    // 로고: 처음 화면(편성 진행)으로, 다음 할 일 단계를 열어 둬요.
+    $('#brand').addEventListener('click', (e) => {
+      e.preventDefault();
+      const nx = S.STEPS.find((x) => !stepDone(x)); if (nx) { state.selStep = nx.id; save(); }
+      showTab('progress');
+    });
+    window.addEventListener('popstate', () => { const h = location.hash.slice(1); if (renders[h] && h !== curTab) showTab(h); });
+    let theme = 'system';
+    try { theme = localStorage.getItem('honam-theme') || 'system'; } catch (e) { /* 무시 */ }
+    applyTheme(theme);
+    $('#theme-seg').addEventListener('click', (e) => { const b = e.target.closest('button[data-theme-set]'); if (b) applyTheme(b.dataset.themeSet); });
     $('#year-select').addEventListener('change', (e) => {
       state.year = +e.target.value;
       if (pickGuide(state.year) !== guide) { // 다른 학년도 지침으로 바꿔야 하면 저장 후 다시 연다
@@ -1179,8 +1215,9 @@
     $('#doc-modal').addEventListener('click', (e) => { if (e.target.id === 'doc-modal') closeDoc(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#doc-modal').hidden) closeDoc(); });
     window.addEventListener('beforeunload', () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* 무시 */ } });
-    let t = 'progress';
-    try { t = sessionStorage.getItem('honam-tab') || 'progress'; } catch (e) { /* 무시 */ }
+    let t = location.hash.slice(1);
+    if (!renders[t]) { try { t = sessionStorage.getItem('honam-tab') || 'progress'; } catch (e) { t = 'progress'; } }
+    history.replaceState(null, '', '#' + t);
     showTab(t);
     if (!state.savedAt) save();
     importOnline();
