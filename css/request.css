@@ -363,27 +363,21 @@ body.dept-tint #view-dept .rq-title h2 { box-shadow: inset 0 -6px 0 hsl(var(--de
 /* ---------- 세부사업 박스 ---------- */
 .rq-grid .c-no { width: 44px; white-space: nowrap; }
 .rq-grid .c-no .no { display: inline-block; min-width: 14px; }
-/* 세부사업 = 파일철 책갈피: 이름 칸이 제목행 위로 튀어나오고, 그 아래 제목행과 세부항목 줄이 이어져요 */
-.rq-grid { --tab: color-mix(in srgb, var(--blue) 13%, var(--card-2)); --tab-line: color-mix(in srgb, var(--blue) 30%, var(--line-2)); }
-.rq-grid tbody.box.unk { --tab: color-mix(in srgb, var(--orange, #ff9500) 13%, var(--card-2)); --tab-line: color-mix(in srgb, var(--orange, #ff9500) 32%, var(--line-2)); }
-.rq-grid tbody.box > tr.box-head > td { background: transparent; border-bottom: 0; padding: 7px 4px; vertical-align: middle; }
-.rq-grid tbody.box-gap td { height: 14px; padding: 0; border: 0; background: transparent !important; }
-.rq-grid tbody.box > tr.box-head > td:first-child,
-.rq-grid tbody.box > tr.box-head > td.tab { background: var(--tab); box-shadow: inset 0 1px 0 var(--tab-line); }
-.rq-grid tbody.box > tr.box-head > td:first-child { border-top-left-radius: 12px; box-shadow: inset 1px 1px 0 var(--tab-line), inset 4px 0 0 var(--blue); }
-.rq-grid tbody.box.unk > tr.box-head > td:first-child { box-shadow: inset 1px 1px 0 var(--tab-line), inset 4px 0 0 var(--orange, #ff9500); }
-.rq-grid tbody.box > tr.box-head > td.tab { border-top-right-radius: 12px; box-shadow: inset 0 1px 0 var(--tab-line), inset -1px 0 0 var(--tab-line); }
-.rq-grid tbody.box > tr.box-cols > th { background: var(--tab); border-bottom: 1px solid var(--tab-line); color: var(--text-2); padding: 6px; }
-.rq-grid tbody.box > tr.box-cols > th:last-child { border-top-right-radius: 12px; box-shadow: inset -1px 1px 0 var(--tab-line); }
-.rq-grid tbody.box > tr.box-cols > th:not(:first-child):not(:last-child) { box-shadow: inset 0 1px 0 var(--tab-line); }
-.rq-grid tbody.box > tr.box-cols > th:first-child { box-shadow: inset 4px 0 0 var(--blue); }
-.rq-grid tbody.box.unk > tr.box-cols > th:first-child { box-shadow: inset 4px 0 0 var(--orange, #ff9500); }
-.rq-grid tbody.box > tr.box-cols > th:nth-child(2), .rq-grid tbody.box > tr.box-cols > th:nth-child(3) { box-shadow: none; }
-.rq-grid tbody.box.folded > tr.box-head > td.tab { border-bottom-right-radius: 12px; }
-.rq-grid tbody.box.folded > tr.box-head > td:first-child { border-bottom-left-radius: 12px; }
-.rq-grid tbody.box > tr[data-id] > td:first-child { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--blue) 35%, transparent); }
-.rq-grid tbody.box.unk > tr[data-id] > td:first-child { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--orange, #ff9500) 40%, transparent); }
-.rq-grid tbody.box:hover > tr.box-head > td.tab, .rq-grid tbody.box:hover > tr.box-head > td:first-child { background: color-mix(in srgb, var(--blue) 18%, var(--card-2)); }
+/* 세부사업 = 얇은 머리줄 하나. 열 제목은 표 맨 위 한 번만(스크롤해도 붙어 있음) */
+.rq-grid { --tab: color-mix(in srgb, var(--blue) 10%, var(--card-2)); }
+.rq-grid tbody.box.unk { --tab: color-mix(in srgb, var(--orange, #ff9500) 10%, var(--card-2)); }
+.rq-grid tbody.box > tr.box-head > td { background: var(--tab); border-bottom: 0; padding: 3px 4px; height: 32px; vertical-align: middle; }
+.rq-grid tbody.box > tr.box-head > td:first-child { border-radius: 8px 0 0 8px; box-shadow: inset 3px 0 0 var(--blue); }
+.rq-grid tbody.box.unk > tr.box-head > td:first-child { box-shadow: inset 3px 0 0 var(--orange, #ff9500); }
+.rq-grid tbody.box > tr.box-head > td:last-child { border-radius: 0 8px 8px 0; }
+.rq-grid tbody.box > tr.box-head:hover > td { background: color-mix(in srgb, var(--blue) 15%, var(--card-2)); }
+.rq-grid tbody.box-gap td { height: 8px; padding: 0; border: 0; background: transparent !important; }
+.rq-grid tbody.box > tr[data-id] > td:first-child { box-shadow: none; }
+.rq-grid tbody.box > tr[data-id]:last-child > td { border-bottom-color: transparent; }
+.box-plus { border: 0; background: transparent; color: var(--blue); font: inherit; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; cursor: pointer; white-space: nowrap; float: right; opacity: .75; }
+.box-plus:hover { background: color-mix(in srgb, var(--blue) 16%, transparent); opacity: 1; }
+.rq-grid tr.box-head .box-own { display: block; }
+.rq-grid tr.box-head .box-own select { font-weight: 600; }
 .box-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .box-label { font-size: 11px; font-weight: 700; color: var(--blue); white-space: nowrap; }
 .box.unk .box-label { color: var(--orange, #ff9500); }
@@ -502,3 +496,15 @@ body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns
 .rq-grid .c-num { width: 122px; }
 @media (max-width: 1500px) { .rq-grid .c-num { width: 114px; } }
 .rq-brand .app-ver { margin-left: 4px; } .rq-brand small { display: inline; }
+
+/* 머리줄 최종 치수 */
+.rq-grid tbody.box > tr.box-head > td { padding-top: 3px; padding-bottom: 3px; height: 32px; }
+.rq-grid tbody.box > tr.box-head td.c-amt small { display: inline; margin-left: 4px; }
+.rq-grid thead th { border-bottom: 1px solid var(--line-2); }
+.rq-grid tbody.box-new td { padding: 10px 4px 8px; }
+.rq-grid td.c-x { text-align: right; padding-right: 6px; }
+/* '원'은 숫자 바로 뒤에, 숫자와 같은 굵기로 */
+.rq-grid .won-wrap { gap: 0; }
+.rq-grid .won-wrap input { padding-right: 1px; }
+.rq-grid .won { color: var(--text); font-size: 13px; padding-right: 6px; }
+.rq-grid .won-wrap input:placeholder-shown + .won, .rq-grid .won-wrap input[value=""] + .won { color: var(--text-3); }
