@@ -57,7 +57,7 @@
     if (/[+＋()（）\[\]{}÷/]|[^\d]-|^-/.test(s)) return null;
     const parts = s.split('×').map((x) => x.trim()).filter(Boolean);
     if (!parts.length || parts.length > 3) return null;
-    const read = (t) => { const m = t.replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*(.*)$/); return m ? { n: parseFloat(m[1]), u: m[2].trim() } : null; };
+    const read = (t) => { const m = t.replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*(.*)$/); return m ? { n: parseFloat(m[1]), u: m[2].trim().replace(/^개교$/, '교') } : null; }; // 에듀파인 산출식의 '1개교'는 단위 '교'
     const r = parts.map(read);
     if (r.some((x) => !x)) return null;
     // 천원·만원 표기
