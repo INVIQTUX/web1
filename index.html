@@ -10,7 +10,7 @@
 <script>/* 테마: 화면이 그려지기 전에 정해서 깜빡임 없이 */(function(){try{var t=localStorage.getItem('honam-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();</script>
 <script src="data/firebase-config.js?v=2"></script>
 <script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honam-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
-<link rel="stylesheet" href="css/style.css?v=26">
+<link rel="stylesheet" href="css/style.css?v=27">
 </head>
 <body>
 <div class="app">
@@ -59,10 +59,11 @@
 
 <!-- 예산요구서 -->
 <section class="tab-panel" id="tab-requests">
+  <div class="card prev-card" id="prev-card"></div>
   <div class="req-switch" id="req-switch">
     <div class="seg" role="tablist" aria-label="요구서 받는 방법">
       <button data-req-mode="online" role="tab">온라인 요구서</button>
-      <button data-req-mode="offline" role="tab">엑셀 · 구글 시트</button>
+      <button data-req-mode="offline" role="tab">엑셀 파일로</button>
     </div>
     <span class="muted small" id="req-switch-hint">선생님들이 학교 구글 계정으로 들어와 함께 써요. 쓰는 즉시 여기 모여요.</span>
     <a class="btn small ghost" id="req-newwin" href="request.html" target="honam-request" title="요구서만 새 창으로 크게 열기">새 창</a>
@@ -70,29 +71,15 @@
   <div class="req-online" id="req-online"><iframe id="req-frame" title="온라인 예산요구서" allow="clipboard-write"></iframe></div>
   <div id="req-offline" hidden>
   <div class="page-head">
-    <div><h2>부서별 예산요구서</h2><p class="hint">부서가 요구서를 내면 <b>제출 → 부서장 확인 → 확정</b> 순서로 처리합니다. 확정한 부서의 요구 내역은 잠겨서 실수로 바뀌지 않아요.</p></div>
+    <div><h2>엑셀 파일로 받기</h2><p class="hint">인터넷이 안 되는 부서만 엑셀 양식으로 주고받아요. 부서가 요구서를 내면 <b>제출 → 부서장 확인 → 확정</b> 순서로 처리합니다. 확정한 부서의 요구 내역은 잠겨서 실수로 바뀌지 않아요.</p></div>
     <div class="actions">
       <button class="btn" id="btn-export-req">엑셀 양식 받기</button>
-      <button class="btn" id="btn-export-gsheet">구글 시트용 받기</button>
       <label class="btn">돌려받은 요구서 올리기<input type="file" id="file-req" accept=".xlsx" multiple hidden></label>
     </div>
   </div>
   <div class="stats-row" id="req-summary"></div>
-  <div class="card prev-card" id="prev-card"></div>
   <div id="merge-preview" class="merge"></div>
   <div class="req-grid" id="req-cards"></div>
-  <details class="card gs-guide" id="gs-guide">
-    <summary><span class="gs-ic">G</span><b>구글 시트로 함께 쓰기</b><span class="muted small">엑셀을 주고받지 않고, 선생님들이 학교 계정으로 브라우저에서 바로 작성해요</span><span class="fold-more" data-open="접기">방법 보기</span></summary>
-    <ol class="gs-steps">
-      <li><b>파일 받기</b> 위의 <em>구글 시트용 받기</em>를 누르면 부서 탭과 "권한 목록" 탭이 들어간 파일이 받아져요.</li>
-      <li><b>구글 드라이브에 올리기</b> 학교 계정(@ai.jbedu.kr)으로 구글 드라이브를 열고 <em>새로 만들기 → 파일 업로드</em>로 올려요. 올린 파일을 열고 <em>파일 → Google 스프레드시트로 저장</em>을 눌러요.</li>
-      <li><b>선생님 이메일 적기</b> "권한 목록" 탭에서 부서마다 편집할 선생님의 학교 이메일을 적어요. 여러 명이면 쉼표로 이어 적어요.</li>
-      <li><b>잠금 스크립트 붙이기</b> <em>확장 프로그램 → Apps Script</em>를 열어요. 있던 내용을 지우고 아래 코드를 붙여 넣은 뒤 저장해요. 위쪽에서 <em>lockDeptSheets</em>를 고르고 <em>실행</em>을 누른 다음 권한을 승인해요. 그러면 각 부서 탭은 그 부서 선생님만 고칠 수 있고, 파일은 목록에 있는 선생님에게만 공유돼요. 이때 구글이 선생님들께 공유 안내 메일을 보낼 수 있어요. 나중에는 시트 메뉴의 <em>예산요구서 → 부서 탭 잠그기·공유하기</em>로 다시 실행할 수 있어요.</li>
-      <li><b>링크 공유는 끄기</b> 오른쪽 위 <em>공유</em>에서 일반 액세스가 <em>제한됨</em>인지 확인해요. "링크가 있는 모든 사용자"나 교육청 도메인 전체로 열면 도내 누구나 볼 수 있어요.</li>
-      <li><b>모으기</b> 선생님들이 다 쓰면 <em>파일 → 다운로드 → Microsoft Excel(.xlsx)</em>로 받아서, 이 화면의 <em>돌려받은 요구서 올리기</em>로 올려요. 바뀐 줄만 골라서 보여 줘요.</li>
-    </ol>
-    <div class="gs-code"><div class="gs-code-bar"><span>Apps Script 코드</span><button class="btn small" id="btn-copy-gs">코드 복사</button></div><pre id="gs-script"></pre></div>
-  </details>
   <details class="card fold">
     <summary><b>부서와 부서장</b><span class="muted small">부서장 이름은 "부서장 확인" 기록과 결재 첨부문서에 들어가요</span><span class="fold-more" data-open="접기">부서 정하기</span></summary>
     <div class="card-head" style="margin-top:14px"><span></span><button class="btn small" id="btn-add-dept">+ 부서 추가</button></div>
@@ -238,9 +225,9 @@
 <script src="js/hwpx-base.js?v=18"></script>
 <script src="js/hwpx.js?v=18"></script>
 <script src="js/prevbudget.js?v=19"></script>
-<script src="js/reqform.js?v=18"></script>
-<script src="js/app.js?v=25"></script>
+<script src="js/reqform.js?v=19"></script>
+<script src="js/app.js?v=26"></script>
 <script src="js/req/store.js?v=4"></script>
-<script src="js/gate.js?v=3"></script>
+<script src="js/gate.js?v=4"></script>
 </body>
 </html>

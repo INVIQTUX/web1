@@ -501,16 +501,35 @@
   }
 
   /* ================= 전체 현황 ================= */
+  const peopleOf = (id) => st.allowList.filter((x) => (x.depts || []).includes(id));
+  /** 부서·부서장·담당자 목록(에듀파인 사업담당 권한 줄 때 참고) */
+  function peopleTable() {
+    const out = [['부서', '부서장', '담당자', '이메일']];
+    depts().forEach((d) => { const ps = peopleOf(d.id); if (!ps.length) out.push([d.name, d.head || '', '(미지정)', '']); ps.forEach((x) => out.push([d.name, d.head || '', x.name || '', x.email])); });
+    return out;
+  }
+  function renderPeople(list) {
+    const el = $('#av-people'); if (!el) return;
+    const miss = list.filter((x) => !x.people.length);
+    el.className = 'rq-people' + (miss.length ? ' warn' : '');
+    el.innerHTML = '<div><b>담당자</b> ' + (list.length - miss.length) + '/' + list.length + '개 부서 지정됨' +
+      (miss.length ? ' · <span class="bad-text">아직 없는 부서: ' + miss.map((x) => esc(x.d.name)).join(', ') + '</span>' : '') +
+      '<div class="muted small">담당자만 그 부서 요구서를 쓸 수 있어요. 나중에 에듀파인 사업담당 권한을 줄 때도 이 목록을 보세요.</div></div>' +
+      '<div class="actions">' + (miss.length ? '<a class="btn small primary" href="#admin">관리에서 정하기</a>' : '') +
+      '<button class="btn small" data-pp="copy" title="엑셀에 바로 붙여 넣을 수 있게 복사해요">목록 복사</button><button class="btn small ghost" data-pp="csv" title="엑셀에서 열리는 파일로 받아요">파일로 받기</button></div>';
+  }
   function renderAll() {
-    const list = depts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amt(r), 0), p: rows.reduce((a, r) => a + (+r.prev || 0), 0), s: statusOf(d.id), people: st.allowList.filter((x) => (x.depts || []).includes(d.id)).length }; });
+    const list = depts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amt(r), 0), p: rows.reduce((a, r) => a + (+r.prev || 0), 0), s: statusOf(d.id), people: peopleOf(d.id) }; });
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0);
     $('#av-stats').innerHTML = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (T - P > 0 ? 'up' : T - P < 0 ? 'down' : '') + '">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</span>', '작년보다');
-    $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th class="num">담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
+    renderPeople(list);
+    const who2 = (ps) => ps.length ? '<span title="' + esc(ps.map((x) => (x.name || '') + ' ' + x.email).join('\n')) + '">' + esc(ps.slice(0, 2).map((x) => x.name || x.email.split('@')[0]).join(', ')) + (ps.length > 2 ? ' 외 ' + (ps.length - 2) : '') + '</span>' : '<a class="pill need" href="#admin" data-stop="1">미지정</a>';
+    $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th>담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
       list.map((x) => {
         const last = x.rows.map((r) => r.updatedAt || '').sort().slice(-1)[0];
         const lastBy = last ? (x.rows.find((r) => r.updatedAt === last) || {}).updatedBy : '';
         const who = lastBy ? (st.allowList.find((a) => a.email === lastBy) || {}).name || lastBy : '';
-        return '<tr data-d="' + x.d.id + '"><td><a href="#' + x.d.id + '"><b>' + esc(x.d.name) + '</b></a>' + (st.unread[x.d.id] ? ' <em class="badge" title="안 읽은 대화 ' + st.unread[x.d.id] + '개">💬 ' + st.unread[x.d.id] + '</em>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="num">' + (x.people || '<span class="bad-text">0</span>') + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
+        return '<tr data-d="' + x.d.id + '"><td><a href="#' + x.d.id + '"><b>' + esc(x.d.name) + '</b></a>' + (st.unread[x.d.id] ? ' <em class="badge" title="안 읽은 대화 ' + st.unread[x.d.id] + '개">💬 ' + st.unread[x.d.id] + '</em>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="who">' + who2(x.people) + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
           '<td><span class="pill ' + STATUS[x.s][1] + '">' + STATUS[x.s][0] + '</span></td><td class="muted small">' + (last ? esc(who) + ' · ' + new Date(last).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</td>' +
           '<td class="actions">' + (x.s === 'submitted' ? '<button class="btn small primary" data-act="confirm">확정</button><button class="btn small ghost" data-act="draft">돌려보내기</button>' : x.s === 'confirmed' ? '<button class="btn small ghost" data-act="draft">확정 취소</button>' : '') + '</td></tr>';
       }).join('') + '</tbody><tfoot><tr><td colspan="4">합계</td><td class="num"><b>' + fmt(T) + '</b></td><td class="num">' + fmt(P) + '</td><td class="num">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</td><td colspan="3"></td></tr></tfoot>';
@@ -521,7 +540,7 @@
     const a = adminState();
     const expense = (a && a.expense) || [];
     if (!expense.length) {
-      toast('작년 예산 자료가 아직 없어요. 먼저 에듀파인 세출예산명세서나 사업관리카드 엑셀을 올려 주세요.', EMBED ? { label: '작년 자료 올리기', fn: () => tellParent({ rq: 'req-mode', mode: 'offline' }) } : null);
+      toast('작년 예산 자료가 아직 없어요. 먼저 에듀파인 세출예산명세서나 사업관리카드 엑셀을 올려 주세요.', EMBED ? { label: '작년 자료 올리는 곳 보기', fn: () => tellParent({ rq: 'show-prev' }) } : null);
       return;
     }
     if (!skipAsk) {
@@ -770,11 +789,22 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('rq-sheet') && $('#pv-modal').hidden) closeSheet(); });
     $('#av-table').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-act]');
+      if (e.target.closest('[data-stop]')) return;
       if (!b) { const tr = e.target.closest('tr[data-d]'); if (tr) { e.preventDefault(); go(tr.dataset.d); } return; }
       const d = b.closest('tr').dataset.d;
       store.setStatus(st.year, d, { state: b.dataset.act === 'confirm' ? 'confirmed' : 'draft' }).then(() => toast(deptName(d) + ': ' + (b.dataset.act === 'confirm' ? '확정했어요. 이제 잠겨요.' : '다시 고칠 수 있게 돌려보냈어요.')), fail);
     });
     $('#av-seed').onclick = () => seedFromAdmin(false);
+    $('#av-people').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pp]'); if (!b) return;
+      const t = peopleTable();
+      if (b.dataset.pp === 'copy') copy(t.map((r) => r.join('\t')).join('\n'), '담당자 목록을 복사했어요. 엑셀에 붙여 넣으세요.');
+      else {
+        const csv = '\ufeff' + t.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = st.year + '_부서별_담당자.csv'; document.body.appendChild(a); a.click(); a.remove();
+        toast('담당자 목록 파일을 받았어요.');
+      }
+    });
     $('#av-send').onclick = sendToAdmin;
 
     // 관리
