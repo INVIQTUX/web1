@@ -26,4 +26,7 @@ const duty = C.parseDuty([['부서', '담당', '담당자', '업무내용'], ['�
 assert.deepStrictEqual(duty.map((d) => [d.name, d.head, d.people.length]), [['교무기획부', '가나', 2], ['1학년부', '마바', 2]]);
 assert.ok(/owner@x\.kr/.test(C.rules('Owner@X.kr')));
 assert.deepStrictEqual(C.parseConfig('const firebaseConfig = {\n apiKey: "AIza1",\n authDomain: "p.firebaseapp.com",\n projectId: "p",\n appId: "1:2:web:3"\n};'), { apiKey: 'AIza1', authDomain: 'p.firebaseapp.com', projectId: 'p', appId: '1:2:web:3' });
+// 단위 칸: 영문 자판 → 한글
+assert.deepStrictEqual(['qnsrl', 'aud', 'ghl', 'gkrrl', 'rodnjf', '명', '1식'].map(C.toHangul), ['분기', '명', '회', '학기', '개월', '명', '1식']);
+assert.strictEqual(C.toHangul('ㅂㅜㄴr'), '분ㄱ');
 console.log('req-core: 모든 점검 통과');

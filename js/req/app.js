@@ -189,8 +189,8 @@
   /* ================= 부서 요구서 ================= */
   const COLS = [
     { k: 's', h: '세부사업', cls: 'c-s', list: 'dl-subs', t: '어느 사업에 쓰는 돈인지 골라요 (칸을 누르면 목록이 나와요)' },
-    { k: 'item', h: '세부항목', cls: 'c-item', t: '사업 안에서 무엇을 하는지 짧게 (예: 학년 체험학습)' },
-    { k: 'basis', h: '산출내역', cls: 'c-basis', t: '무엇을 사거나 누구에게 주는지 (예: 버스 임차료). 이걸 보고 비목을 자동으로 골라요' },
+    { k: 'item', h: '세부항목', cls: 'c-item', area: true, t: '사업 안에서 무엇을 하는지 짧게 (예: 학년 체험학습)' },
+    { k: 'basis', h: '산출내역', cls: 'c-basis', area: true, t: '무엇을 사거나 누구에게 주는지 (예: 버스 임차료). 이걸 보고 비목을 자동으로 골라요' },
     { k: 'price', h: '단가(원)', cls: 'c-num', num: true, t: '하나에 얼마인지' },
     { k: 'qty', h: '수량', cls: 'c-q', num: true, unit: 'qtyU', list: 'dl-qty', t: '몇 개·몇 명인지' },
     { k: 'cnt', h: '횟수', cls: 'c-q', num: true, unit: 'cntU', list: 'dl-cnt', t: '몇 번인지 (한 번이면 1)' }
@@ -224,13 +224,14 @@
     const costOpts = guide.cost.filter((c) => c.pri !== false);
     const groups = {}; costOpts.forEach((c) => { const g = (c.group || '').replace(/^\w+\s*/, ''); (groups[g] = groups[g] || []).push(c.name); });
     const costSelect = (r) => '<select data-k="cost"' + (can ? '' : ' disabled') + '><option value="">비목 선택</option>' + Object.entries(groups).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === r.cost ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (r.cost && !costOpts.some((c) => c.name === r.cost) ? '<option selected>' + esc(r.cost) + '</option>' : '') + '</select>';
-    const head = '<thead><tr><th class="c-no">#</th>' + COLS.map((c) => '<th class="' + c.cls + '" title="' + esc(c.t || '') + '">' + c.h + '</th>').join('') + '<th class="c-amt" title="단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요">요구금액</th><th class="c-cost" title="회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요">원가통계비목</th><th class="c-prev">작년</th><th class="c-x"></th></tr></thead>';
+    const head = '<thead><tr><th class="c-no">#</th>' + COLS.map((c) => '<th class="' + c.cls + '" title="' + esc(c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : c.h) + '</th>').join('') + '<th class="c-amt" title="단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요">요구금액</th><th class="c-cost" title="회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요">원가통계비목</th><th class="c-prev">작년</th><th class="c-x"></th></tr></thead>';
     const rowHtml = (r, i) => {
       const bad = C.problems(r); const a = amt(r); const diff = a - (+r.prev || 0);
       const cell = (c) => {
         const v = val(r, c.k); const dis = can ? '' : ' disabled';
-        const inp = '<input data-k="' + c.k + '" value="' + esc(c.num ? (v === '' || v == null ? '' : fmt(C.num(v))) : v) + '"' + (c.list && !c.unit ? ' list="' + c.list + '"' : '') + (c.num ? ' inputmode="decimal" class="num"' : '') + dis + '>';
-        const u = c.unit ? '<input data-k="' + c.unit + '" class="unit" value="' + esc(val(r, c.unit)) + '" list="' + c.list + '"' + dis + '>' : '';
+        const inp = c.area ? '<textarea data-k="' + c.k + '" rows="1"' + dis + '>' + esc(v) + '</textarea>'
+          : '<input data-k="' + c.k + '" value="' + esc(c.num ? (v === '' || v == null ? '' : fmt(C.num(v))) : v) + '"' + (c.list && !c.unit ? ' list="' + c.list + '"' : '') + (c.num ? ' inputmode="decimal" class="num"' : '') + (c.k === 's' && v ? ' title="' + esc(v) + '"' : '') + dis + '>';
+        const u = c.unit ? '<input data-k="' + c.unit + '" class="unit" lang="ko" autocomplete="off" value="' + esc(val(r, c.unit)) + '" list="' + c.list + '" title="단위 (영문 자판으로 쳐도 한글로 바뀌어요)"' + dis + '>' : '';
         return '<td class="' + c.cls + (bad.includes(c.k) && r.touched ? ' bad' : '') + '">' + (u ? '<div class="pair">' + inp + u + '</div>' : inp) + '</td>';
       };
       const chip = r.cost ? (r.costCheck ? '<span class="tag check" title="' + esc(r.costWhy || '') + '">확인</span>' : r.costAuto !== false ? '<span class="tag auto" title="' + esc(r.costWhy || '') + '">자동</span>' : '') : '';
@@ -255,7 +256,7 @@
         Array.from(nt.children).forEach((td, j) => {
           const old = tr.children[j]; if (!old) return;
           old.className = td.className;
-          const ins = $$('input,select', td);
+          const ins = $$('input,select,textarea', td);
           if (!ins.length) { if (old.innerHTML !== td.innerHTML) old.innerHTML = td.innerHTML; return; }
           ins.forEach((x) => { const o = $('[data-k="' + x.dataset.k + '"]', old); if (!o) return; o.disabled = x.disabled; if (o !== active && o.value !== x.value) { if (o.tagName === 'SELECT') o.innerHTML = x.innerHTML; o.value = x.value; } });
           const nTag = $('.tag', td); const oTag = $('.tag', old);
@@ -263,12 +264,14 @@
         });
         tr.className = nt.className; tr._html = html;
       });
+      growAll(grid);
       $('tfoot', grid).innerHTML = foot;
     } else {
       const focus = active ? { id: active.closest('tr').dataset.id, k: active.dataset.k, s: active.selectionStart } : null;
       grid.innerHTML = head + (shown.length ? '<tbody>' + shown.map(rowHtml).join('') + '</tbody>' : '<tbody><tr><td colspan="11" class="empty-note">' + (can ? '아직 쓴 내용이 없어요. <b>+ 줄 추가</b>를 누르거나 엑셀에서 복사해 붙여 넣으세요.' : '요구 내역이 없어요.') + '</td></tr></tbody>') + '<tfoot>' + foot + '</tfoot>';
       $$('tr[data-id]', grid).forEach((tr, i) => (tr._html = rowHtml(shown[i], i)));
       grid.dataset.sig = sig;
+      growAll(grid);
       const want = st.wantFocus || focus;
       if (want) {
         const el = $('tr[data-id="' + want.id + '"] [data-k="' + want.k + '"]', grid);
@@ -278,6 +281,11 @@
     if (st.wantFocus) { const el = $('tr[data-id="' + st.wantFocus.id + '"] [data-k="' + st.wantFocus.k + '"]', grid); if (el) { el.focus(); st.wantFocus = null; } }
   }
   const stat = (v, l) => '<div class="rq-stat"><b>' + v + '</b><span>' + l + '</span></div>';
+
+  // 세부항목·산출내역: 긴 글은 칸 안에서 줄을 바꿔 다 보여요
+  const AUTO_GROW = window.CSS && CSS.supports && CSS.supports('field-sizing', 'content');
+  function grow(el) { if (AUTO_GROW || !el) return; el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+  function growAll(grid) { if (!AUTO_GROW) $$('textarea', grid).forEach(grow); }
 
   /* ---------------- 되돌리기·다시 실행 (행 단위) ---------------- */
   const H = { undo: [], redo: [] };
@@ -473,20 +481,46 @@
   // 편성 도우미 세출 탭에서 부서가 정해진 행을 부서별 요구서의 시작 행으로 넣는다
   async function seedFromAdmin() {
     const a = adminState();
-    if (!a || !a.expense || !a.expense.length) { toast('이 브라우저의 편성 도우미에 세출 행이 없어요. 편성 도우미에서 작년 세출예산명세서로 행을 만들고 부서를 지정해 주세요.'); return; }
+    if (!a || !a.expense || !a.expense.length) { toast('이 브라우저의 편성 도우미에 세출 행이 없어요. 편성 도우미에서 작년 세출예산명세서를 올리고 부서를 정해 주세요.'); return; }
     const byName = {}; depts().forEach((d) => (byName[C.key(d.name)] = d.id));
-    const have = new Set(st.rows.map((r) => r.srcId).filter(Boolean));
-    const list = []; let noDept = 0; let need = 0;
+    const bySrc = {}; st.rows.forEach((r) => { if (r.srcId) bySrc[r.srcId] = r; });
+    const list = []; const fills = []; let noDept = 0; let need = 0;
+    // 작년 행 하나를 요구서 한 줄로: 세부사업·세부항목·산출내역·단가·수량·횟수·단위·원가통계비목까지
+    const fromPrev = (e) => {
+      const has3 = C.num(e.price) != null;
+      const sp = has3 ? { price: C.num(e.price), qty: C.num(e.qty), qtyU: e.qtyU || '', cnt: C.num(e.cnt), cntU: e.cntU || '' } : C.splitFormula(e.reqF);
+      const o = Object.assign({ s: e.s || '', item: e.item || '', basis: e.basis || '', prev: +e.prev || 0, prevF: e.reqF || '' }, sp || { price: null, qty: null, cnt: 1 });
+      if (!o.qtyU) o.qtyU = '식'; if (!o.cntU) o.cntU = '회'; if (o.qty == null && sp) o.qty = 1; if (o.cnt == null) o.cnt = 1;
+      if (e.cost) Object.assign(o, { cost: e.cost, costAuto: false, costCheck: false, costWhy: '작년 예산 그대로' });
+      else { const g = C.suggestCost(o, guide); Object.assign(o, g ? { cost: g.cost, costAuto: true, costCheck: !!g.check, costWhy: g.why || '' } : { cost: '', costAuto: true }); }
+      o.need = !sp && !!String(e.reqF || '').trim();
+      return o;
+    };
     a.expense.forEach((e) => {
       const dept = byName[C.key(e.dept)]; if (!dept) { noDept++; return; }
-      if (have.has(e.id)) return;
-      const sp = C.splitFormula(e.reqF);
-      if (!sp && String(e.reqF || '').trim()) need++;
-      list.push(Object.assign({ dept, s: e.s || '', item: e.item || '', basis: e.basis || '', cost: e.cost || '', costAuto: false, prev: +e.prev || 0, prevF: e.reqF || '', srcId: e.id, need: !sp && !!String(e.reqF || '').trim(), deleted: false, qtyU: '명', cntU: '회' }, sp || { price: null, qty: null, cnt: 1 }));
+      const o = fromPrev(e);
+      const cur = bySrc[e.id];
+      if (cur) {
+        // 이미 넣은 줄: 비어 있는 칸만 채워요(선생님이 고친 값은 그대로)
+        if (cur.deleted || statusOf(cur.dept) !== 'draft') return;
+        const patch = {};
+        ['s', 'item', 'basis', 'qtyU', 'cntU'].forEach((k) => { if (!String(cur[k] || '').trim() && o[k]) patch[k] = o[k]; });
+        ['price', 'qty', 'cnt'].forEach((k) => { if (C.num(cur[k]) == null && o[k] != null) patch[k] = o[k]; });
+        if (!cur.cost && o.cost) Object.assign(patch, { cost: o.cost, costAuto: o.costAuto, costCheck: !!o.costCheck, costWhy: o.costWhy || '' });
+        if (!cur.prev && o.prev) Object.assign(patch, { prev: o.prev, prevF: o.prevF });
+        if (Object.keys(patch).length) fills.push([cur.id, patch]);
+        return;
+      }
+      if (o.need) need++;
+      list.push(Object.assign(o, { dept, srcId: e.id, deleted: false }));
     });
-    if (!list.length) { toast('새로 넣을 행이 없어요' + (noDept ? ' (부서가 없는 행 ' + noDept + '개는 건너뜀)' : '') + '.'); return; }
+    if (!list.length && !fills.length) { toast('새로 넣을 줄이 없어요' + (noDept ? ' (부서가 정해지지 않은 ' + noDept + '줄은 건너뜀)' : '') + '.'); return; }
     const order = {}; list.forEach((r) => { order[r.dept] = (order[r.dept] || Math.max(0, ...deptRows(r.dept).map((x) => x.order || 0))) + 1; r.order = order[r.dept]; });
-    try { await store.addRows(st.year, list); toast(list.length + '행을 부서별 요구서에 넣었어요.' + (need ? ' 산출식을 3칸으로 못 나눈 ' + need + '행은 "다시 입력" 표시가 있어요.' : '') + (noDept ? ' 부서가 없는 ' + noDept + '행은 건너뛰었어요.' : '')); } catch (e) { fail(e); }
+    try {
+      if (list.length) await store.addRows(st.year, list);
+      for (const [id, patch] of fills) await store.updateRow(st.year, id, patch);
+      toast((list.length ? list.length + '줄을 부서별 요구서에 넣었어요.' : '') + (fills.length ? ' 이미 있던 ' + fills.length + '줄의 빈 칸(비목·단위 등)을 채웠어요.' : '') + (need ? ' 산출식을 3칸으로 못 나눈 ' + need + '줄은 "다시 입력" 표시가 있어요.' : '') + (noDept ? ' 부서가 정해지지 않은 ' + noDept + '줄은 건너뛰었어요.' : ''));
+    } catch (e) { fail(e); }
   }
 
   // 편성 도우미(index.html)로 보내기: 같은 사이트 브라우저 저장소를 통해 넘기고, 편성 도우미가 열릴 때 반영
@@ -590,7 +624,13 @@
     $('#rq-denied-out').onclick = () => store.signOut();
 
     const grid = $('#dv-grid');
-    grid.addEventListener('input', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr && e.target.dataset.k && e.target.dataset.k !== 'cost') edit(tr.dataset.id, e.target.dataset.k, e.target.value); });
+    grid.addEventListener('input', (e) => {
+      const t = e.target; const tr = t.closest('tr[data-id]'); if (!tr || !t.dataset.k || t.dataset.k === 'cost') return;
+      // 단위 칸: 영문 자판 그대로 쳐도 한글로 (qnsrl → 분기). 목록에서 고른 값은 그대로
+      if (t.classList.contains('unit') && !e.isComposing && e.inputType !== 'insertReplacementText' && /[A-Za-z]/.test(t.value)) t.value = C.toHangul(t.value);
+      if (t.tagName === 'TEXTAREA') grow(t);
+      edit(tr.dataset.id, t.dataset.k, t.value);
+    });
     grid.addEventListener('change', (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr) return;
       const k = e.target.dataset.k;
