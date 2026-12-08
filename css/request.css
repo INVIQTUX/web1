@@ -537,3 +537,5 @@ body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns
 .rq-grid tbody.box > tr.box-head:hover > td { background: color-mix(in srgb, var(--blue) 15%, var(--card-2)); }
 .rq-grid tbody.box > tr[data-id]:hover > td { background-color: color-mix(in srgb, var(--blue) 8%, var(--card)); }
 .rq-grid tbody.box-gap td { height: 10px; }
+.rq-grid tbody.box > tr.box-head td.c-amt small { display: block; margin: 0; font-size: 10px; line-height: 1; }
+.rq-grid tbody.box > tr.box-head td.c-amt b { line-height: 1.1; display: block; }
