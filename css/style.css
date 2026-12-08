@@ -591,3 +591,72 @@ tr.locked input, tr.locked select { color: var(--text-2); }
 .sd-head { padding-bottom: 12px; }
 .sd-grid { padding-top: 14px; }
 .step-detail { scroll-margin-top: calc(var(--topbar-h, 60px) + 12px); }
+
+/* ---------- 산출식 세 칸: 단가 × 수량 × 횟수 ---------- */
+.f3 { display: grid; grid-template-columns: minmax(0, 1.5fr) auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 3px; margin-top: 4px; }
+.f3 > b { color: var(--text-3); font-weight: 500; font-size: 12px; }
+.f3 .f3-p { position: relative; display: block; min-width: 0; }
+.f3 .f3-p input { padding-right: 22px; text-align: right; }
+.f3 .f3-p i { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 12px; color: var(--text-3); pointer-events: none; }
+.f3 input { min-width: 0; text-align: center; }
+.f3.legacy { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.f3.legacy input { text-align: left; background: var(--orange-soft); }
+.link.small { font-size: 12px; white-space: nowrap; }
+
+/* ---------- 되돌리기 · 다시 실행 ---------- */
+.undo-pair { display: flex; gap: 2px; padding: 2px; background: var(--fill); border-radius: 999px; }
+.undo-pair .icon-btn { width: 30px; height: 26px; border-radius: 999px; display: grid; place-items: center; border: 0; background: none; color: var(--text); cursor: pointer; padding: 0; }
+.undo-pair .icon-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.undo-pair .icon-btn:hover:not(:disabled) { background: var(--seg-on); }
+.undo-pair .icon-btn:disabled { color: var(--text-3); opacity: .5; cursor: default; }
+
+/* ---------- 세출 위 막대: ← 예산요구서 · 부서 칩 · 상태 처리 ---------- */
+.exp-context { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.exp-context .back { flex: none; }
+.ctx-title { font-weight: 650; }
+.dchips { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 1; }
+.dchips::-webkit-scrollbar { display: none; }
+.dchip { border: 0; background: var(--fill); color: var(--text-2); font: inherit; font-size: 12.5px; padding: 5px 11px; border-radius: 999px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.dchip:hover { color: var(--text); }
+.dchip.on { background: var(--blue); color: #fff; font-weight: 600; }
+.dchip .sd { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
+.sd.s-submitted { background: var(--blue); } .sd.s-reviewed { background: var(--orange); } .sd.s-confirmed { background: var(--green); }
+.dchip.on .sd { background: #fff; }
+.ctx-dept { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
+.ctx-dept .status { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--fill); color: var(--text-2); }
+.ctx-dept .status.s-submitted { background: var(--blue-soft); color: var(--blue); }
+.ctx-dept .status.s-reviewed { background: var(--orange-soft); color: var(--orange); }
+.ctx-dept .status.s-confirmed { background: var(--green-soft); color: var(--green); }
+#exp-filter-dept { display: none; }
+tr.flash td { animation: flash 1.6s ease; }
+@keyframes flash { 0%, 40% { background: var(--blue-soft); } 100% { background: transparent; } }
+
+/* 점검 결과: 누르면 고칠 곳으로 */
+.checks li.go { cursor: pointer; transition: background .15s; }
+.checks li.go:hover { background: var(--fill); }
+.checks .cm { flex: 1; }
+.checks .go-arrow { flex: none; font-size: 12px; font-weight: 600; color: var(--blue); white-space: nowrap; }
+.empty-start { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 8px 0; }
+.empty-start > div { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.empty-start p { margin: 0; max-width: 560px; }
+
+/* ---------- 접어 두는 카드(자세히) ---------- */
+.fold { padding: 0; overflow: hidden; }
+.fold > summary { display: flex; align-items: center; gap: 12px; padding: 14px 20px; cursor: pointer; list-style: none; flex-wrap: wrap; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary b { font-size: 15px; }
+.fold .fold-more { margin-left: auto; font-size: 12.5px; color: var(--blue); font-weight: 600; }
+.fold .fold-more::after { content: ' ›'; }
+.fold[open] .fold-more::after { content: ' ⌄'; }
+.fold[open] > summary { border-bottom: 1px solid var(--line); }
+.fold > :not(summary) { margin-left: 20px; margin-right: 20px; }
+.fold > :last-child { margin-bottom: 20px; }
+.fold .page-head.sub { margin-top: 16px; }
+.fold .page-head.sub h3 { display: none; }
+.fold .two-col > .card { box-shadow: none; border: 1px solid var(--line); }
+/* 톱니(설정) */
+.icon-btn.gear { width: 32px; height: 32px; border-radius: 999px; display: grid; place-items: center; border: 0; background: var(--fill); color: var(--text-2); cursor: pointer; padding: 0; }
+.icon-btn.gear svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn.gear:hover, .icon-btn.gear.on { color: var(--blue); background: var(--blue-soft); }
+img.logo { background: none; object-fit: cover; }
+.empty-start { position: sticky; left: 0; max-width: calc(100vw - 72px); }

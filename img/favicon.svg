@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a84ff"/><stop offset=".6" stop-color="#5e5ce6"/><stop offset="1" stop-color="#bf5af2"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#g)"/>
+  <!-- 깃발 -->
+  <path d="M32 7.5v8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M33 7.6h7.2l-2 2.6 2 2.6H33z" fill="#fff"/>
+  <!-- 학교 건물: 박공 지붕 + 본관 -->
+  <path d="M10 27.5L32 15.5l22 12" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="14" y="27" width="36" height="27" rx="3" fill="#fff"/>
+  <!-- ₩ -->
+  <path d="M21 32.5l4.4 15 6.6-12.5 6.6 12.5 4.4-15" fill="none" stroke="url(#g)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M19.5 37.8h25M19.5 42.3h25" stroke="url(#g)" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
