@@ -399,7 +399,9 @@
     const people = deptPeople(id);
     const ownSelect = (r, cls) => { const has = !r.owner || people.some((x) => x.e === r.owner);
       return '<select data-k="owner" class="own' + (r.owner ? '' : ' empty') + (cls ? ' ' + cls : '') + '"' + (can ? '' : ' disabled') + ' title="이 줄을 맡은 사람(에듀파인 사업담당 권한 기준)"><option value="">담당자 없음</option>' + people.map((x) => '<option value="' + esc(x.e) + '"' + (x.e === r.owner ? ' selected' : '') + '>' + esc(x.n || x.e.split('@')[0]) + '</option>').join('') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
-    const head = '<thead><tr><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요">#</th>' + COLS.map((c) => '<th class="' + c.cls + '" title="' + esc(c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : c.h) + '</th>').join('') + '<th class="c-amt" title="단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요">요구금액</th><th class="c-cost" title="회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요">원가통계비목</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev">작년</th><th class="c-x"></th></tr></thead>';
+    const colsRow = '<tr class="box-cols"><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요">#</th>' + COLS.map((c) => '<th class="' + c.cls + '" title="' + esc(c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : c.h) + '</th>').join('') + '<th class="c-amt" title="단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요">요구금액</th><th class="c-cost" title="회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요">원가통계비목</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev">작년</th><th class="c-x"></th></tr>';
+    // 칸 폭은 colgroup으로(첫 줄이 세부사업 책갈피라 칸이 합쳐져 있어서)
+    const head = '<colgroup><col class="c-no">' + COLS.map((c) => '<col class="' + c.cls + '">').join('') + '<col class="c-amt"><col class="c-cost"><col class="c-own"><col class="c-prev"><col class="c-x"></colgroup>';
     const rowHtml = (r, i) => {
       const bad = C.problems(r); const a = amt(r); const diff = a - (+r.prev || 0);
       const cell = (c) => {
@@ -420,15 +422,15 @@
     const foot = '<tr><td></td><td colspan="5">합계</td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td></td><td class="num">' + fmt(prev) + '</td><td></td></tr>';
     const boxHead = (b) => { const t = bSum(b); const p0 = bPrev(b); const f = st.fold.has(b.key);
       return '<tr class="box-head" data-box="' + esc(b.key) + '"><td class="c-no">' + (can && b.key !== '' ? '<span class="grip" data-grip="box" tabindex="0" title="끌어서 세부사업 순서 바꾸기 (Alt+↑↓)" aria-label="세부사업 순서 바꾸기">⋮⋮</span>' : '') + '</td>' +
-        '<td colspan="5"><div class="box-title"><button class="fold-btn" data-act="fold" title="' + (f ? '펼치기' : '접기') + '" aria-expanded="' + !f + '">' + (f ? '▸' : '▾') + '</button>' +
+        '<td colspan="2" class="tab"><div class="box-title"><button class="fold-btn" data-act="fold" title="' + (f ? '펼치기' : '접기') + '" aria-expanded="' + !f + '">' + (f ? '▸' : '▾') + '</button>' +
         (b.key === '' ? '<span class="box-label">미분류</span><input class="box-name" data-box-name value="" placeholder="세부사업을 정하면 이 줄들이 그 박스로 옮겨져요" list="dl-subs"' + (can ? '' : ' disabled') + '>'
           : '<span class="box-label">세부사업</span><input class="box-name" data-box-name value="' + esc(b.name) + '" placeholder="세부사업 이름을 고르거나 적어요" list="dl-subs"' + (can ? '' : ' disabled') + '>') +
-        '<span class="muted small">' + b.rows.length + '줄</span></div></td>' +
+        '<span class="muted small">' + b.rows.length + '줄</span></div></td><td colspan="3" class="shelf"></td>' +
         '<td class="c-amt num"><b>' + fmt(t) + '</b>' + (p0 || t ? '<small class="' + (t > p0 ? 'up' : t < p0 ? 'down' : '') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</td><td></td>' +
         '<td class="c-own"><label class="box-own" title="사업담당을 고르면 이 박스의 빈 줄(과 예전 사업담당 줄)이 이 사람으로 채워져요"><span>사업담당</span>' + ownSelect({ owner: boxOwner(b) }, 'box-owner').replace('data-k="owner"', 'data-box-owner') + '</label></td>' +
         '<td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td class="c-x">' + (can ? '<button class="icon" data-act="del-box" title="이 세부사업과 줄을 모두 지우기">×</button>' : '') + '</td></tr>'; };
     const boxAdd = (b) => (can && !st.fold.has(b.key) ? '<tr class="box-add" data-box="' + esc(b.key) + '"><td></td><td colspan="10"><button class="btn small ghost" data-act="add-item">+ 세부항목 추가</button></td></tr>' : '');
-    const body = () => boxes.map((b) => '<tbody class="box' + (st.fold.has(b.key) ? ' folded' : '') + (b.key === '' ? ' unk' : '') + '" data-box="' + esc(b.key) + '">' + boxHead(b) + (st.fold.has(b.key) ? '' : b.rows.map((r, i) => rowHtml(r, i)).join('')) + boxAdd(b) + '</tbody>').join('') +
+    const body = () => boxes.map((b) => '<tbody class="box' + (st.fold.has(b.key) ? ' folded' : '') + (b.key === '' ? ' unk' : '') + '" data-box="' + esc(b.key) + '">' + boxHead(b) + (st.fold.has(b.key) ? '' : colsRow + b.rows.map((r, i) => rowHtml(r, i)).join('')) + boxAdd(b) + '</tbody>').join('<tbody class="box-gap" aria-hidden="true"><tr><td colspan="11"></td></tr></tbody>') +
       (can ? '<tbody class="box-new"><tr><td></td><td colspan="10"><button class="btn primary" data-act="add-box">+ 세부사업 추가</button><span class="muted small"> 세부사업마다 박스가 생기고, 그 안에서 세부항목 줄을 늘려요</span></td></tr></tbody>' : '');
     const grid = $('#dv-grid');
     const sig = id + '|' + can + '|' + (st.mine ? 'm' : '') + people.map((x) => x.e).join(',') + '|' + boxes.map((b) => b.key + (st.fold.has(b.key) ? '~' : '') + ':' + b.rows.map((r) => r.id).join(',')).join('|');
@@ -458,7 +460,7 @@
       boxes.forEach((b) => {
         const tr = $('tr.box-head[data-box="' + CSS.escape(b.key) + '"]', grid); if (!tr) return;
         const tmp = document.createElement('tbody'); tmp.innerHTML = boxHead(b); const nt = tmp.firstChild;
-        [2, 5].forEach((j) => { if (tr.children[j] && tr.children[j].innerHTML !== nt.children[j].innerHTML) tr.children[j].innerHTML = nt.children[j].innerHTML; });
+        [3, 6].forEach((j) => { if (tr.children[j] && tr.children[j].innerHTML !== nt.children[j].innerHTML) tr.children[j].innerHTML = nt.children[j].innerHTML; });
         const bo = $('[data-box-owner]', tr); const bn = $('[data-box-owner]', nt); if (bo && bn && document.activeElement !== bo && bo.value !== bn.value) { bo.innerHTML = bn.innerHTML; bo.value = bn.value; bo.classList.toggle('empty', !bn.value); }
         const ni = $('.box-name', tr); if (ni && ni !== active && document.activeElement !== ni && b.key !== '' && ni.value !== b.name) ni.value = b.name;
         const cnt = $('.box-title .muted', tr); if (cnt) cnt.textContent = b.rows.length + '줄';
@@ -1108,13 +1110,38 @@
     $('#pv-approval').oninput = () => ($('#pv-paper').innerHTML = printHtml(st.view, $('#pv-approval').value));
     $('#pv-print').onclick = doPrint;
     const CHAT_KEY = 'honam-req-chat-open';
-    const setChat = (open) => { $('.rq-body').classList.toggle('chat-open', open); $('#dv-chat-btn').classList.toggle('on', open); $('#dv-chat-btn').setAttribute('aria-pressed', open ? 'true' : 'false'); localStorage.setItem(CHAT_KEY, open ? '1' : '0'); if (open) { const last = st.chat.slice(-1)[0]; if (last) localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; renderTabs(); renderChatBadge(); tellUnread(); if (document.body.classList.contains('rq-sheet')) renderAll(); } };
-    // 부서 창을 열 때마다 대화방은 기본으로 열려 있어요(닫으면 그 창에서만 닫혀요)
-    openChatDefault = () => { setChat(true); placeChat(); };
-    setChat(true);
-    $('#dv-chat-btn').onclick = () => { setChat(!$('.rq-body').classList.contains('chat-open')); placeChat(); };
+    const setChat = (open, save) => { $('.rq-body').classList.toggle('chat-open', open); $('#dv-chat-btn').classList.toggle('on', open); $('#dv-chat-btn').setAttribute('aria-pressed', open ? 'true' : 'false'); if (save !== false) localStorage.setItem(CHAT_KEY, open ? '1' : '0'); if (open) { const last = st.chat.slice(-1)[0]; if (last) localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; renderTabs(); renderChatBadge(); tellUnread(); if (document.body.classList.contains('rq-sheet')) renderAll(); } };
+    // 대화방: 처음 한 번만 열렸다가 버튼 쪽으로 접혀 들어가요(어디 있는지 보이게). 그다음부터는 마지막에 둔 대로
+    const INTRO_KEY = 'honam-req-chat-intro';
+    let introT = null;
+    const minimizeChat = () => {
+      const c = $('#dv-chat'); const btn = $('#dv-chat-btn');
+      if (!chatOpen()) return;
+      const a = c.getBoundingClientRect(); const b = btn.getBoundingClientRect();
+      if (!a.width || !b.width || matchMedia('(prefers-reduced-motion: reduce)').matches) { setChat(false); return; }
+      c.style.transformOrigin = 'top left';
+      c.style.transition = 'transform .45s cubic-bezier(.4,0,.2,1), opacity .45s';
+      c.style.transform = 'translate(' + (b.left - a.left) + 'px,' + (b.top - a.top) + 'px) scale(' + (b.width / a.width) + ',' + (b.height / a.height) + ')';
+      c.style.opacity = '0';
+      setTimeout(() => { setChat(false); c.style.transition = c.style.transform = c.style.opacity = c.style.transformOrigin = ''; btn.classList.add('ping'); setTimeout(() => btn.classList.remove('ping'), 1600); }, 460);
+    };
+    const chatStart = () => {
+      if (!localStorage.getItem(INTRO_KEY)) {
+        localStorage.setItem(INTRO_KEY, '1');
+        setChat(true, false); placeChat();
+        // 대화방을 만지면 그대로 둬요
+        const keep = () => { clearTimeout(introT); introT = null; };
+        $('#dv-chat').addEventListener('pointerdown', keep, { once: true }); $('#dv-chat').addEventListener('focusin', keep, { once: true });
+        introT = setTimeout(() => { introT = null; minimizeChat(); }, 2600);
+        return;
+      }
+      setChat(localStorage.getItem(CHAT_KEY) === '1', false); placeChat();
+    };
+    openChatDefault = chatStart;
+    setChat(localStorage.getItem(CHAT_KEY) === '1', false);
+    $('#dv-chat-btn').onclick = () => { clearTimeout(introT); introT = null; setChat(!$('.rq-body').classList.contains('chat-open')); placeChat(); };
     bindChatWindow();
-    $('#dv-chat-close').onclick = () => setChat(false);
+    $('#dv-chat-close').onclick = () => { clearTimeout(introT); introT = null; minimizeChat(); };
     $('#dv-send').onsubmit = (e) => { e.preventDefault(); sendChat(); };
     $('#dv-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); } });
 
