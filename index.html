@@ -10,7 +10,7 @@
 <script>/* 테마: 화면이 그려지기 전에 정해서 깜빡임 없이 */(function(){try{var t=localStorage.getItem('honam-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();</script>
 <script src="data/firebase-config.js?v=2"></script>
 <script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honam-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
-<link rel="stylesheet" href="css/style.css?v=22">
+<link rel="stylesheet" href="css/style.css?v=24">
 </head>
 <body>
 <div class="app">
@@ -82,7 +82,7 @@
   <div id="merge-preview" class="merge"></div>
   <div class="req-grid" id="req-cards"></div>
   <details class="card gs-guide" id="gs-guide">
-    <summary><span class="gs-ic">G</span><b>구글 시트로 함께 쓰기</b><span class="muted small">엑셀을 주고받지 않고, 선생님들이 학교 계정으로 브라우저에서 바로 작성해요</span><span class="fold-more" data-open="접기">펼치기</span></summary>
+    <summary><span class="gs-ic">G</span><b>구글 시트로 함께 쓰기</b><span class="muted small">엑셀을 주고받지 않고, 선생님들이 학교 계정으로 브라우저에서 바로 작성해요</span><span class="fold-more" data-open="접기">방법 보기</span></summary>
     <ol class="gs-steps">
       <li><b>파일 받기</b> 위의 <em>구글 시트용 받기</em>를 누르면 부서 탭과 "권한 목록" 탭이 들어간 파일이 받아져요.</li>
       <li><b>구글 드라이브에 올리기</b> 학교 계정(@ai.jbedu.kr)으로 구글 드라이브를 열고 <em>새로 만들기 → 파일 업로드</em>로 올려요. 올린 파일을 열고 <em>파일 → Google 스프레드시트로 저장</em>을 눌러요.</li>
@@ -94,7 +94,7 @@
     <div class="gs-code"><div class="gs-code-bar"><span>Apps Script 코드</span><button class="btn small" id="btn-copy-gs">코드 복사</button></div><pre id="gs-script"></pre></div>
   </details>
   <details class="card fold">
-    <summary><b>부서와 부서장</b><span class="muted small">부서장 이름은 "부서장 확인" 기록과 결재 첨부문서에 들어가요</span><span class="fold-more">고치기</span></summary>
+    <summary><b>부서와 부서장</b><span class="muted small">부서장 이름은 "부서장 확인" 기록과 결재 첨부문서에 들어가요</span><span class="fold-more" data-open="접기">부서 정하기</span></summary>
     <div class="card-head" style="margin-top:14px"><span></span><button class="btn small" id="btn-add-dept">+ 부서 추가</button></div>
     <div class="dept-table" id="dept-table"></div>
   </details>
@@ -110,7 +110,7 @@
     </div>
   </div>
   <details class="card fold" id="bo-fold">
-    <summary><b>학교기본운영비 계산</b><span class="muted small" id="bo-fold-sum"></span><span class="fold-more">자세히</span></summary>
+    <summary><b>학교기본운영비 계산</b><span class="muted small" id="bo-fold-sum"></span><span class="fold-more" data-open="접기">계산 보기</span></summary>
 
   <div class="page-head sub">
     <div><h3>학교기본운영비 계산</h3><p class="hint">사립학교는 세입 과목 <b>운영비재정결함보조금(A310202)</b>으로 편성합니다. 2027부터 공립은 학교기본운영비전입금·총액배분사업비전입금으로 나뉘지만 사립은 그대로예요. 학급·학생 수는 설정에서 바꿀 수 있어요.</p></div>
@@ -239,8 +239,8 @@
 <script src="js/hwpx.js?v=18"></script>
 <script src="js/prevbudget.js?v=18"></script>
 <script src="js/reqform.js?v=18"></script>
-<script src="js/app.js?v=22"></script>
+<script src="js/app.js?v=23"></script>
 <script src="js/req/store.js?v=4"></script>
-<script src="js/gate.js?v=1"></script>
+<script src="js/gate.js?v=2"></script>
 </body>
 </html>

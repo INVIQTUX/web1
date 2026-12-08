@@ -341,11 +341,11 @@
     const el = $('#setup-card');
     el.classList.toggle('open', setupOpen);
     el.innerHTML = '<button class="setup-head" data-act="toggle-setup"><span class="setup-title">처음 한 번만 입력하는 기본 정보</span>' +
-      '<span class="setup-meta">' + filled + ' / ' + SETUP_FIELDS.length + ' 입력됨 · 모든 결재문구와 첨부파일에 자동으로 들어갑니다</span><span class="open-pill">' + (setupOpen ? '접기' : '고치기') + '<span class="chev">' + ICON.chev + '</span></span></button>' +
+      '<span class="setup-meta">' + filled + ' / ' + SETUP_FIELDS.length + ' 입력됨 · 모든 결재문구와 첨부파일에 자동으로 들어갑니다</span><span class="open-pill">' + (setupOpen ? '접기' : '정보 입력하기') + '<span class="chev">' + ICON.chev + '</span></span></button>' +
       '<div class="setup-body"><div class="setup-grid">' +
       SETUP_FIELDS.map(([s, k, l]) => '<label class="field' + (k === 'refDoc' || k === 'adjusters' ? ' wide' : '') + '"><span>' + l + '</span><input data-scope="' + s + '" data-k="' + k + '" value="' + esc(getField(s, k)) + '" placeholder="' + (s === 'setup' ? '이름' : '') + '"></label>').join('') +
       '</div><div class="setup-foot">학급·학생 수, 교직원 수 같은 숫자 정보는 <a href="#" data-goto="settings">설정</a>에서, 부서와 부서장은 <a href="#" data-goto="requests">예산요구서</a>에서 관리합니다.</div></div>' +
-      (!setupOpen ? '<div class="setup-summary" data-act="toggle-setup" title="눌러서 고치기">' + SETUP_FIELDS.slice(0, 8).map(([s, k, l]) => '<span class="chip"><i>' + l + '</i>' + esc(getField(s, k) || '—') + '</span>').join('') + '</div>' : '');
+      (!setupOpen ? '<div class="setup-summary" data-act="toggle-setup" title="눌러서 정보 입력하기">' + SETUP_FIELDS.slice(0, 8).map(([s, k, l]) => '<span class="chip"><i>' + l + '</i>' + esc(getField(s, k) || '—') + '</span>').join('') + '</div>' : '');
   }
   // 일정 막대의 날짜 ↔ 위치(%)
   function tlScale() {
