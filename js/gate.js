@@ -91,6 +91,7 @@
     if (frameYear === y && frame.src) { fit(); return; }
     frameYear = y;
     const q = new URLSearchParams({ embed: '1', y: String(y) });
+    if (window.APP_VERSION) q.set('_v', window.APP_VERSION); // 안쪽 화면도 예전 것이 남지 않게
     if (params.get('demo')) q.set('demo', '1');
     if (emu) q.set('emu', emu);
     frame.src = 'request.html?' + q.toString();
