@@ -453,7 +453,7 @@
   // 편성 도우미(index.html)로 보내기: 같은 사이트 브라우저 저장소를 통해 넘기고, 편성 도우미가 열릴 때 반영
   function sendToAdmin() {
     flushAll();
-    const rows = st.rows.filter(live).map((r) => ({ id: r.id, srcId: r.srcId || '', dept: deptName(r.dept), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), amount: amt(r), prev: +r.prev || 0 }));
+    const rows = st.rows.filter(live).map((r) => ({ id: r.id, srcId: r.srcId || '', dept: deptName(r.dept), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), price: C.num(r.price), qty: C.num(r.qty), qtyU: r.qtyU || '', cnt: C.num(r.cnt), cntU: r.cntU || '', amount: amt(r), prev: +r.prev || 0 }));
     const deleted = st.rows.filter((r) => r.deleted && r.srcId).map((r) => r.srcId);
     const status = {}; depts().forEach((d) => (status[d.name] = statusOf(d.id)));
     localStorage.setItem(HANDOFF_KEY, JSON.stringify({ year: st.year, at: new Date().toISOString(), rows, deleted, status, heads: depts().map((d) => ({ name: d.name, head: d.head || '' })) }));

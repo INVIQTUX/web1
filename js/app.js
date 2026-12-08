@@ -1095,6 +1095,8 @@
       if (cur && isLocked(cur.dept)) { nl++; return; }
       const m = subMeta(x.s);
       const f = { s: x.s, item: x.item, cost: x.cost, basis: x.basis, reqF: x.reqF, dept: x.dept, onlineId: x.id, p: m ? m.p : '', u: m ? m.u : '' };
+      // 세출 탭 3칸 산출식(price·qty·qtyU·cnt·cntU)과 같은 이름으로 넘긴다
+      if (x.price != null) Object.assign(f, { price: x.price, qty: x.qty, qtyU: x.qtyU || '', cnt: x.cnt, cntU: x.cntU || '회' });
       if (cur) { Object.assign(cur, f); nu++; } else { if (isLocked(x.dept)) { nl++; return; } state.expense.push(newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' }))); na++; }
     });
     (h.deleted || []).forEach((id) => { const e = state.expense.find((x) => x.id === id); if (e && !isLocked(e.dept)) { e.reqF = '0원'; e.memo = (e.memo ? e.memo + ' / ' : '') + '온라인 요구서에서 삭제'; } });
