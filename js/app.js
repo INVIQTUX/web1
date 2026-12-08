@@ -710,7 +710,11 @@
       hist.t = 0; hist.el = null;
       const made = makeFromPrev();
       save(); renderRequests(); renderExpense();
-      toast((state.prevBudget.type === 'card' ? '사업관리카드(' + state.prevBudget.kind + ')를' : state.prevBudget.type === 'detail' ? '예산내역(' + state.prevBudget.kind + ')을' : '작년 예산서를') + ' 읽어 세출 ' + made + '행을 만들었어요' + (filled ? ' · 전년도 ' + filled + '칸 채움' : '') + '. 작년 합계 ' + fmt(state.prevBudget.total) + '원', made || filled ? { label: '되돌리기', fn: undo } : null);
+      // 온라인 요구서(같은 탭 안)에도 바로 넣어요: 부서별 창이 비어 있지 않게
+      const fr = document.getElementById('req-frame');
+      const online = fr && fr.src && !document.getElementById('req-online').hidden;
+      if (online) { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); fr.contentWindow.postMessage({ rq: 'seed', made }, location.origin); } catch (er) { /* 무시 */ } }
+      if (!online) toast((state.prevBudget.type === 'card' ? '사업관리카드(' + state.prevBudget.kind + ')를' : state.prevBudget.type === 'detail' ? '예산내역(' + state.prevBudget.kind + ')을' : '작년 예산서를') + ' 읽어 세출 ' + made + '행을 만들었어요' + (filled ? ' · 전년도 ' + filled + '칸 채움' : '') + '. 작년 합계 ' + fmt(state.prevBudget.total) + '원', made || filled ? { label: '되돌리기', fn: undo } : null);
     } catch (err) { toast(err && err.message ? err.message : f.name + ' 파일을 읽지 못했어요.'); }
   }
   /** 작년 산출기초 한 줄 → { basis, reqF, amount }.  "○ 학습준비물 : 3,000원*300명 = 900,000원" */
