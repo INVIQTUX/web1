@@ -75,20 +75,28 @@ body.rq-page { min-height: 100vh; }
 .rq-grid td { padding: 2px 3px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .rq-grid tbody tr:hover td { background: var(--fill); }
 .rq-grid tfoot td { position: sticky; bottom: 0; background: var(--card-2); font-weight: 600; padding: 8px 6px; border-top: 1px solid var(--line-2); }
-.rq-grid input, .rq-grid select { width: 100%; border: 1px solid transparent; background: transparent; color: var(--text); font: inherit; font-size: 13px; padding: 5px 6px; border-radius: 7px; min-width: 0; }
-.rq-grid input:hover, .rq-grid select:hover { border-color: var(--line-2); }
-.rq-grid input:focus, .rq-grid select:focus { outline: none; border-color: var(--blue); background: var(--card); box-shadow: 0 0 0 3px var(--blue-soft); }
-.rq-grid input:disabled, .rq-grid select:disabled { color: var(--text); opacity: 1; -webkit-text-fill-color: var(--text); }
+.rq-grid input, .rq-grid select, .rq-grid textarea { width: 100%; border: 1px solid transparent; background: transparent; color: var(--text); font: inherit; font-size: 13px; padding: 5px 6px; border-radius: 7px; min-width: 0; }
+.rq-grid input:hover, .rq-grid select:hover, .rq-grid textarea:hover { border-color: var(--line-2); }
+.rq-grid input:focus, .rq-grid select:focus, .rq-grid textarea:focus { outline: none; border-color: var(--blue); background: var(--card); box-shadow: 0 0 0 3px var(--blue-soft); }
+.rq-grid input:disabled, .rq-grid select:disabled, .rq-grid textarea:disabled { color: var(--text); opacity: 1; -webkit-text-fill-color: var(--text); }
 .rq-grid input.num { text-align: right; font-variant-numeric: tabular-nums; }
+.rq-grid textarea { display: block; resize: none; overflow: hidden; line-height: 1.4; min-height: 30px; field-sizing: content; word-break: keep-all; overflow-wrap: anywhere; white-space: pre-wrap; }
 .rq-grid .pair { display: flex; align-items: center; gap: 2px; }
-.rq-grid .pair input.unit { width: 46px; flex: none; color: var(--text-2); }
-.rq-grid td.bad input:not(.unit) { border-color: var(--red); background: var(--red-soft); }
+.rq-grid .pair input.unit { width: 42px; flex: none; color: var(--text-2); padding-left: 3px; padding-right: 3px; }
+.rq-grid td.c-q .pair input.num { width: 50px; flex: none; }
+/* 숫자 머리글을 입력한 숫자와 같은 줄에 맞춰요 (칸 여백 3 + 테두리 1 + 안쪽 여백 6) */
+.rq-grid th.c-num { text-align: right; padding-right: 10px; }
+.rq-grid th.c-q { padding-left: 3px; padding-right: 3px; }
+.rq-grid th.c-q .qh { display: inline-block; width: 50px; padding-right: 7px; text-align: right; box-sizing: border-box; }
+.rq-grid th.c-q .uh { display: inline-block; width: 42px; padding-left: 6px; color: var(--text-3); font-weight: 500; }
+.rq-grid td.c-amt, .rq-grid th.c-amt { padding-right: 10px; }
+.rq-grid td.bad input:not(.unit), .rq-grid td.bad textarea { border-color: var(--red); background: var(--red-soft); }
 .rq-grid .c-no { width: 28px; color: var(--text-3); font-size: 11px; text-align: center; }
 .rq-grid .c-s { width: 15%; min-width: 130px; }
-.rq-grid .c-item { width: 11%; min-width: 96px; }
-.rq-grid .c-basis { width: 20%; min-width: 150px; }
-.rq-grid .c-num { width: 104px; }
-.rq-grid .c-q { width: 112px; }
+.rq-grid .c-item { width: 15%; min-width: 120px; }
+.rq-grid .c-basis { width: 25%; min-width: 180px; }
+.rq-grid .c-num { width: 96px; }
+.rq-grid .c-q { width: 100px; }
 .rq-grid .c-amt { width: 112px; text-align: right; white-space: nowrap; padding-right: 8px; }
 .rq-grid td.c-amt b { font-variant-numeric: tabular-nums; }
 .rq-grid td.c-amt small, .rq-grid td.c-prev small { display: block; font-size: 10.5px; line-height: 1.1; }
@@ -205,12 +213,12 @@ body.rq-page { min-height: 100vh; }
 /* 칸 너비 보정 */
 .rq-top .year-pick { flex: none; min-width: 132px; }
 .rq-grid { table-layout: fixed; min-width: 980px; }
-.rq-grid .c-num { width: 104px; }
-.rq-grid .c-q { width: 116px; }
-.rq-grid .pair input.num { flex: 1; min-width: 44px; }
-.rq-grid .c-s { width: 17%; min-width: 0; }
-.rq-grid .c-item { width: 13%; min-width: 0; }
-.rq-grid .c-basis { width: 22%; min-width: 0; }
+.rq-grid .c-num { width: 96px; }
+.rq-grid .c-q { width: 100px; }
+.rq-grid .pair input.num { flex: none; width: 50px; min-width: 0; }
+.rq-grid .c-s { width: 15%; min-width: 0; }
+.rq-grid .c-item { width: 16%; min-width: 0; }
+.rq-grid .c-basis { width: 26%; min-width: 0; }
 .rq-grid .c-cost { width: 176px; min-width: 0; }
 .rq-grid .c-cost select { flex: 1; }
 
@@ -256,3 +264,8 @@ body.rq-sheet { overflow: hidden; }
 #av-table tbody tr[data-d] { cursor: pointer; }
 #av-table tbody tr[data-d]:hover td { background: var(--req-soft); }
 @media (max-width: 760px) { body.rq-sheet #view-dept { inset: 6px; border-radius: 14px; padding: 10px; } }
+/* 단위 칸: 목록 화살표가 글자를 가리지 않게 (목록은 칸을 누르거나 글자를 치면 나와요) */
+.rq-grid input.unit::-webkit-calendar-picker-indicator { display: none !important; }
+.rq-grid .pair input.unit { width: 46px; }
+.rq-grid th.c-q .uh { width: 46px; }
+.rq-grid .c-q { width: 104px; }

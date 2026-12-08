@@ -7,7 +7,7 @@
 
   /* ---------- 산출식: 단가 × 수량 × 횟수 ---------- */
   const QTY_UNITS = ['명', '개', '식', '권', '대', '부', '학급', '팀', '세트', '건', '장', '박스', '인', '곳', '종'];
-  const CNT_UNITS = ['회', '월', '개월', '일', '차', '학기', '년', '식', '주'];
+  const CNT_UNITS = ['회', '월', '개월', '분기', '학기', '일', '차', '년', '식', '주'];
 
   /** 숫자 칸 값 읽기: "4,807,000원" → 4807000, "2.5" → 2.5. 못 읽으면 null */
   function num(v) {
@@ -237,6 +237,55 @@
     ].join('\n');
   }
 
+
+  /* ---------- 단위 칸: 영문 자판으로 친 글자를 한글로 (두벌식) ---------- */
+  const KEYMAP = { q: 'ㅂ', w: 'ㅈ', e: 'ㄷ', r: 'ㄱ', t: 'ㅅ', y: 'ㅛ', u: 'ㅕ', i: 'ㅑ', o: 'ㅐ', p: 'ㅔ', a: 'ㅁ', s: 'ㄴ', d: 'ㅇ', f: 'ㄹ', g: 'ㅎ', h: 'ㅗ', j: 'ㅓ', k: 'ㅏ', l: 'ㅣ', z: 'ㅋ', x: 'ㅌ', c: 'ㅊ', v: 'ㅍ', b: 'ㅠ', n: 'ㅜ', m: 'ㅡ', Q: 'ㅃ', W: 'ㅉ', E: 'ㄸ', R: 'ㄲ', T: 'ㅆ', O: 'ㅒ', P: 'ㅖ' };
+  const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  const JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
+  const JONG = ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+  const VCOMB = { 'ㅗㅏ': 'ㅘ', 'ㅗㅐ': 'ㅙ', 'ㅗㅣ': 'ㅚ', 'ㅜㅓ': 'ㅝ', 'ㅜㅔ': 'ㅞ', 'ㅜㅣ': 'ㅟ', 'ㅡㅣ': 'ㅢ' };
+  const CCOMB = { 'ㄱㅅ': 'ㄳ', 'ㄴㅈ': 'ㄵ', 'ㄴㅎ': 'ㄶ', 'ㄹㄱ': 'ㄺ', 'ㄹㅁ': 'ㄻ', 'ㄹㅂ': 'ㄼ', 'ㄹㅅ': 'ㄽ', 'ㄹㅌ': 'ㄾ', 'ㄹㅍ': 'ㄿ', 'ㄹㅎ': 'ㅀ', 'ㅂㅅ': 'ㅄ' };
+  const SPLIT = {}; Object.entries(Object.assign({}, VCOMB, CCOMB)).forEach(([k, v]) => (SPLIT[v] = k));
+  const isV = (j) => JUNG.includes(j);
+  function toJamo(text) {
+    const out = [];
+    for (const ch of String(text || '')) {
+      const c = ch.charCodeAt(0);
+      if (c >= 0xac00 && c <= 0xd7a3) {
+        const n = c - 0xac00; const jo = JONG[n % 28]; const ju = JUNG[Math.floor(n / 28) % 21]; const ch0 = CHO[Math.floor(n / 588)];
+        out.push(ch0); (SPLIT[ju] || ju).split('').forEach((x) => out.push(x)); if (jo) (SPLIT[jo] || jo).split('').forEach((x) => out.push(x));
+      } else if (KEYMAP[ch] || KEYMAP[ch.toLowerCase()]) out.push(KEYMAP[ch] || KEYMAP[ch.toLowerCase()]);
+      else if (SPLIT[ch]) SPLIT[ch].split('').forEach((x) => out.push(x));
+      else out.push(ch);
+    }
+    return out;
+  }
+  /** 영문 자판으로 친 글자(예: qnsrl)를 한글(분기)로. 한글·숫자·기호는 그대로 */
+  function toHangul(text) {
+    const js = toJamo(text); let out = ''; let cho = ''; let jung = ''; let jong = '';
+    const flush = () => {
+      if (cho && jung) out += String.fromCharCode(0xac00 + CHO.indexOf(cho) * 588 + JUNG.indexOf(jung) * 28 + JONG.indexOf(jong));
+      else out += cho + jung + jong;
+      cho = ''; jung = ''; jong = '';
+    };
+    js.forEach((j) => {
+      if (isV(j)) {
+        if (jong) { const sp = SPLIT[jong]; let mv; if (sp) { jong = sp[0]; mv = sp[1]; } else { mv = jong; jong = ''; } flush(); cho = mv; jung = j; }
+        else if (jung && VCOMB[jung + j]) jung = VCOMB[jung + j];
+        else if (cho && !jung) jung = j;
+        else { flush(); jung = j; }
+      } else if (CHO.includes(j) || JONG.includes(j)) {
+        if (cho && jung) {
+          if (!jong && JONG.includes(j)) jong = j;
+          else if (jong && CCOMB[jong + j]) jong = CCOMB[jong + j];
+          else { flush(); cho = CHO.includes(j) ? j : ''; if (!cho) out += j; }
+        } else { flush(); if (CHO.includes(j)) cho = j; else out += j; }
+      } else { flush(); out += j; }
+    });
+    flush();
+    return out;
+  }
+
   /* ---------- 파이어베이스 웹 설정 붙여넣기 읽기 ---------- */
   function parseConfig(text) {
     const s = String(text || '');
@@ -245,7 +294,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, QTY_UNITS, CNT_UNITS };
+  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, QTY_UNITS, CNT_UNITS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
