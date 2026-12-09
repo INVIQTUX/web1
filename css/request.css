@@ -689,3 +689,11 @@ body.me-view .rq-chat { display: none !important; }
 .rq-grid tbody.box > tr.item-sum.fold.open > td { background: color-mix(in srgb, var(--fill) 55%, transparent); font-weight: 600; }
 .rq-grid tr.item-sum.fold td.c-amt b { font-size: 13.5px; }
 #dv-sum.on { background: var(--blue); color: #fff; }
+
+/* v46: 소계 줄의 화살표로 묶음 접기·펴기 */
+.rq-grid .g-arrow, .rq-grid .g-all { border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.rq-grid .g-arrow:hover, .rq-grid .g-all:hover { background: var(--fill); color: var(--blue); }
+.rq-grid .g-all { font-size: 10px; letter-spacing: -1px; color: var(--text-3); padding: 2px 3px; }
+.rq-grid tr.item-sum.fold > td { font-weight: 400; }
+.rq-grid tr.item-sum.fold td.lbl span { font-weight: 600; }
+.rq-grid .g-arrow { font-size: 15px; line-height: 1; padding: 3px 7px; color: var(--blue); }
