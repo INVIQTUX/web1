@@ -738,3 +738,7 @@ td.c-amt small.defer { display: block; margin-top: 1px; font-size: 10.5px; font-
 .std-list { max-height: 320px; overflow: auto; margin: 6px 0; border: 1px solid var(--line, rgba(128,128,128,.2)); border-radius: 10px; }
 .std-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 5px 10px; font-size: 12.5px; border-bottom: 1px solid var(--line, rgba(128,128,128,.15)); }
 .std-row small { opacity: .6; } .std-row s { opacity: .5; } .std-f { white-space: nowrap; }
+
+/* 비목 아래 주의 문구(업무추진비 한도) */
+.cost-tip { margin-top: 2px; font-size: 11px; line-height: 1.3; color: #b25000; white-space: normal; }
+.cost-tip.over { color: var(--red, #d70015); }
