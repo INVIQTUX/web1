@@ -697,3 +697,18 @@ body.me-view .rq-chat { display: none !important; }
 .rq-grid tr.item-sum.fold > td { font-weight: 400; }
 .rq-grid tr.item-sum.fold td.lbl span { font-weight: 600; }
 .rq-grid .g-arrow { font-size: 15px; line-height: 1; padding: 3px 7px; color: var(--blue); }
+
+/* v48 조정(교감선생님): 한도 표시, 조정 표, 조정한 줄 */
+.limit-note { display: inline-block; margin-left: 10px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--green-soft, rgba(52,199,89,.14)); color: var(--green, #248a3d); }
+.limit-note.over { background: var(--red-soft); color: var(--red); }
+.back-mid { margin-right: 8px; font-weight: 600; text-decoration: none; color: var(--req, var(--blue)); }
+.rq-mid input.lim { width: 130px; text-align: right; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg, transparent); color: inherit; font: inherit; }
+.rq-mid input.lim:focus { outline: 2px solid var(--req, var(--blue)); outline-offset: -1px; }
+.rq-mid td a { color: inherit; text-decoration: none; }
+.rq-mid td a:hover b { text-decoration: underline; }
+.tag.adj { background: var(--orange-soft); color: var(--orange); margin-left: 6px; }
+.rq-grid td.c-amt small.adj { display: block; font-size: 10px; font-weight: 700; color: var(--orange); }
+.rq-cap-depts { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 8px; font-size: 13px; }
+.rq-cap-depts label { display: inline-flex; align-items: center; gap: 4px; }
+#mv-note { margin-top: 0; }
+@media print { .limit-note, .back-mid, .rq-grid td.c-amt small.adj { display: none !important; } }

@@ -9,7 +9,7 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css?v=28">
-<link rel="stylesheet" href="css/request.css?v=40">
+<link rel="stylesheet" href="css/request.css?v=41">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -105,6 +105,13 @@
     <div class="card rq-alloc-card" id="av-alloc" hidden></div>
   </section>
 
+  <!-- 조정 (교감선생님 · 행정실) -->
+  <section id="view-mid" hidden>
+    <div class="rq-bar"><div class="rq-title"><h2>조정</h2><span class="muted small">가용 예산 안에서 부서별 한도를 나누고 요구서를 맞춰요</span></div><div class="rq-stats" id="mv-stats"></div></div>
+    <p class="rq-help" id="mv-note"></p>
+    <div class="card"><table class="grid rq-sum rq-mid" id="mv-table"></table></div>
+  </section>
+
   <!-- 관리 (행정실) -->
   <section id="view-admin" hidden>
     <div class="rq-bar"><div class="rq-title"><h2>관리</h2><span class="muted small">부서와 담당자, 로그인 허용 명단, 연결 설정</span></div></div>
@@ -128,6 +135,12 @@
       <div class="card">
         <div class="card-head"><h3>작년 세부사업 목록 <small id="ad-cat-count"></small></h3><label class="btn small">목록 파일 올리기<input type="file" id="ad-cat" accept=".xlsx,.xls" hidden></label></div>
         <p class="hint small">에듀파인에서 내려받은 <b>세부사업별 세출사업코드 목록</b> 엑셀을 올리면, 선생님들이 세부사업·세부항목 이름을 치지 않고 골라 넣어요(에듀파인 이름과 똑같이 맞춰져요). 이름만 쓰고 담당자 칸은 저장하지 않아요.</p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>교감선생님 조정 <small id="ad-cap-sum"></small></h3></div>
+        <p class="hint small">교무 쪽에 쓸 수 있는 돈(가용 예산)과 조정할 부서를 정하면, 교감선생님이 <b>조정</b> 화면에서 부서별 한도를 나누고 요구서를 맞춰요. 교감선생님은 위 명단의 <b>조정</b> 칸에 체크하세요. 확정은 지금처럼 행정실이 해요.</p>
+        <div class="rq-field"><label for="ad-cap-amt">가용 예산(원)</label><input id="ad-cap-amt" class="num" inputmode="numeric" placeholder="예: 50,000,000"></div>
+        <div class="rq-cap-depts" id="ad-cap-depts"></div>
       </div>
       <div class="card" id="ad-conn"></div>
     </div>
@@ -171,9 +184,9 @@
 <script src="data/guide-jb-private-2027.js?v=16"></script>
 <script src="data/school-honam.js?v=16"></script>
 <script src="data/firebase-config.js?v=2"></script>
-<script src="js/req/core.js?v=10"></script>
+<script src="js/req/core.js?v=11"></script>
 <script src="js/req/store.js?v=6"></script>
-<script src="js/version.js?v=46"></script>
-<script src="js/req/app.js?v=32"></script>
+<script src="js/version.js?v=48"></script>
+<script src="js/req/app.js?v=33"></script>
 </body>
 </html>
