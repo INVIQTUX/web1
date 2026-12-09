@@ -25,7 +25,8 @@
     year: +(params.get('y') || (adminState() || {}).year || 2027),
     user: null, allow: null, admin: false,
     config: null, rows: [], status: {}, chat: [], allowList: [], requests: [], reqErr: false,
-    view: null, // 부서 id | 'all' | 'admin'
+    view: null, // 부서 id | 'all' | 'admin' | 'me'(내 담당)
+    meOpen: new Set(), autoMe: !/^#\w/.test(location.hash),
     subFilter: '', pending: {}, wantFocus: null, unread: {}, fold: new Set(), mine: false
   };
   let guide = guideOf(st.year);
@@ -38,6 +39,7 @@
   const amt = (r) => C.amount(r, roundUnit());
   const live = (r) => !r.deleted;
   const deptRows = (id) => st.rows.filter((r) => r.dept === id && live(r)).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const myRows = () => (st.user ? st.rows.filter((r) => live(r) && r.owner === st.user.email) : []);
   const statusOf = (id) => (st.status[id] && st.status[id].state) || 'draft';
   const prevCosts = () => (st.config && st.config.prevCosts) || [];
   const suggest = (r) => C.suggestCost(r, guide, prevCosts());
@@ -148,11 +150,19 @@
       unsubs.push(store.watchAllow((list) => { st.allowList = list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'ko')); publishPeople(); if (st.view === 'admin') renderAdmin(); else renderView(); }));
     } else {
       // 선생님: 자기 부서만 구독 (규칙이 다른 부서 읽기를 막음)
-      const rowsBy = {};
+      const rowsBy = {}; let extra = []; const stSub = new Set(st.allow.depts || []);
+      const mix = () => { const m = new Map(); [].concat(...Object.values(rowsBy), extra).forEach((r) => m.set(r.id, r)); st.rows = [...m.values()]; };
       (st.allow.depts || []).forEach((d) => {
-        unsubs.push(store.watchRows(y, d, (rows) => { rowsBy[d] = rows; st.rows = [].concat(...Object.values(rowsBy)); renderView(); }, fail));
+        unsubs.push(store.watchRows(y, d, (rows) => { rowsBy[d] = rows; mix(); renderView(); }, fail));
         unsubs.push(store.watchStatus(y, (s) => { Object.assign(st.status, s); renderView(); renderTabs(); }, fail, d));
       });
+      // 내가 담당자인 줄은 다른 부서 것도 받아요. (보안 규칙을 아직 새로 안 붙였으면 조용히 넘어가요)
+      unsubs.push(store.watchMine(y, u.email, (rows) => {
+        extra = rows; mix();
+        rows.forEach((r) => { if (r.dept && !stSub.has(r.dept)) { stSub.add(r.dept); unsubs.push(store.watchStatus(y, (s) => { Object.assign(st.status, s); renderView(); }, () => {}, r.dept)); } });
+        if (st.autoMe) { st.autoMe = false; if (myRows().length > 10) { go('me'); return; } }
+        if (!st.view && st.config) route(); else renderView();
+      }, () => {}));
     }
   }
 
@@ -182,10 +192,10 @@
 
   /* ---------------- 탭 ---------------- */
   function route() {
-    const h = (location.hash.match(/^#(d\w+|all|admin)$/) || [])[1];
+    const h = (location.hash.match(/^#(d\w+|all|admin|me)$/) || [])[1];
     const mine = myDepts();
-    let v = h && (h === 'all' || h === 'admin' ? st.admin : mine.includes(h)) ? h : st.view;
-    if (!v || (v !== 'all' && v !== 'admin' && !mine.includes(v))) v = st.admin ? 'all' : mine[0] || null;
+    let v = h && (h === 'all' || h === 'admin' ? st.admin : h === 'me' || mine.includes(h)) ? h : st.view;
+    if (!v || (v !== 'all' && v !== 'admin' && v !== 'me' && !mine.includes(v))) v = st.admin ? 'all' : mine[0] || (myRows().length ? 'me' : null);
     if (v !== st.view) { st.view = v; st.subFilter = ''; watchChat(); }
     renderView();
   }
@@ -196,21 +206,23 @@
     const tab = (v, label, extra) => '<button data-v="' + v + '" class="' + (st.view === v ? 'on' : '') + '">' + label + (extra || '') + '</button>';
     const dot = (id) => { const s = statusOf(id); return s === 'confirmed' ? '<i class="dot ok"></i>' : s === 'submitted' ? '<i class="dot warn"></i>' : ''; };
     const unread = (id) => (st.unread[id] ? '<em class="badge">' + st.unread[id] + '</em>' : '');
-    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') : '') + mine.map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
+    const nMe = myRows().length;
+    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
   }
   function renderView() {
     if (!st.config || !st.user) return;
     const v = st.view;
-    const isDept = !!(v && v !== 'all' && v !== 'admin');
+    const isDept = !!(v && v !== 'all' && v !== 'admin' && v !== 'me');
     const sheet = isDept && st.admin; // 행정실은 부서 상세를 전체 현황 위의 창으로 봐요
     if (document.body.classList.contains('rq-sheet') !== sheet) { document.body.classList.toggle('rq-sheet', sheet); tellParent({ rq: 'modal', open: sheet }); }
     $('#view-dept').hidden = !isDept;
     $('#view-all').hidden = !(v === 'all' || sheet);
     $('#view-admin').hidden = v !== 'admin';
+    $('#view-me').hidden = v !== 'me';
     $('#view-none').hidden = !!v;
     $('#dv-guide').hidden = st.admin;
     if (!v) return;
-    if (v === 'all') renderAll(); else if (v === 'admin') renderAdmin(); else { if (sheet) renderAll(); renderDept(v); }
+    if (v === 'all') renderAll(); else if (v === 'admin') renderAdmin(); else if (v === 'me') renderMe(); else { if (sheet) renderAll(); renderDept(v); }
     if (isDept && v !== lastView && openChatDefault) openChatDefault();
     lastView = v;
     // 부서마다 창 색을 아주 옅게 다르게(어느 부서 창인지 한눈에)
@@ -227,6 +239,86 @@
     const bar = $('#view-dept .rq-bar'); if (bar && !$('#view-dept').hidden) $('#view-dept').style.setProperty('--sheet-bar', bar.offsetHeight + 'px');
   }
   window.addEventListener('resize', () => measureBars());
+
+  /* ================= 내 담당 (부서와 상관없이 내가 담당자인 줄) ================= */
+  const meLocked = (r) => !st.admin && statusOf(r.dept) !== 'draft';
+  function meGroups() {
+    const rows = myRows().map(merged); const m = new Map();
+    rows.forEach((r) => { const k = C.payKind(r); const key = k ? 'k:' + k : 's:' + (r.s || ''); let g = m.get(key); if (!g) m.set(key, (g = { key, name: k || r.s || '미분류', kind: k, rows: [] })); g.rows.push(r); });
+    const di = (r) => { const i = depts().findIndex((d) => d.id === r.dept); return i < 0 ? 99 : i; };
+    const list = [...m.values()]; list.forEach((g) => g.rows.sort((a, b) => di(a) - di(b) || (a.order || 0) - (b.order || 0)));
+    const ki = (g) => (g.kind ? C.PAY_KINDS.indexOf(g.kind) : 99);
+    return list.sort((a, b) => ki(a) - ki(b) || di(a.rows[0]) - di(b.rows[0]) || a.name.localeCompare(b.name, 'ko'));
+  }
+  const meDiff = (a, p) => (a - p ? '<small class="' + (a > p ? 'up' : 'down') + '">' + (a > p ? '+' : '') + fmt(a - p) + '</small>' : '');
+  const meAmtCell = (r) => { const a = amt(r); return '<b>' + fmt(a) + '</b>' + meDiff(a, +r.prev || 0); };
+  const meSum = (rows) => [rows.reduce((x, r) => x + amt(r), 0), rows.reduce((x, r) => x + (+r.prev || 0), 0)];
+  const meEq = (r) => { const pr = C.problems(r); return pr.length ? '<span class="warn">단가·수량·횟수를 모두 넣어 주세요</span>' : '= <b>' + fmt(amt(r)) + '</b>원'; };
+  function meStats(groups) {
+    const all = groups.flatMap((g) => g.rows); const [t, p] = meSum(all);
+    const stat = (v, l) => '<div class="rq-stat"><b>' + v + '</b><span>' + l + '</span></div>';
+    $('#me-stats').innerHTML = stat(fmt(t), '내년 요구액(원)') + stat(fmt(p), '올해 예산(원)') + stat('<span class="' + (t > p ? 'up' : t < p ? 'down' : '') + '">' + (t > p ? '+' : '') + fmt(t - p) + '</span>', '올해보다') + stat(all.length, '줄');
+    const nd = new Set(all.map((r) => r.dept)).size;
+    $('#me-sub').textContent = all.length ? '부서 ' + nd + '곳에 있는 내 줄을 모았어요' : '';
+  }
+  let meSig = '';
+  function renderMe() {
+    const groups = meGroups(); const grid = $('#me-grid');
+    const sig = groups.map((g) => g.key + ':' + g.rows.map((r) => r.id + (st.meOpen.has(r.id) ? 'o' : '') + (meLocked(r) ? 'L' : '') + r.dept).join(',')).join('|');
+    meStats(groups);
+    if (sig === meSig && grid.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') { meNumbers(groups); return; }
+    meSig = sig;
+    if (!groups.length) { grid.innerHTML = '<tbody><tr><td class="me-empty">내가 담당자로 된 줄이 아직 없어요. 부서 요구서에서 줄의 담당자 칸에 내 이름이 들어가면 여기에 모여요.</td></tr></tbody>'; return; }
+    const numIn = (r, k, w) => '<input data-k="' + k + '" class="num" inputmode="decimal" style="width:' + w + 'px" value="' + esc(r[k] === '' || r[k] == null ? '' : fmt(C.num(r[k]))) + '"' + (meLocked(r) ? ' disabled' : '') + '>';
+    const unitIn = (r, k, list) => '<input data-k="' + k + '" class="unit' + (C.unitOk(r[k] || '') ? '' : ' unk') + '" list="' + list + '" value="' + esc(r[k] || '') + '"' + (meLocked(r) ? ' disabled' : '') + '>';
+    grid.innerHTML = '<colgroup><col style="width:112px"><col><col style="width:140px"><col style="width:150px"></colgroup><thead><tr><th class="m-dept">부서</th><th>세목 · 내용</th><th class="m-num">올해 예산</th><th class="m-num">내년 요구액</th></tr></thead>' + groups.map((g) => {
+      const [t, p] = meSum(g.rows);
+      return '<tbody data-g="' + esc(g.key) + '"><tr class="me-g"><td colspan="2"><b>' + esc(g.name) + '</b><span class="muted small"> ' + g.rows.length + '줄</span></td><td class="m-num">' + fmt(p) + '</td><td class="m-num me-gsum"><b>' + fmt(t) + '</b>' + meDiff(t, p) + '</td></tr>' +
+        g.rows.map((r) => {
+          const lock = meLocked(r); const open = st.meOpen.has(r.id); const stt = statusOf(r.dept);
+          const title = r.item || r.basis || r.s || '(내용 없음)'; const sub = [g.kind ? r.s : '', r.item ? r.basis : ''].filter(Boolean).join(' · ');
+          return '<tr class="me-r' + (lock ? ' locked' : '') + (open ? ' open' : '') + '" data-id="' + r.id + '" tabindex="0" title="' + (lock ? '이 부서는 ' + (stt === 'confirmed' ? '확정돼서' : '제출해서') + ' 잠겨 있어요' : '누르면 단가·수량·횟수를 고칠 수 있어요') + '">' +
+            '<td class="m-dept">' + esc(deptName(r.dept)) + '</td>' +
+            '<td class="m-what"><i class="chev">' + (open ? '▾' : '▸') + '</i><b>' + esc(title) + '</b>' + (sub ? '<span class="muted"> ' + esc(sub) + '</span>' : '') + (lock ? '<em class="tag lockt">' + (stt === 'confirmed' ? '확정' : '제출됨') + ' 🔒</em>' : '') + (C.problems(r).length && !lock ? '<em class="tag need">입력 필요</em>' : '') + '</td>' +
+            '<td class="m-num">' + (r.prev ? fmt(+r.prev) : '<span class="muted">-</span>') + '</td><td class="m-num me-amt">' + meAmtCell(r) + '</td></tr>' +
+            (open ? '<tr class="me-d' + (lock ? ' locked' : '') + '" data-id="' + r.id + '"><td></td><td colspan="3"><div class="me-edit">' +
+              '<label class="me-basis"><span>내용</span><input data-k="basis" value="' + esc(r.basis || '') + '"' + (lock ? ' disabled' : '') + '></label>' +
+              '<label><span>단가</span>' + numIn(r, 'price', 110) + '<i>원</i></label><i class="x">×</i>' +
+              '<label><span>수량</span>' + numIn(r, 'qty', 56) + unitIn(r, 'qtyU', 'dl-qty') + '</label><i class="x">×</i>' +
+              '<label><span>횟수</span>' + numIn(r, 'cnt', 48) + unitIn(r, 'cntU', 'dl-cnt') + '</label>' +
+              '<span class="me-eq">' + meEq(r) + '</span></div></td></tr>' : '');
+        }).join('') + '</tbody>';
+    }).join('');
+  }
+  // 입력 중에는 표를 다시 그리지 않고 숫자만 바꿔요
+  function meNumbers(groups) {
+    groups = groups || meGroups(); meStats(groups);
+    groups.forEach((g) => {
+      const tb = $('#me-grid tbody[data-g="' + CSS.escape(g.key) + '"]'); if (!tb) return;
+      const [t, p] = meSum(g.rows); $('.me-gsum', tb).innerHTML = '<b>' + fmt(t) + '</b>' + meDiff(t, p);
+      g.rows.forEach((r) => { const tr = $('tr.me-r[data-id="' + r.id + '"]', tb); if (tr) $('.me-amt', tr).innerHTML = meAmtCell(r); const d = $('tr.me-d[data-id="' + r.id + '"] .me-eq', tb); if (d) d.innerHTML = meEq(r); });
+    });
+  }
+  function bindMe() {
+    const grid = $('#me-grid');
+    const toggle = (id) => { flushAll(); if (st.meOpen.has(id)) st.meOpen.delete(id); else st.meOpen.add(id); meSig = ''; renderMe(); if (st.meOpen.has(id)) { const f = $('tr.me-d[data-id="' + id + '"] input[data-k="price"]:not(:disabled)', grid); if (f) { f.focus(); f.select(); } } };
+    grid.addEventListener('click', (e) => { const tr = e.target.closest('tr.me-r'); if (tr) toggle(tr.dataset.id); });
+    grid.addEventListener('keydown', (e) => {
+      const tr = e.target.closest('tr.me-r');
+      if (tr && e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(tr.dataset.id); return; }
+      if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.isComposing) { // Enter: 다음 칸, 마지막 칸이면 다음 줄
+        e.preventDefault(); const ins = $$('input:not(:disabled)', e.target.closest('tr')); const i = ins.indexOf(e.target);
+        if (ins[i + 1]) { ins[i + 1].focus(); ins[i + 1].select(); } else { const next = e.target.closest('tr').nextElementSibling; e.target.blur(); if (next && next.classList.contains('me-r') && !st.meOpen.has(next.dataset.id)) toggle(next.dataset.id); }
+      }
+      if (e.key === 'Escape' && e.target.tagName === 'INPUT') { const id = e.target.closest('tr').dataset.id; e.target.blur(); toggle(id); }
+    });
+    grid.addEventListener('input', (e) => {
+      const t = e.target; const tr = t.closest('tr.me-d'); if (!tr || !t.dataset.k) return;
+      if (t.classList.contains('unit')) { if (!e.isComposing && e.inputType !== 'insertReplacementText' && /[A-Za-z]/.test(t.value)) t.value = C.toHangul(t.value); t.classList.toggle('unk', !C.unitOk(t.value)); }
+      edit(tr.dataset.id, t.dataset.k, t.value); meNumbers();
+    });
+    grid.addEventListener('focusout', (e) => { const t = e.target; if (t.classList && t.classList.contains('num') && t.value !== '') t.value = fmt(C.num(t.value)); });
+  }
 
   /* ================= 부서 요구서 ================= */
   const COLS = [
@@ -400,7 +492,8 @@
     const bName = (b) => (b.key === '' ? '미분류' : b.name || '(이름 없음)');
     const bSum = (b) => b.rows.reduce((a, r) => a + amt(r), 0); const bPrev = (b) => b.rows.reduce((a, r) => a + (+r.prev || 0), 0);
     $('#dv-subs').innerHTML = '<button data-sub=""><span>전체</span><b>' + fmt(total) + '</b></button>' +
-      boxes.map((b) => { const t = bSum(b); const p0 = bPrev(b); return '<button data-sub="' + esc(b.key) + '"' + (can && b.key !== '' && !st.mine ? ' class="mv" title="누르면 바로 가기 · 끌면 순서 바꾸기"' : '') + '><span>' + esc(bName(b)) + '</span><b>' + fmt(t) + '</b>' + (p0 !== t ? '<small class="' + (t > p0 ? 'up' : 'down') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</button>'; }).join('');
+      boxes.map((b) => { const t = bSum(b); const p0 = bPrev(b); return '<button data-sub="' + esc(b.key) + '"' + (can && b.key !== '' && !st.mine ? ' class="mv" title="누르면 바로 가기 · 끌면 순서 바꾸기"' : '') + '><span>' + esc(bName(b)) + '</span><b>' + fmt(t) + '</b>' + (p0 !== t ? '<small class="' + (t > p0 ? 'up' : 'down') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</button>'; }).join('') +
+      (can && !st.mine && boxes.filter((b) => b.key !== '').length > 1 ? '<p class="subs-hint"><i>⋮⋮</i> 끌어서 순서를 바꿔요</p>' : '');
     // 표
     if (st.mine && st.user) boxes.forEach((b) => (b.rows = b.rows.filter((r) => r.owner === st.user.email)));
     if (st.mine) for (let i = boxes.length - 1; i >= 0; i--) if (!boxes[i].rows.length) boxes.splice(i, 1);
@@ -649,7 +742,7 @@
   const seenKey = (d) => 'honam-req-seen-' + st.year + '-' + d;
   function watchChat() {
     if (chatUnsub) { chatUnsub(); chatUnsub = null; }
-    const id = st.view; if (!id || id === 'all' || id === 'admin') return;
+    const id = st.view; if (!id || id === 'all' || id === 'admin' || id === 'me') return;
     chatUnsub = store.watchChat(st.year, id, (msgs) => { st.chat = msgs; renderChat(); }, fail);
   }
   function watchUnread() {
@@ -1178,6 +1271,7 @@
       else if (act === 'del-box') { const bx = deptBoxes(st.view).find((x) => x.key === key); if (bx && confirm((bx.name || '이 세부사업') + '의 줄 ' + bx.rows.length + '개를 모두 지울까요? (되돌리기로 살릴 수 있어요)')) delBox(key); }
     });
     bindDrag(grid);
+    bindMe();
     $('#dv-subs').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-sub]'); if (!b || e.currentTarget.dataset.dragged) return;
       const k = b.dataset.sub; if (st.fold.has(k)) { st.fold.delete(k); renderView(); }
