@@ -1151,7 +1151,7 @@
   function updateExpSum() {
     const rows = filteredExpense(); const adj = state.stage === 'adj'; const diff = revTotal() - expTotal();
     $('#exp-sum').innerHTML = '<span>' + rows.length + '행</span><span>요구 <b>' + fmt(sum(rows, expReq)) + '</b></span>' + (adj ? '<span>조정 <b>' + fmt(sum(rows, expAdj)) + '</b></span>' : '') +
-      '<span class="' + (diff === 0 ? 'ok' : 'bad') + '">세입 대비 ' + (diff === 0 ? '일치' : (diff > 0 ? '남음 ' : '초과 ') + fmt(Math.abs(diff))) + '</span>';
+      '<span class="' + (diff === 0 ? 'ok' : 'bad') + '">' + (diff === 0 ? '세입과 일치' : '세입에 맞추려면 ' + fmt(Math.abs(diff)) + '원 ' + (diff > 0 ? '증액 필요' : '감액 필요')) + '</span>';
   }
   /** 세출 행 순서 바꾸기: id 행을 beforeId 행 앞으로(null이면 보이는 마지막 행 뒤로) */
   function moveExp(id, beforeId, afterId) {
@@ -1283,7 +1283,7 @@
     state.expense.forEach((e) => { const f = e.fund || '일반재원'; fe[f] = (fe[f] || 0) + expCur(e); });
     new Set(Object.keys(fr).concat(Object.keys(fe))).forEach((f) => {
       if (!isSettlementFund(f)) return; const a = fr[f] || 0; const b = fe[f] || 0;
-      if (b > a) out.push({ lv: 'bad', msg: '[' + f + '] 세출 ' + fmt(b) + '원이 세입 ' + fmt(a) + '원보다 많아요(부족 ' + fmt(b - a) + '원). 정산재원은 다른 재원으로 메울 수 없어요.' });
+      if (b > a) out.push({ lv: 'bad', msg: '[' + f + '] 세출 ' + fmt(b) + '원이 세입 ' + fmt(a) + '원보다 많아요. ' + fmt(b - a) + '원을 감액하세요. 정산재원은 다른 재원으로 메울 수 없어요.' });
       else if (a > b) out.push({ lv: 'warn', msg: '[' + f + '] 세입 중 ' + fmt(a - b) + '원이 세출에 편성되지 않았어요.' });
     });
     const lim = bizLimit(state.school, guide); const biz = bizUsed();
@@ -1363,7 +1363,7 @@
       '</tbody><tfoot><tr><td>합계</td><td class="num">' + fmt(sum(state.revenue, (r) => +r.prev)) + '</td><td class="num">' + fmt(rt) + '</td><td></td></tr></tfoot>';
     const linked = allocLinkedSums();
     $('#sum-alloc').innerHTML = '<thead><tr><th>' + AS + '</th><th class="num">교부(예정)액</th><th class="num">세출 편성액</th><th>상태</th></tr></thead><tbody>' +
-      state.allocs.map((a) => { const l = linked[a.name] || 0; const st = !l ? '<span class="pill warn">미편성</span>' : l < a.amount ? '<span class="pill warn">부족</span>' : l > a.amount ? '<span class="pill">자체재원 추가</span>' : '<span class="pill ok">일치</span>'; return '<tr><td>' + esc(a.name) + '</td><td class="num">' + fmt(a.amount) + '</td><td class="num">' + fmt(l) + '</td><td>' + st + '</td></tr>'; }).join('') + '</tbody>';
+      state.allocs.map((a) => { const l = linked[a.name] || 0; const st = !l ? '<span class="pill warn">미편성</span>' : l < a.amount ? '<span class="pill warn">' + fmt(a.amount - l) + '원 증액 필요</span>' : l > a.amount ? '<span class="pill">자체재원 추가</span>' : '<span class="pill ok">일치</span>'; return '<tr><td>' + esc(a.name) + '</td><td class="num">' + fmt(a.amount) + '</td><td class="num">' + fmt(l) + '</td><td>' + st + '</td></tr>'; }).join('') + '</tbody>';
     const biz = bizUsed();
     $('#biz-limit').innerHTML = '<p>교당 ' + fmt(guide.bizLimit.perSchool) + '원 + 교직원 ' + (+state.school.staff || 0) + '명 × ' + fmt(guide.bizLimit.perStaff) + '원 + 운영위원 ' + committeeForLimit(state.school, guide) + '명(' + (state.school.committeeBasis === 'quota' ? '정원' : '현원') + (guide.bizLimit.secretary ? ', 간사 ' + (+state.school.secretary || 0) + '명 포함' : '') + ') × ' + fmt(guide.bizLimit.perCommittee) + '원 = <b>' + fmt(lim) + '원</b></p>' +
       '<div class="bar big"><i style="width:' + Math.min(100, lim ? (biz / lim) * 100 : 0) + '%" class="' + (biz > lim ? 'over' : '') + '"></i></div><p class="muted small">현재 편성 ' + fmt(biz) + '원 (' + (lim ? ((biz / lim) * 100).toFixed(0) : 0) + '%) · 업무추진비에 충당하기 위한 전용 불가</p>';
