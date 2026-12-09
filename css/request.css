@@ -659,3 +659,22 @@ body.me-view .rq-chat { display: none !important; }
 .pp-grid td.same { border-top-color: transparent; }
 .rq-grid .c-cost { width: 176px; }
 @media (max-width: 1500px) { .rq-grid .c-cost { width: 150px; } }
+
+/* v44: 통합교부사업비 나눠 넣기 */
+.rq-alloc-card { padding: 10px 14px; margin-bottom: 12px; }
+.rq-alloc-card summary { cursor: pointer; padding: 2px 0; }
+.rq-alloc-card .hint { margin: 8px 0; }
+.rq-alloc td, .rq-alloc th { padding: 5px 8px; font-size: 12.5px; vertical-align: middle; }
+.rq-alloc select { max-width: 380px; width: 100%; font: inherit; font-size: 12.5px; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+.rq-alloc tr.on td { color: var(--text-2); } .rq-alloc tr.on td:first-child { color: var(--text); }
+.rq-alloc .pill.warn { background: var(--orange-soft); color: var(--orange); }
+.alloc-note { float: left; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: var(--fill); color: var(--text-2); }
+.alloc-note.ok { background: var(--green-soft, rgba(52,199,89,.16)); color: var(--green, #248a3d); }
+.alloc-note.short, .alloc-note.over { background: var(--orange-soft); color: var(--orange); }
+.alloc-note b { font-weight: 700; }
+.rq-alloc-card { margin-top: 12px; }
+/* 이름이 위 줄과 같아 생략된 칸: 흐린 〃 (마우스를 올리거나 누르면 실제 이름) */
+.rq-grid td.rep { position: relative; }
+.rq-grid td.c-item.rep::before { display: none; }
+.rq-grid td.rep::after { content: '〃'; position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-size: 13px; pointer-events: none; }
+.rq-grid td.rep:hover::after, .rq-grid td.rep:focus-within::after { display: none; }

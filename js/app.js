@@ -1483,6 +1483,7 @@
       const f = { s: x.s, item: x.item, cost: x.cost, basis: x.basis, reqF: x.reqF, dept: x.dept, onlineId: x.id, p: m ? m.p : '', u: m ? m.u : '' };
       if (x.owner) f.owner = x.owner;
       // 세출 탭 3칸 산출식(price·qty·qtyU·cnt·cntU)과 같은 이름으로 넘긴다
+      if (x.alloc) f.alloc = x.alloc;
       if (x.price != null) Object.assign(f, { price: x.price, qty: x.qty, qtyU: x.qtyU || '', cnt: x.cnt, cntU: x.cntU || '회' });
       if (cur) { Object.assign(cur, f); nu++; } else { if (isLocked(x.dept)) { nl++; return; } state.expense.push(newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' }))); na++; }
     });
