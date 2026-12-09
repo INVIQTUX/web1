@@ -366,6 +366,18 @@
     return out;
   }
 
+  /* ---------- 이름이 얼마나 닮았나(0~1): 통합교부 사업명 ↔ 세부항목 이름 ---------- */
+  function nameSim(a, b) {
+    const n = (s) => key(s).replace(/지원|운영비|운영|사업|구입비|활동비/g, '');
+    const x = n(a); const y = n(b); if (!x || !y) return 0;
+    if (x === y) return 1;
+    const bi = (s) => { const o = []; for (let i = 0; i < s.length - 1; i++) o.push(s.slice(i, i + 2)); return o; };
+    const p = bi(x); const q = bi(y); if (!p.length || !q.length) return 0;
+    const rest = q.slice(); let hit = 0; p.forEach((g) => { const i = rest.indexOf(g); if (i >= 0) { hit++; rest.splice(i, 1); } });
+    const dice = (2 * hit) / (p.length + q.length);
+    return (x.includes(y) || y.includes(x)) && Math.min(x.length, y.length) >= 3 ? Math.max(dice, 0.7) : dice;
+  }
+
   /* ---------- 에듀파인 '세부사업별 세출사업코드 목록' 읽기 ----------
    * 머리줄: 정책사업 | 단위사업 | 세부사업(명·담당자ID·담당자명) | 관리주체 | 세부항목(명·담당자·사용여부)
    * 합친 칸은 아래로 비어 있어서 위 값을 이어 받아요. 이름만 꺼내고 담당자 칸은 버려요. */
@@ -400,7 +412,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { parseSubCatalog, fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
+  const api = { nameSim, parseSubCatalog, fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
