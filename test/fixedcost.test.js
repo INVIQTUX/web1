@@ -58,4 +58,11 @@ assert.strictEqual(g3('upkeep').total, 250000); assert.strictEqual(g3('facility'
 assert.strictEqual(g3('service').total, 600000); const sd = g3('service').lines.find((x) => x.name === '살균소독'); assert.strictEqual(sd.on, false); assert.ok(/못 찾았어요/.test(sd.warn));
 const R4 = F.compute({ prev: L, contracts: [{ no: '9', name: '무인기계경비용역료', part: 50000, cycle: '월', times: 12, annual: 600000 }] });
 assert.ok(/같은 돈/.test(R4.groups.find((x) => x.id === 'service').lines.find((x) => x.src === 'contract').warn));
+// 계약 줄은 단가 × 수량 × 횟수: 대행·유지보수 12달, 시설물 점검 2회, 비데·정수기는 '대'
+assert.deepStrictEqual(F.shape('전기안전관리대행수수료', 1200000, 1), { price: 100000, qty: 1, qtyU: '식', cnt: 12, cntU: '월' });
+assert.deepStrictEqual(F.shape('3종시설물 정기안전점검', 1000000, 2), { price: 500000, qty: 1, qtyU: '식', cnt: 2, cntU: '회' });
+assert.strictEqual(F.shape('화장실 비데사용료', 1200000, 1).qtyU, '대'); assert.strictEqual(F.shape('승강기 안전검사 수수료', 150000, 1).cnt, 1);
+const k5 = g3('service').lines[0].key; const R5 = F.compute({ prev: L, opt: { contract: 0 }, manual: { [k5]: { price: 9900, qty: 20, qtyU: '대', cnt: 12, cntU: '월' } } });
+const l5 = R5.groups.find((x) => x.id === 'service').lines[0]; assert.strictEqual(l5.amount, 9900 * 20 * 12); assert.ok(l5.manual); assert.strictEqual(l5.auto, 600000);
+assert.ok(F.sameName('무인기계경비용역료', '무인기계경비용역 연납서비스료')); assert.ok(!F.sameName('살균소독', '화장실청소'));
 console.log('fixedcost: 목록 형식도 통과');

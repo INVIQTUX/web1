@@ -252,7 +252,8 @@
     } catch (e) { fail(e); }
   }
   /** 편성 도우미의 '인건비 검산'에서 보낸 금액을 인건비 줄에 채워요(단가·수량·횟수만 바꿈, 되돌릴 수 있음) */
-  async function payFill(list) {
+  async function payFill(list, label) {
+    const what = label || '인건비 검산';
     const keys = ['price', 'qty', 'qtyU', 'cnt', 'cntU'];
     const changes = list.map((x) => { const r = st.rows.find((y) => y.id === x.id && live(y)); return r ? [r.id, pick(r, keys), pick(x, keys)] : null; }).filter(Boolean);
     if (!changes.length) return;
@@ -260,9 +261,9 @@
       flushAll();
       await store.updateRows(st.year, changes.map(([id, , q]) => [id, q]));
       changes.forEach(([id, , q]) => Object.assign(st.rows.find((r) => r.id === id) || {}, q));
-      pushHist({ label: '인건비 검산 금액(' + changes.length + '줄)', rows: changes });
+      pushHist({ label: what + ' 금액(' + changes.length + '줄)', rows: changes });
       renderView(); queueSync();
-      toast('인건비 ' + changes.length + '줄을 검산 금액으로 채웠어요.', { label: '되돌리기', fn: undoOp });
+      toast(label ? '요구서 ' + changes.length + '줄을 ' + label + ' 산출식으로 바꿨어요.' : '인건비 ' + changes.length + '줄을 검산 금액으로 채웠어요.', { label: '되돌리기', fn: undoOp }); if (label) tellParent({ rq: 'fill-done', n: changes.length });
     } catch (e) { fail(e); }
   }
   async function stdUndo() {
@@ -1476,7 +1477,7 @@
     if (e.data.rq === 'goto' && st.admin) { const ids = Array.isArray(e.data.ids) ? e.data.ids.filter((x) => st.rows.some((r) => r.id === x && live(r))) : []; st.focusIds = ids.length ? { ids: new Set(ids), label: String(e.data.label || '') } : null; if (e.data.dept) { const d = depts().find((x) => x.name === e.data.dept || x.id === e.data.dept); if (d) { go(d.id); return; } } if (e.data.view === 'all') { go('all'); return; } if (st.view === ALLR) renderView(); else go(ALLR); }
     if (/^rev-(set|add|del)$/.test(e.data.rq || '') && st.admin && st.ready) revFromAdmin(e.data);
     if (e.data.rq === 'cap-set' && st.admin && st.ready && +e.data.amount > 0) { const prev = +cap().amount || 0; const a = Math.floor(+e.data.amount); store.saveConfig(st.year, { cap: { amount: a, depts: cap().depts || [] } }).then(() => tellParent({ rq: 'cap-done', amount: a, prev }), fail); }
-    if (e.data.rq === 'payfill' && st.admin && st.ready && Array.isArray(e.data.rows)) payFill(e.data.rows);
+    if (e.data.rq === 'payfill' && st.admin && st.ready && Array.isArray(e.data.rows)) payFill(e.data.rows, e.data.label ? String(e.data.label).slice(0, 20) : '');
     if (e.data.rq === 'depts-set' && pendingDepts) { const f = pendingDepts; pendingDepts = null; f(); }
   });
 
