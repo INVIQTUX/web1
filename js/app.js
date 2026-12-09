@@ -1423,7 +1423,7 @@
       if (gRev) {
         const ownRev = gRev - aTot; const ownExp = gExp - aUsed;
         if (ownRev === ownExp) out.push({ lv: 'ok', msg: '학교 자체 운영비: 세입 ' + fmt(ownRev) + '원과 세출이 딱 맞아요.' });
-        else out.push({ go: 'requests', lv: 'bad', msg: '학교 자체 운영비(기본운영비 등 일반재원에서 ' + AS + '를 뺀 돈): 세입 ' + fmt(ownRev) + '원 · 세출 ' + fmt(ownExp) + '원. ' + (ownExp > ownRev ? fmt(ownExp - ownRev) + '원을 감액하세요.' : fmt(ownRev - ownExp) + '원을 더 증액하세요(또는 예비비로 두세요).') });
+        else out.push({ go: 'requests', lv: 'bad', msg: '학교 자체 운영비(기본운영비 등 일반재원에서 ' + AS + '비를 뺀 돈): 세입 ' + fmt(ownRev) + '원 · 세출 ' + fmt(ownExp) + '원. ' + (ownExp > ownRev ? fmt(ownExp - ownRev) + '원을 감액하세요.' : fmt(ownRev - ownExp) + '원을 더 증액하세요(또는 예비비로 두세요).') });
       }
     }
     const lim = bizLimit(state.school, guide); const biz = bizUsed();
@@ -1469,10 +1469,12 @@
     // 지침·감사 지적사례 규칙(data/check-rules.js): 줄이 조건에 맞는데 재원이 다르면 알려 줘요
     (window.BUDGET_CHECK_RULES || []).forEach((R) => {
       try {
-        const re = (k) => (R.match && R.match[k] ? new RegExp(R.match[k]) : null); const M = { s: re('s'), item: re('item'), basis: re('basis'), cost: re('cost'), any: re('any') };
-        const hit = state.expense.filter((e) => expCur(e) && (!M.s || M.s.test(e.s || '')) && (!M.item || M.item.test(e.item || '')) && (!M.basis || M.basis.test(e.basis || '')) && (!M.cost || M.cost.test(e.cost || '')) && (!M.any || M.any.test([e.s, e.item, e.basis].join(' '))));
+        const re = (k) => (R.match && R.match[k] ? new RegExp(R.match[k]) : null); const M = { s: re('s'), item: re('item'), basis: re('basis'), cost: re('cost'), any: re('any'), alloc: re('alloc') };
+        const hit = state.expense.filter((e) => expCur(e) && (!M.s || M.s.test(e.s || '')) && (!M.item || M.item.test(e.item || '')) && (!M.basis || M.basis.test(e.basis || '')) && (!M.cost || M.cost.test(e.cost || '')) && (!M.any || M.any.test([e.s, e.item, e.basis].join(' '))) && (!M.alloc || [e.alloc].concat(Array.isArray(e.allocX) ? e.allocX : []).some((n) => n && M.alloc.test(n))));
+        const lv = R.lv === 'info' ? 'info' : 'warn'; // 낱말로 찾은 것이라 '오류'로 막지는 않아요
+        if (R.need) { if (!hit.length) out.push({ go: 'requests', lv, msg: R.msg + (R.src ? ' (' + R.src + ')' : '') }); return; }
         const bad = hit.filter((e) => (R.fund && (e.fund || '일반재원').split(':')[0] !== R.fund) || (R.noAlloc && e.alloc) || (R.max != null && expCur(e) > R.max));
-        if (bad.length) out.push({ ids: bad.map((e) => e.id), lv: R.lv || 'warn', msg: R.msg + ' — ' + bad.length + '줄' + (R.src ? ' (' + R.src + ')' : '') });
+        if (bad.length) out.push({ ids: bad.map((e) => e.id), lv, msg: R.msg + ' — ' + bad.length + '줄' + (R.src ? ' (' + R.src + ')' : '') });
       } catch (er) { /* 규칙 하나가 잘못돼도 나머지는 계속 */ }
     });
     CHECK_RULES.forEach((fn) => { try { (fn({ state, guide, expCur, revAmount, revFund, fmt, sum }) || []).forEach((c) => out.push(c)); } catch (er) { /* 무시 */ } });
