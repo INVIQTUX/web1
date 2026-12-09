@@ -9,7 +9,7 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css?v=31">
-<link rel="stylesheet" href="css/request.css?v=43">
+<link rel="stylesheet" href="css/request.css?v=44">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -137,6 +137,11 @@
         <div id="ad-cat-miss"></div>
       </div>
       <div class="card">
+        <div class="card-head"><h3>표준 산출식 <small id="ad-std-count"></small></h3></div>
+        <p class="hint small">"×1식, ×1교"처럼 규모가 안 보이는 줄을 <b>단가 × 수량 × 횟수</b>로 나눠 줘요. 금액은 그대로이고 나누는 모양만 바뀌어요(다른 학교 예산서와 지침 기준 단가를 참고한 추정). 보수·시설비·예비비 줄과 이미 제대로 적은 줄은 건드리지 않아요.</p>
+        <div id="ad-std"></div>
+      </div>
+      <div class="card">
         <div class="card-head"><h3>교감선생님 조정 <small id="ad-cap-sum"></small></h3></div>
         <p class="hint small">교무 쪽에 쓸 수 있는 돈(가용 예산)과 조정할 부서를 정하면, 교감선생님이 <b>조정</b> 화면에서 부서별 한도를 나누고 요구서를 맞춰요. 교감선생님은 위 명단의 <b>조정</b> 칸에 체크하세요. 확정은 지금처럼 행정실이 해요.</p>
         <div class="rq-field"><label for="ad-cap-amt">가용 예산(원)</label><input id="ad-cap-amt" class="num" inputmode="numeric" placeholder="예: 50,000,000"></div>
@@ -184,10 +189,11 @@
 <script src="data/guide-jb-private-2027.js?v=16"></script>
 <script src="data/school-honam.js?v=16"></script>
 <script src="data/firebase-config.js?v=2"></script>
-<script src="js/req/core.js?v=12"></script>
+<script src="js/req/core.js?v=13"></script>
+<script src="js/req/stdformula.js?v=1"></script>
 <script src="js/req/store.js?v=6"></script>
-<script src="js/version.js?v=65"></script>
+<script src="js/version.js?v=66"></script>
 <script src="js/combo.js?v=1"></script>
-<script src="js/req/app.js?v=42"></script>
+<script src="js/req/app.js?v=43"></script>
 </body>
 </html>

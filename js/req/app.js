@@ -165,6 +165,64 @@
       renderCatMiss();
     } catch (e) { fail(e); }
   }
+  /** 표준 산출식: ×1식·×1교로만 적힌 줄을 금액 그대로 단가×수량×횟수로 나눠요(행정실이 한 번, 미리 보고, 되돌릴 수 있게) */
+  const STD_UNDO = 'honam-std-undo';
+  const STD_SKIP = /사립학교\s*교원\s*보수|사립학교\s*직원\s*보수|교직원\s*대체\s*인건비/;
+  function stdPlan() {
+    if (!window.StdFormula) return [];
+    const out = [];
+    st.rows.forEach((r0) => {
+      const r = merged(r0); if (!live(r) || r.dept === REV || STD_SKIP.test(r.s || '')) return;
+      if (C.num(r.qty) !== 1 || C.num(r.cnt) !== 1 || !['', '식', '교', '개교'].includes(r.qtyU || '')) return;
+      const a = amt(r); if (!(a > 0)) return;
+      let g = null; try { g = window.StdFormula.suggestFormula({ s: r.s, item: r.item, cost: r.cost, basis: r.basis, amount: a }); } catch (e) { g = null; }
+      if (!g || g.keep) return;
+      const p = { price: g.price, qty: g.qty, qtyU: g.qtyU || '', cnt: g.cnt, cntU: g.cntU || '회' };
+      if (!p.qtyU && p.qty === 1) { p.qty = p.cnt; p.qtyU = p.cntU; p.cnt = 1; p.cntU = '회'; } // 300,000원×12월
+      if (p.cntU === '끼') p.cntU = '회';
+      if (p.qty === 1 && p.cnt === 1) return;
+      if (amt(Object.assign({}, r, p)) !== a) return; // 금액이 달라지면 안 바꿔요
+      out.push({ r, p });
+    });
+    return out;
+  }
+  function stdUndoList() { try { const u = JSON.parse(localStorage.getItem(STD_UNDO)); return u && +u.year === +st.year && Array.isArray(u.rows) ? u.rows : []; } catch (e) { return []; } }
+  function renderStd() {
+    const box = $('#ad-std'); if (!box) return;
+    const plan = stdPlan(); st.stdPlan = plan; const undo = stdUndoList();
+    $('#ad-std-count').textContent = plan.length ? '바꿀 수 있는 줄 ' + plan.length + '개' : '바꿀 줄이 없어요';
+    const open = box.querySelector('details') ? box.querySelector('details').open : false;
+    const dn = (id) => { const d = depts().find((x) => x.id === id); return d ? d.name : '부서 없음'; };
+    box.innerHTML = (plan.length ? '<details class="std-prev"' + (open ? ' open' : '') + '><summary>미리 보기 (' + plan.length + '줄)</summary><div class="std-list">' + plan.map((x) => '<div class="std-row"><span><small>' + esc(dn(x.r.dept)) + ' · ' + esc(x.r.item || '') + '</small> ' + esc(x.r.basis || '') + '</span><span class="std-f"><s>' + esc(C.formula(x.r)) + '</s> → <b>' + esc(C.formula(Object.assign({}, x.r, x.p))) + '</b> <small>= ' + fmt(amt(x.r)) + '원</small></span></div>').join('') + '</div></details>' +
+      '<div class="actions"><button class="btn primary small" data-std="go">' + plan.length + '줄 바꾸기</button><span class="muted small">금액 합계는 그대로예요. 선생님들은 자기 줄을 보고 실제에 맞게 고치면 돼요.</span></div>' : '') +
+      (undo.length ? '<div class="actions"><button class="btn small" data-std="undo">바꾸기 전으로 되돌리기 (' + undo.length + '줄)</button><span class="muted small">그 뒤에 선생님이 고친 줄은 건드리지 않아요.</span></div>' : '');
+  }
+  async function stdApply() {
+    const plan = stdPlan(); if (!plan.length) return;
+    const keys = ['price', 'qty', 'qtyU', 'cnt', 'cntU'];
+    const changes = plan.map((x) => [x.r.id, pick(x.r, keys), x.p]);
+    try {
+      flushAll();
+      await store.updateRows(st.year, changes.map(([id, , q]) => [id, q]));
+      changes.forEach(([id, , q]) => Object.assign(st.rows.find((r) => r.id === id) || {}, q));
+      const old = stdUndoList(); const seen = new Set(changes.map((c) => c[0]));
+      try { localStorage.setItem(STD_UNDO, JSON.stringify({ year: st.year, rows: old.filter((o) => !seen.has(o[0])).concat(changes) })); } catch (e) { /* 무시 */ }
+      pushHist({ label: '표준 산출식(' + changes.length + '줄)', rows: changes });
+      toast(changes.length + '줄의 산출식을 단가 × 수량 × 횟수로 나눴어요. 금액은 그대로예요.');
+      renderStd();
+    } catch (e) { fail(e); }
+  }
+  async function stdUndo() {
+    const keys = ['price', 'qty', 'qtyU', 'cnt', 'cntU'];
+    // 바꾼 뒤 그대로인 줄만 되돌려요(선생님이 그 뒤에 고친 줄은 둠)
+    const back = stdUndoList().filter(([id, , after]) => { const r = st.rows.find((x) => x.id === id); return r && live(r) && keys.every((k) => String(r[k] == null ? '' : r[k]) === String(after[k] == null ? '' : after[k])); });
+    try {
+      if (back.length) { await store.updateRows(st.year, back.map(([id, before]) => [id, before])); back.forEach(([id, before]) => Object.assign(st.rows.find((r) => r.id === id) || {}, before)); }
+      localStorage.removeItem(STD_UNDO);
+      toast(back.length + '줄을 바꾸기 전으로 되돌렸어요.');
+      renderStd();
+    } catch (e) { fail(e); }
+  }
   /** 올린 목록에 없는 세부항목 이름을 쓰는 줄 묶음: 관리 화면에서 목록의 이름을 골라 한 번에 바꿔요 */
   function catMiss() {
     const cat = subCat(); if (!cat.length) return [];
@@ -1391,7 +1449,7 @@
     const L = st.allowList;
     $('#ad-count').textContent = L.length + '명';
     $('#ad-cat-count').textContent = subCat().length ? '세부사업 ' + subCat().length + '개 · 세부항목 ' + subCat().reduce((a, x) => a + x.items.length, 0) + '개' : '아직 안 올렸어요';
-    renderCatMiss();
+    renderCatMiss(); renderStd();
     const R = st.requests;
     $('#ad-requests').hidden = !R.length && !st.reqErr;
     $('#ad-requests').innerHTML = st.reqErr ? '<p class="small">승인 대기 목록을 보려면 <b>연결 설정 → 규칙 복사</b>로 보안 규칙을 한 번 더 붙여 넣어 주세요(승인 요청 기능이 새로 들어갔어요).</p>' :
@@ -1770,6 +1828,7 @@
     $('#ad-cat-miss').addEventListener('pointerdown', (e) => { const s = e.target.closest('select[data-cm]'); if (s) fillCatSel(s); });
     $('#ad-cat-miss').addEventListener('focusin', (e) => { const s = e.target.closest('select[data-cm]'); if (s) fillCatSel(s); });
     $('#ad-cat-miss').addEventListener('click', (e) => { const b = e.target.closest('[data-cm-go]'); if (b) catMissApply(+b.dataset.cmGo, b.parentNode.querySelector('select').value); });
+    $('#ad-std').addEventListener('click', (e) => { const b = e.target.closest('[data-std]'); if (!b) return; b.disabled = true; if (b.dataset.std === 'go') stdApply(); else stdUndo(); });
     $('#ad-cat').onchange = (e) => { if (e.target.files[0]) catUpload(e.target.files[0]); e.target.value = ''; };
     $('#ad-duty').onchange = (e) => { if (e.target.files[0]) importDuty(e.target.files[0]); e.target.value = ''; };
     const allowOf = (email) => { const p = st.allowList.find((x) => x.email === email) || {}; return Object.assign({ name: p.name || '', depts: (p.depts || []).slice(), admin: !!p.admin }, p.mid ? { mid: true } : {}); };

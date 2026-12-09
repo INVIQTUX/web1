@@ -8,6 +8,8 @@ assert.strictEqual(C.amount({ price: 2500, qty: 1107, cnt: 185 }), 511988000); /
 assert.strictEqual(C.amount({ price: 1, qty: 1, cnt: 1 }, 1), 1);
 assert.strictEqual(C.amount({ price: 1000, qty: null, cnt: 1 }), 0);
 assert.strictEqual(C.formula({ price: 30000, qty: 25, qtyU: '명', cnt: 2, cntU: '회' }), '30,000원×25명×2회');
+assert.strictEqual(C.formula({ price: 30000, qty: 25, qtyU: '명', cnt: 1, cntU: '회' }), '30,000원×25명');
+assert.strictEqual(C.formula({ price: 30000, qty: 1, qtyU: '명', cnt: 1, cntU: '월' }), '30,000원×1명×1월');
 assert.deepStrictEqual(C.splitFormula('4,807,000원*23명*12월'), { price: 4807000, qty: 23, qtyU: '명', cnt: 12, cntU: '월' });
 assert.deepStrictEqual(C.splitFormula('25,000원'), { price: 25000, qty: 1, qtyU: '식', cnt: 1, cntU: '회' });
 assert.strictEqual(C.splitFormula('(1,000*5)+2,000'), null);
