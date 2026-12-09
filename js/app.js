@@ -658,6 +658,19 @@
       (idx < S.STEPS.length - 1 ? '<button class="btn ghost" data-step="' + S.STEPS[idx + 1].id + '">' + esc(S.STEPS[idx + 1].short) + ' ›</button>' : '<span></span>') + '</footer>';
   }
   function renderProgress() { renderSetup(); renderTimeline(); renderStepList(); renderStepDetail(); }
+  /** 칸을 고친 뒤 화면을 다시 그리되, Tab으로 넘어간 다음 칸에 커서가 그대로 있게 해요(다시 그리면 커서를 잃던 문제) */
+  function redrawKeepFocus(draw) {
+    setTimeout(() => {
+      const a = document.activeElement; const d = a && a.dataset ? a.dataset : {};
+      const sel = d.field ? '[data-field="' + d.field + '"]' : d.act === 'plan' ? '[data-act="plan"]' : d.todo != null ? '[data-todo="' + d.todo + '"]' : d.scope && d.k ? '[data-scope="' + d.scope + '"][data-k="' + d.k + '"]' : '';
+      // 이름으로 못 찾는 칸(버튼 등)은 화면 안 순서로 다시 찾아요
+      const FOC = 'input, select, textarea, button, a[href]'; const root = document.querySelector('#tab-progress');
+      const idx = !sel && root && a && root.contains(a) ? Array.from(root.querySelectorAll(FOC)).indexOf(a) : -1;
+      draw();
+      const n = sel ? document.querySelector('#tab-progress ' + sel) : idx >= 0 ? root.querySelectorAll(FOC)[idx] : null; if (!n) return;
+      n.focus(); if (n.tagName === 'INPUT' && n.type === 'text' && n.select) n.select();
+    }, 0);
+  }
   function bindProgress() {
     const page = $('#tab-progress');
     page.addEventListener('click', (e) => {
@@ -698,7 +711,7 @@
         // 입력칸을 다시 그리지 않아야 Tab으로 다음 칸에 그대로 넘어가요. 입력 개수만 고쳐 써요.
         save(); renderHeader(); updateSetupMeta(); renderTimeline(); renderStepDetail(); return;
       }
-      if (t.dataset.act === 'plan') { state.schedule.plan[state.selStep] = t.value; save(); renderProgress(); return; }
+      if (t.dataset.act === 'plan') { state.schedule.plan[state.selStep] = t.value; save(); redrawKeepFocus(renderProgress); return; }
       if (t.dataset.todo != null) {
         const st = S.STEPS.find((s) => s.id === state.selStep);
         const arr = state.schedule.todo[st.id] = state.schedule.todo[st.id] || [];
@@ -709,7 +722,7 @@
       }
       if (t.dataset.field) {
         const f = state.schedule.fields[state.selStep] = state.schedule.fields[state.selStep] || {};
-        f[t.dataset.field] = t.value; save(); renderStepDetail();
+        f[t.dataset.field] = t.value; save(); redrawKeepFocus(renderStepDetail);
       }
     });
   }
