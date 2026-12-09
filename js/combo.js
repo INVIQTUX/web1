@@ -1,0 +1,97 @@
+/* 고르는 칸(세부사업·비목·통합교부)을 "치면 걸러지는" 칸으로: 누르면 목록이 뜨고, 글자를 치면 그 글자가 든 것만 남아요.
+   원래 select는 그대로 두고 값만 바꾼 뒤 change를 보내므로, 화면 쪽 저장 코드는 손대지 않아요. */
+(function () {
+  var SEL = 'select[data-k="s"],select[data-k="cost"],select[data-k="alloc"],select[data-combo]';
+  var cur = null;
+  var css = '.cb-pop{position:fixed;z-index:9999;display:flex;flex-direction:column;font:inherit}'
+    + '.cb-pop.up{flex-direction:column-reverse}'
+    + '.cb-pop input{box-sizing:border-box;width:100%;padding:0 12px;border:1.5px solid var(--blue,#0071e3);border-radius:10px;background:var(--card,#fff);color:var(--text,#1d1d1f);font:inherit;font-size:14px;outline:none}'
+    + '.cb-list{margin:4px 0;max-height:280px;overflow:auto;background:var(--card,#fff);color:var(--text,#1d1d1f);border:1px solid var(--line-2,rgba(0,0,0,.14));border-radius:12px;box-shadow:var(--shadow-lg,0 20px 60px rgba(0,0,0,.18));padding:4px;font-size:13.5px}'
+    + '.cb-g{padding:6px 10px 2px;font-size:11.5px;color:var(--text-3,#86868b)}'
+    + '.cb-o{padding:6px 10px;border-radius:8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.cb-o.on{background:var(--blue,#0071e3);color:#fff}.cb-o.sel{font-weight:600}.cb-o mark{background:none;color:inherit;text-decoration:underline;font-weight:700}'
+    + '.cb-none{padding:10px;color:var(--text-3,#86868b)}';
+  var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var norm = function (s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); };
+
+  function close(refocus) {
+    if (!cur) return; var c = cur; cur = null;
+    c.pop.remove(); document.removeEventListener('mousedown', outside, true); window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', onResize);
+    if (refocus && c.sel.isConnected) { try { c.sel.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } }
+  }
+  function outside(e) { if (cur && !cur.pop.contains(e.target)) close(false); }
+  function onScroll(e) { if (cur && !cur.pop.contains(e.target)) close(false); }
+  function onResize() { close(false); }
+
+  function open(sel, seed) {
+    close(false);
+    sel.dispatchEvent(new Event('focusin', { bubbles: true })); // 목록을 누를 때 채우는 칸이면 지금 채워요
+    var items = [];
+    for (var i = 0; i < sel.children.length; i++) {
+      var ch = sel.children[i];
+      if (ch.tagName === 'OPTGROUP') { for (var j = 0; j < ch.children.length; j++) items.push({ o: ch.children[j], g: ch.label }); } else if (ch.tagName === 'OPTION') items.push({ o: ch, g: '' });
+    }
+    var r = sel.getBoundingClientRect();
+    var pop = document.createElement('div'); pop.className = 'cb-pop';
+    var w = Math.max(r.width, 280); var left = Math.min(r.left, window.innerWidth - w - 8);
+    pop.style.left = Math.max(4, left) + 'px'; pop.style.width = w + 'px';
+    var up = window.innerHeight - r.bottom < 220 && r.top > 300;
+    if (up) { pop.classList.add('up'); pop.style.bottom = (window.innerHeight - r.bottom) + 'px'; } else pop.style.top = r.top + 'px';
+    var selOpt = sel.options[sel.selectedIndex];
+    pop.innerHTML = '<input type="text" autocomplete="off" spellcheck="false" style="height:' + Math.max(r.height, 30) + 'px" placeholder="' + esc(selOpt ? selOpt.textContent : '') + ' — 글자를 치면 찾아요"><div class="cb-list"></div>';
+    document.body.appendChild(pop);
+    var inp = pop.firstChild; var list = pop.lastChild;
+    cur = { sel: sel, pop: pop, items: items, shown: [], at: -1 };
+    function draw() {
+      var q = norm(inp.value); var html = ''; var g0 = null; var shown = [];
+      items.forEach(function (it) {
+        var t = it.o.textContent; if (q && norm(t).indexOf(q) < 0) return;
+        if (it.g && it.g !== g0) html += '<div class="cb-g">' + esc(it.g) + '</div>'; g0 = it.g;
+        html += '<div class="cb-o' + (it.o.selected ? ' sel' : '') + '" data-i="' + shown.length + '" title="' + esc(t) + '">' + esc(t) + '</div>'; shown.push(it);
+      });
+      list.innerHTML = html || '<div class="cb-none">찾는 이름이 없어요</div>';
+      cur.shown = shown; var at = q ? 0 : shown.findIndex(function (it) { return it.o.selected; }); mark(shown.length ? Math.max(at, 0) : -1);
+    }
+    function mark(i) {
+      cur.at = i; var els = list.querySelectorAll('.cb-o');
+      for (var k = 0; k < els.length; k++) els[k].classList.toggle('on', k === i);
+      if (els[i]) els[i].scrollIntoView({ block: 'nearest' });
+    }
+    function pick(i) {
+      var it = cur.shown[i]; if (!it) return; var s = cur.sel; var changed = !it.o.selected;
+      close(true);
+      if (!changed) return;
+      var tr = s.closest('tr[data-id]'); var id = tr && tr.dataset.id; var k = s.dataset.k;
+      it.o.selected = true; s.dispatchEvent(new Event('change', { bubbles: true }));
+      // 값이 바뀌어 줄이 다시 그려지면 같은 칸으로 돌아가요(Tab으로 이어서 넘어가게)
+      setTimeout(function () { if (s.isConnected || !id || !k || (document.activeElement && document.activeElement !== document.body)) return; var n = document.querySelector('tr[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"] select[data-k="' + k + '"]'); if (n) { try { n.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } } }, 60);
+    }
+    inp.addEventListener('input', draw);
+    inp.addEventListener('keydown', function (e) {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (cur.shown.length) mark((cur.at + 1) % cur.shown.length); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); if (cur.shown.length) mark((cur.at - 1 + cur.shown.length) % cur.shown.length); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (cur.at >= 0) pick(cur.at); else close(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
+      else if (e.key === 'Tab') { if (inp.value && cur.at >= 0) pick(cur.at); else close(true); } // 원래 칸으로 돌아간 뒤 Tab이 다음 칸으로 넘어가요
+    });
+    list.addEventListener('mousedown', function (e) { e.preventDefault(); var o = e.target.closest('.cb-o'); if (o) pick(+o.dataset.i); });
+    list.addEventListener('mousemove', function (e) { var o = e.target.closest('.cb-o'); if (o && +o.dataset.i !== cur.at) { cur.at = +o.dataset.i; var els = list.querySelectorAll('.cb-o'); for (var k = 0; k < els.length; k++) els[k].classList.toggle('on', k === cur.at); } });
+    if (seed) inp.value = seed;
+    draw(); inp.focus({ preventScroll: true });
+    setTimeout(function () { if (cur && cur.pop === pop) { document.addEventListener('mousedown', outside, true); window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', onResize); } }, 0);
+  }
+
+  var target = function (e) { var t = e.target; return t && t.matches && t.matches(SEL) && !t.disabled ? t : null; };
+  document.addEventListener('mousedown', function (e) {
+    var s = target(e); if (!s || e.button !== 0) return;
+    e.preventDefault(); open(s, '');
+  }, true);
+  document.addEventListener('keydown', function (e) {
+    var s = target(e); if (!s || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.keyCode === 229 || e.key === 'Process') { open(s, ''); return; } // 한글 입력: 치던 글자가 찾기 칸으로 이어져요
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'F4') { e.preventDefault(); e.stopPropagation(); open(s, ''); return; }
+    if (e.key && e.key.length === 1) { e.preventDefault(); e.stopPropagation(); open(s, e.key); }
+  }, true);
+})();
