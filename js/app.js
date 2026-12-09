@@ -805,6 +805,79 @@
     const pb = state.prevBudget; if (!pb) return [];
     return pb.items.filter((x) => x.amount > 0 && !state.expense.some((e) => pbKey(e.s) === pbKey(x.s) && pbKey(e.item) === pbKey(x.item) && pbKey(e.cost) === pbKey(x.cost)));
   }
+  /* ---------- 인건비 검산(A안): 사업관리카드의 지급액으로 내년 인건비 어림 ---------- */
+  const PC = window.PayCalc;
+  const payOpt = () => Object.assign({}, PC.DEFAULTS, (state.pay && state.pay.opt) || {}, { units: Object.assign({}, PC.DEFAULTS.units, (state.pay && state.pay.opt && state.pay.opt.units) || {}), n: (state.pay && state.pay.n) || {} });
+  function payRows() {
+    if (!state.pay || !Array.isArray(state.pay.items)) return [];
+    return PC.calc(state.pay.items, payOpt()).map((x) => {
+      const e = state.expense.find((y) => pbKey(y.s) === pbKey(x.s) && pbKey(y.item) === pbKey(x.item) && pbKey(y.cost) === pbKey(x.cost) && String(y.basis || '').replace(/\s/g, '') === String(x.label || '').replace(/\s/g, ''));
+      return Object.assign(x, { e: e || null, req: e ? expReq(e) : null });
+    });
+  }
+  function renderPay() {
+    const el = $('#pay-body'); if (!el || !PC) return;
+    const up = '<label class="btn' + (state.pay ? ' small' : ' primary') + '">' + (state.pay ? '파일 다시 올리기' : '사업관리카드(현액) 파일 올리기') + '<input type="file" id="file-pay" accept=".xlsx,.xls" hidden></label>';
+    if (!state.pay) {
+      el.innerHTML = '<p class="hint">에듀파인 <b>사업관리카드(현액)</b> 엑셀을 올리면 인건비 줄의 <b>지급액</b>만 읽어요. 개인별 자료는 쓰지 않고, 파일은 이 컴퓨터 밖으로 나가지 않아요.</p>' + up;
+      $('#pay-fold-sum').textContent = '올해 실제 지급액으로 내년 인건비를 어림해 요구서 금액과 견줘 봐요'; return;
+    }
+    const o = payOpt(); const rows = payRows();
+    const num1 = (k, label, unit, w) => '<label class="pay-opt"><span>' + label + '</span><input data-po="' + k + '" value="' + esc(o[k]) + '" inputmode="decimal" style="width:' + (w || 56) + 'px"><i>' + unit + '</i></label>';
+    const unitIn = (k) => '<label class="pay-opt"><span>' + k + '</span><input data-pu="' + k + '" value="' + fmt(o.units[k]) + '" inputmode="numeric" style="width:84px"><i>원</i></label>';
+    const subs = []; rows.forEach((x) => { if (subs.indexOf(x.s) < 0) subs.push(x.s); });
+    const pct = (a, b) => (b ? (Math.round((a - b) / b * 1000) / 10) : null);
+    const diffCell = (x) => { if (x.req == null) return '<td class="num muted small">요구서에 줄 없음</td><td></td>'; const d = x.amount - x.req; const p = pct(x.req, x.amount); return '<td class="num">' + fmt(x.req) + '</td><td class="num ' + (Math.abs(p || 0) >= 3 ? 'pay-off' : 'muted') + '">' + (d === 0 ? '같음' : (d > 0 ? '−' : '+') + fmt(Math.abs(d)) + (p == null ? '' : ' (' + (p > 0 ? '+' : '') + p + '%)')) + '</td>'; };
+    let tA = 0; let tR = 0; let nDiff = 0;
+    const body = subs.map((s) => {
+      const rs = rows.filter((x) => x.s === s); const a = sum(rs, (x) => x.amount); const q = sum(rs, (x) => x.req || 0); tA += a; tR += q;
+      return '<tr class="pay-sub"><td colspan="3"><b>' + esc(s) + '</b></td><td class="num"><b>' + fmt(a) + '</b></td><td class="num"><b>' + fmt(q) + '</b></td><td class="num">' + (q ? ((pct(q, a) > 0 ? '+' : '') + pct(q, a) + '%') : '') + '</td></tr>' +
+        rs.map((x) => { if (x.e && x.e.onlineId && x.req !== x.amount) nDiff++; return '<tr data-pk="' + esc(x.key) + '"><td>' + esc(x.label || x.cost) + '<div class="crumb">' + esc(x.item) + '</div></td>' +
+          '<td class="num">' + fmt(x.paid) + '</td>' +
+          '<td class="small">' + (x.unit ? '<input class="pay-n" data-pn value="' + x.n + '" inputmode="numeric" title="저절로 센 사람 수는 ' + x.nAuto + '명이에요. 내년에 바뀌면 고치세요">명 × ' + fmt(x.unit) + '원 × 12월' : esc(x.how)) + '</td>' +
+          '<td class="num"><b>' + fmt(x.amount) + '</b></td>' + diffCell(x) + '</tr>'; }).join('');
+    }).join('');
+    el.innerHTML = '<div class="pay-opts">' + num1('months', '지급된 개월 수', '개월', 44) + num1('r', (+state.year) + '년 인상률', '%') + num1('r28', (+state.year + 1) + '년 1~2월 인상률', '%') + num1('step', '승급분(봉급)', '%') + num1('margin', '여유율', '%') +
+      '<label class="pay-opt chk"><input type="checkbox" data-pc="round"' + (o.round ? ' checked' : '') + '> 천원 올림</label><label class="pay-opt chk" title="기간제 4대보험 줄에 국민연금 요율 인상(4.75% → 5%)을 반영해요"><input type="checkbox" data-pc="np"' + (o.np ? ' checked' : '') + '> 국민연금 요율 인상</label></div>' +
+      '<div class="pay-opts units"><span class="muted small">수당 단가</span>' + Object.keys(o.units).map(unitIn).join('') + '<span class="pay-right">' + up + '</span></div>' +
+      '<div class="table-wrap flat"><table class="grid pay-table"><thead><tr><th>줄</th><th class="num">올해 지급액</th><th>계산</th><th class="num">검산 금액</th><th class="num">지금 요구서</th><th class="num">요구서가</th></tr></thead><tbody>' + body + '</tbody>' +
+      '<tfoot><tr><td colspan="3">합계</td><td class="num">' + fmt(tA) + '</td><td class="num">' + fmt(tR) + '</td><td class="num">' + (tR ? ((pct(tR, tA) > 0 ? '+' : '') + pct(tR, tA) + '%') : '') + '</td></tr></tfoot></table></div>' +
+      '<div class="pay-foot"><span class="muted small">검산은 어림값이에요. 3% 넘게 다른 줄은 색으로 표시했어요. 요구서를 바꾸면 세입의 인건비재정결함보조금도 저절로 따라 바뀌어요.</span>' +
+      '<button class="btn primary" id="btn-pay-fill"' + (nDiff ? '' : ' disabled') + '>검산 금액으로 요구서 ' + nDiff + '줄 채우기</button></div>';
+    $('#pay-fold-sum').innerHTML = '검산 <b>' + fmt(tA) + '</b>원 · 요구서 <b>' + fmt(tR) + '</b>원' + (tR ? ' · 요구서가 ' + (pct(tR, tA) > 0 ? '+' : '') + pct(tR, tA) + '%' : '');
+  }
+  async function loadPayFile(f) {
+    try {
+      const list = PB.parsePaid(XLSX, XLSX.read(await f.arrayBuffer(), { type: 'array' }), PC.isPaySub);
+      if (!list) { toast('이 파일에는 지급액 칸이 없어요. 에듀파인 사업관리카드(현액)를 올려 주세요.'); return; }
+      if (!list.length) { toast('인건비 세부사업 줄을 찾지 못했어요.'); return; }
+      state.pay = { items: list, opt: (state.pay && state.pay.opt) || {}, n: {}, at: new Date().toISOString() };
+      save(); renderPay(); toast('인건비 ' + list.length + '줄의 지급액을 읽었어요.');
+    } catch (er) { toast('파일을 읽지 못했어요: ' + er.message); }
+  }
+  function bindPay() {
+    const el = $('#pay-body'); if (!el) return;
+    $('#pay-fold').addEventListener('toggle', () => { if ($('#pay-fold').open) renderPay(); });
+    el.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.id === 'file-pay') { if (t.files[0]) loadPayFile(t.files[0]); t.value = ''; return; }
+      if (!state.pay) return; state.pay.opt = state.pay.opt || {}; state.pay.n = state.pay.n || {};
+      const v = +String(t.value).replace(/[^\d.]/g, '');
+      if (t.dataset.po) state.pay.opt[t.dataset.po] = isFinite(v) ? v : 0;
+      else if (t.dataset.pu) { state.pay.opt.units = Object.assign({}, state.pay.opt.units); state.pay.opt.units[t.dataset.pu] = v || 0; }
+      else if (t.dataset.pc) state.pay.opt[t.dataset.pc] = t.checked;
+      else if ('pn' in t.dataset) { const k = t.closest('tr').dataset.pk; if (String(t.value).trim() === '') delete state.pay.n[k]; else state.pay.n[k] = v || 0; }
+      else return;
+      save(); renderPay();
+    });
+    el.addEventListener('click', (e) => {
+      if (e.target.id !== 'btn-pay-fill') return;
+      const list = payRows().filter((x) => x.e && x.e.onlineId && x.req !== x.amount).map((x) => Object.assign({ id: x.e.onlineId }, x.fill));
+      const fr = document.getElementById('req-frame'); if (!list.length || !fr) return;
+      try { fr.contentWindow.postMessage({ rq: 'payfill', rows: list }, location.origin); } catch (er) { toast('요구서 화면이 아직 열리지 않았어요. 잠시 뒤 다시 눌러 주세요.'); return; }
+      [1800, 4000].forEach((ms) => setTimeout(() => { importOnline(); renderPay(); }, ms));
+    });
+  }
   function renderPrevCard() {
     const el = $('#prev-card'); if (!el) return;
     const pb = state.prevBudget;
@@ -914,7 +987,7 @@
 
   function renderRequests() {
     if (window.ReqEmbed) window.ReqEmbed.show(state.year); // 온라인 요구서(같은 탭 안)
-    renderPrevCard();
+    renderPrevCard(); if ($('#pay-fold') && $('#pay-fold').open) renderPay();
     const ds = deptStats();
     const active = ds.filter((d) => d.rows.length || d.revRows.length);
     const conf = active.filter((d) => d.status === 'confirmed').length;
@@ -948,6 +1021,7 @@
     $('#dl-depts').innerHTML = state.depts.map((d) => '<option value="' + esc(d.name) + '">').join('');
   }
   function bindRequests() {
+    bindPay();
     $('#prev-card').addEventListener('click', (e) => { const b = e.target.closest('[data-prev]'); if (b) prevAction(b.dataset.prev); });
     $('#prev-card').addEventListener('change', (e) => { if (e.target.id === 'file-prev' && e.target.files[0]) { loadPrevFile(e.target.files[0]); e.target.value = ''; } if (e.target.id === 'file-fund' && e.target.files[0]) { loadFundFile(e.target.files[0]); e.target.value = ''; } });
     $('#req-cards').addEventListener('click', (e) => {

@@ -10,7 +10,7 @@
 <script>/* 테마: 화면이 그려지기 전에 정해서 깜빡임 없이 */(function(){try{var t=localStorage.getItem('honam-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();</script>
 <script src="data/firebase-config.js?v=2"></script>
 <script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honam-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
-<link rel="stylesheet" href="css/style.css?v=33">
+<link rel="stylesheet" href="css/style.css?v=34">
 </head>
 <body>
 <div class="app">
@@ -59,6 +59,10 @@
 <!-- 예산요구서 -->
 <section class="tab-panel" id="tab-requests">
   <div class="card prev-card" id="prev-card"></div>
+  <details class="card fold" id="pay-fold">
+    <summary><b>인건비 검산</b><span class="muted small" id="pay-fold-sum">올해 실제 지급액으로 내년 인건비를 어림해 요구서 금액과 견줘 봐요</span><span class="fold-more" data-open="접기">열기</span></summary>
+    <div class="pay-body" id="pay-body"></div>
+  </details>
   <div class="req-switch" id="req-switch">
     <div class="seg" role="tablist" aria-label="요구서 받는 방법">
       <button data-req-mode="online" role="tab">온라인 요구서</button>
@@ -225,12 +229,13 @@
 <script src="js/docs.js?v=18"></script>
 <script src="js/hwpx-base.js?v=18"></script>
 <script src="js/hwpx.js?v=18"></script>
-<script src="js/prevbudget.js?v=21"></script>
+<script src="js/prevbudget.js?v=22"></script>
+<script src="js/paycalc.js?v=1"></script>
 <script src="js/reqform.js?v=19"></script>
 <script src="data/check-rules.js?v=3"></script>
-<script src="js/version.js?v=68"></script>
+<script src="js/version.js?v=69"></script>
 <script src="js/combo.js?v=1"></script>
-<script src="js/app.js?v=50"></script>
+<script src="js/app.js?v=51"></script>
 <script src="js/req/store.js?v=6"></script>
 <script src="js/gate.js?v=6"></script>
 </body>

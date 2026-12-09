@@ -212,6 +212,20 @@
       renderStd();
     } catch (e) { fail(e); }
   }
+  /** 편성 도우미의 '인건비 검산'에서 보낸 금액을 인건비 줄에 채워요(단가·수량·횟수만 바꿈, 되돌릴 수 있음) */
+  async function payFill(list) {
+    const keys = ['price', 'qty', 'qtyU', 'cnt', 'cntU'];
+    const changes = list.map((x) => { const r = st.rows.find((y) => y.id === x.id && live(y)); return r ? [r.id, pick(r, keys), pick(x, keys)] : null; }).filter(Boolean);
+    if (!changes.length) return;
+    try {
+      flushAll();
+      await store.updateRows(st.year, changes.map(([id, , q]) => [id, q]));
+      changes.forEach(([id, , q]) => Object.assign(st.rows.find((r) => r.id === id) || {}, q));
+      pushHist({ label: '인건비 검산 금액(' + changes.length + '줄)', rows: changes });
+      renderView(); queueSync();
+      toast('인건비 ' + changes.length + '줄을 검산 금액으로 채웠어요.', { label: '되돌리기', fn: undoOp });
+    } catch (e) { fail(e); }
+  }
   async function stdUndo() {
     const keys = ['price', 'qty', 'qtyU', 'cnt', 'cntU'];
     // 바꾼 뒤 그대로인 줄만 되돌려요(선생님이 그 뒤에 고친 줄은 둠)
@@ -1418,6 +1432,7 @@
     if (e.data.rq === 'seed' && st.admin) { const go = () => seedFromAdmin(false, true); if (st.ready) go(); else seedQueued = go; }
     if (e.data.rq === 'goto' && !st.ready) { gotoQueued = e.data; return; }
     if (e.data.rq === 'goto' && st.admin) { const ids = Array.isArray(e.data.ids) ? e.data.ids.filter((x) => st.rows.some((r) => r.id === x && live(r))) : []; st.focusIds = ids.length ? { ids: new Set(ids), label: String(e.data.label || '') } : null; if (e.data.dept) { const d = depts().find((x) => x.name === e.data.dept); if (d) { go(d.id); return; } } if (e.data.view === 'all') { go('all'); return; } if (st.view === ALLR) renderView(); else go(ALLR); }
+    if (e.data.rq === 'payfill' && st.admin && st.ready && Array.isArray(e.data.rows)) payFill(e.data.rows);
     if (e.data.rq === 'depts-set' && pendingDepts) { const f = pendingDepts; pendingDepts = null; f(); }
   });
 
