@@ -539,3 +539,19 @@ body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns
 .rq-grid tbody.box-gap td { height: 10px; }
 .rq-grid tbody.box > tr.box-head td.c-amt small { display: block; margin: 0; font-size: 10px; line-height: 1; }
 .rq-grid tbody.box > tr.box-head td.c-amt b { line-height: 1.1; display: block; }
+
+/* ---- 끌어 옮기기: 얇은 띠가 마우스를 따라오다 놓일 자리에 붙음 (v39) ---- */
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: 410; display: flex; align-items: center; gap: 8px; height: 30px; max-width: 340px; min-width: 150px; padding: 0 12px 0 8px; box-sizing: border-box; border-radius: 9px; background: var(--card, #fff); color: var(--text); border: 1.5px solid var(--blue); box-shadow: 0 8px 22px rgba(0, 0, 0, .28); font-size: 12.5px; pointer-events: none; opacity: .96; transition: transform .07s linear, box-shadow .15s, background .15s, opacity .15s; will-change: transform; }
+.drag-ghost[hidden] { display: none; }
+.drag-ghost i { font-style: normal; color: var(--blue); letter-spacing: -3px; font-size: 12px; margin-right: 2px; }
+.drag-ghost span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.drag-ghost b { font-weight: 500; font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.drag-ghost.box { border-left-width: 5px; }
+.drag-ghost.pop { opacity: 0; }
+.drag-ghost.snap { transition: transform .16s cubic-bezier(.2, 1.5, .4, 1), box-shadow .15s, background .15s; background: color-mix(in srgb, var(--blue) 14%, var(--card, #fff)); box-shadow: 0 2px 8px rgba(0, 0, 0, .22), 0 0 0 3px color-mix(in srgb, var(--blue) 30%, transparent); }
+.drag-ghost.drop { opacity: 0; transition: transform .12s ease-out, opacity .16s ease-in; }
+.drop-line { opacity: .35; transition: opacity .12s, height .12s; }
+.drop-line.near { opacity: 1; }
+.rq-subs button.dragging { opacity: .35; outline: 1.5px dashed var(--blue); outline-offset: -2px; }
+.rq-subs button.mv { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+@media (prefers-reduced-motion: reduce) { .drag-ghost, .drag-ghost.snap { transition: none; } }

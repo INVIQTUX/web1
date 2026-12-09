@@ -400,7 +400,7 @@
     const bName = (b) => (b.key === '' ? '미분류' : b.name || '(이름 없음)');
     const bSum = (b) => b.rows.reduce((a, r) => a + amt(r), 0); const bPrev = (b) => b.rows.reduce((a, r) => a + (+r.prev || 0), 0);
     $('#dv-subs').innerHTML = '<button data-sub=""><span>전체</span><b>' + fmt(total) + '</b></button>' +
-      boxes.map((b) => { const t = bSum(b); const p0 = bPrev(b); return '<button data-sub="' + esc(b.key) + '"><span>' + esc(bName(b)) + '</span><b>' + fmt(t) + '</b>' + (p0 !== t ? '<small class="' + (t > p0 ? 'up' : 'down') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</button>'; }).join('');
+      boxes.map((b) => { const t = bSum(b); const p0 = bPrev(b); return '<button data-sub="' + esc(b.key) + '"' + (can && b.key !== '' && !st.mine ? ' class="mv" title="누르면 바로 가기 · 끌면 순서 바꾸기"' : '') + '><span>' + esc(bName(b)) + '</span><b>' + fmt(t) + '</b>' + (p0 !== t ? '<small class="' + (t > p0 ? 'up' : 'down') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</button>'; }).join('');
     // 표
     if (st.mine && st.user) boxes.forEach((b) => (b.rows = b.rows.filter((r) => r.owner === st.user.email)));
     if (st.mine) for (let i = boxes.length - 1; i >= 0; i--) if (!boxes[i].rows.length) boxes.splice(i, 1);
@@ -1008,17 +1008,28 @@
   /* ---------------- 끌어서 순서 바꾸기 (마우스·터치) ---------------- */
   function bindDrag(grid) {
     let d = null;
+    const side = $('#dv-subs');
     const line = document.createElement('div'); line.className = 'drop-line'; line.hidden = true; document.body.appendChild(line);
+    const ghost = document.createElement('div'); ghost.className = 'drag-ghost'; ghost.hidden = true; document.body.appendChild(ghost);
+    const SNAP = 30; // 이 거리 안으로 오면 띠가 놓일 자리에 딱 붙어요
     const scroller = () => (document.body.classList.contains('rq-sheet') ? $('#view-dept') : document.scrollingElement);
     const showLine = (y, x0, w) => { line.hidden = false; line.style.top = (y - 1) + 'px'; line.style.left = x0 + 'px'; line.style.width = w + 'px'; };
     function target(y) {
+      if (d.kind === 'side') {
+        const sr = side.getBoundingClientRect(); const x = sr.left + 6; const w = sr.width - 12;
+        const bs = $$('button[data-sub]', side).filter((t) => t.dataset.sub !== '' && t.dataset.sub !== d.key);
+        for (const t of bs) { const r = t.getBoundingClientRect(); if (y < r.top + r.height / 2) return { before: t.dataset.sub, y: r.top, x, w }; }
+        const unk = $$('button[data-sub]', side).some((t) => t.dataset.sub === '' && t.previousElementSibling);
+        const last = bs[bs.length - 1];
+        return { before: unk ? '' : null, y: last ? last.getBoundingClientRect().bottom : sr.top, x, w };
+      }
       const gr = grid.getBoundingClientRect();
       if (d.kind === 'row') {
         const trs = $$('tr[data-id]', grid).filter((t) => t.dataset.id !== d.id);
         for (const t of trs) { const r = t.getBoundingClientRect(); if (y < r.top + r.height / 2) return { box: t.closest('tbody').dataset.box, before: t.dataset.id, y: r.top, x: gr.left, w: gr.width }; }
         // 박스 머리 위(접힌 박스 포함)·박스 끝
         const heads = $$('tbody.box', grid);
-        for (let i = heads.length - 1; i >= 0; i--) { const r = heads[i].getBoundingClientRect(); if (y >= r.top) { const add = $('tr.box-add', heads[i]) || heads[i].lastElementChild; return { box: heads[i].dataset.box, before: null, y: add.getBoundingClientRect().top, x: gr.left, w: gr.width }; } }
+        for (let i = heads.length - 1; i >= 0; i--) { const r = heads[i].getBoundingClientRect(); if (y >= r.top) return { box: heads[i].dataset.box, before: null, y: r.bottom, x: gr.left, w: gr.width }; }
         return null;
       }
       const bs = $$('tbody.box', grid).filter((t) => t.dataset.box !== d.key && t.dataset.box !== '');
@@ -1030,29 +1041,81 @@
     let raf = 0;
     function autoScroll() {
       if (!d) return;
-      const sc = scroller(); const top = document.body.classList.contains('rq-sheet') ? $('#view-dept').getBoundingClientRect().top + 60 : 40;
-      const v = d.y < top + 40 ? -14 : d.y > innerHeight - 50 ? 14 : 0;
-      if (v) { sc.scrollTop += v; move(d.y); }
+      if (d.kind !== 'side') {
+        const sc = scroller(); const top = document.body.classList.contains('rq-sheet') ? $('#view-dept').getBoundingClientRect().top + 60 : 40;
+        const v = d.y < top + 40 ? -14 : d.y > innerHeight - 50 ? 14 : 0;
+        if (v) { sc.scrollTop += v; move(d.x, d.y); }
+      } else {
+        const sr = side.getBoundingClientRect(); const v = d.y < sr.top + 24 ? -8 : d.y > sr.bottom - 24 ? 8 : 0;
+        if (v) { side.scrollTop += v; move(d.x, d.y); }
+      }
       raf = requestAnimationFrame(autoScroll);
     }
-    function move(y) { d.y = y; d.t = target(y); if (d.t) showLine(d.t.y, d.t.x, d.t.w); else line.hidden = true; }
+    /* 띠는 마우스를 따라다니다가, 놓일 자리 가까이 오면 그 자리에 딱 붙어요 */
+    function move(x, y) {
+      d.x = x; d.y = y; d.t = target(y);
+      const gh = ghost.offsetHeight || 30; const gw = ghost.offsetWidth || 200;
+      const near = d.t && Math.abs(y - d.t.y) <= (d.kind === 'side' ? 15 : SNAP);
+      if (d.t) showLine(d.t.y, d.t.x, d.t.w); else line.hidden = true;
+      line.classList.toggle('near', !!near); ghost.classList.toggle('snap', !!near);
+      let gx; let gy;
+      if (near) { gx = d.kind === 'side' ? d.t.x : Math.min(Math.max(d.t.x + 8, x - 24), d.t.x + d.t.w - gw - 8); gy = d.t.y - gh / 2; }
+      else { gx = x - 24; gy = y - gh / 2; }
+      ghost.style.transform = 'translate(' + Math.round(Math.max(4, Math.min(gx, innerWidth - gw - 4))) + 'px,' + Math.round(gy) + 'px)';
+    }
+    function begin(e, g, nd, label, sum) {
+      flushAll(); d = nd;
+      d.el.classList.add('dragging'); document.body.classList.add('rq-dragging');
+      if (d.kind !== 'row') { const k = d.key; const tw = $('tbody.box[data-box="' + CSS.escape(k) + '"]', grid); const sb = $$('button[data-sub]', side).find((t) => t.dataset.sub === k); d.twins = [tw, sb].filter((x) => x && x !== d.el); d.twins.forEach((x) => x.classList.add('dragging')); }
+      ghost.className = 'drag-ghost ' + (d.kind === 'row' ? 'row' : 'box') + (d.kind === 'side' ? ' side' : '');
+      ghost.innerHTML = '<i>⋮⋮</i><span>' + esc(label) + '</span><b>' + esc(sum) + '</b>';
+      ghost.style.width = d.kind === 'side' ? (side.getBoundingClientRect().width - 12) + 'px' : '';
+      ghost.hidden = false; ghost.classList.add('pop'); void ghost.offsetWidth;
+      try { g.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
+      // 처음엔 원래 자리에서 띠로 줄어들며 시작
+      const r0 = d.el.getBoundingClientRect(); ghost.style.transition = 'none';
+      ghost.style.transform = 'translate(' + Math.round(d.kind === 'side' ? r0.left : e.clientX - 24) + 'px,' + Math.round(Math.max(0, Math.min(r0.top, e.clientY - 15))) + 'px)';
+      void ghost.offsetWidth; ghost.style.transition = ''; ghost.classList.remove('pop');
+      move(e.clientX, e.clientY); raf = requestAnimationFrame(autoScroll);
+    }
+    function finish() {
+      cancelAnimationFrame(raf); line.hidden = true; line.classList.remove('near');
+      d.el.classList.remove('dragging'); (d.twins || []).forEach((x) => x.classList.remove('dragging')); document.body.classList.remove('rq-dragging');
+      const t = d.t; const x = d; d = null;
+      // 띠가 놓일 자리로 쏙 들어간 뒤 사라져요
+      if (t) { ghost.classList.add('snap', 'drop'); const gw = ghost.offsetWidth; ghost.style.transform = 'translate(' + Math.round(x.kind === 'side' ? t.x : Math.min(Math.max(t.x + 8, x.x - 24), t.x + t.w - gw - 8)) + 'px,' + Math.round(t.y - ghost.offsetHeight / 2) + 'px)'; setTimeout(() => { if (!d) ghost.hidden = true; }, 160); } else ghost.hidden = true;
+      if (!t) return;
+      if (x.kind === 'row') moveRow(x.id, t.box, t.before); else moveBox(x.key, t.before);
+    }
+    const boxInfo = (key) => { const b = deptBoxes(st.view).find((x) => x.key === key); return b ? [b.name || '(이름 없음)', fmt(b.rows.reduce((a, r) => a + amt(r), 0)) + '원 · ' + b.rows.length + '줄'] : ['', '']; };
     grid.addEventListener('pointerdown', (e) => {
       const g = e.target.closest('.grip'); if (!g || e.button > 0) return;
-      e.preventDefault(); flushAll();
-      const tr = g.closest('tr');
-      d = g.dataset.grip === 'box' ? { kind: 'box', key: tr.dataset.box, el: tr.closest('tbody') } : { kind: 'row', id: tr.dataset.id, el: tr };
-      d.el.classList.add('dragging'); document.body.classList.add('rq-dragging');
-      try { g.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
-      move(e.clientY); raf = requestAnimationFrame(autoScroll);
-      const mv = (ev) => move(ev.clientY);
-      const up = () => {
-        g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
-        cancelAnimationFrame(raf); line.hidden = true; d.el.classList.remove('dragging'); document.body.classList.remove('rq-dragging');
-        const t = d.t; const x = d; d = null; if (!t) return;
-        if (x.kind === 'row') moveRow(x.id, t.box, t.before); else moveBox(x.key, t.before);
-      };
+      e.preventDefault();
+      const tr = g.closest('tr'); let nd; let info;
+      if (g.dataset.grip === 'box') { nd = { kind: 'box', key: tr.dataset.box, el: tr.closest('tbody') }; info = boxInfo(nd.key); }
+      else { nd = { kind: 'row', id: tr.dataset.id, el: tr }; const r = orderedRows(st.view).find((x) => x.id === nd.id) || {}; info = [r.item || r.desc || '(빈 줄)', fmt(amt(r)) + '원']; }
+      begin(e, g, nd, info[0], info[1]);
+      const mv = (ev) => move(ev.clientX, ev.clientY);
+      const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); finish(); };
       g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
     });
+    /* 왼쪽 세부사업 카드: 누른 채 조금 움직이면 끌기 시작(그냥 누르면 바로 가기) */
+    side.addEventListener('pointerdown', (e) => {
+      const b = e.target.closest('button[data-sub]'); if (!b || e.button > 0 || b.dataset.sub === '' || !editable(st.view) || st.mine) return;
+      const x0 = e.clientX; const y0 = e.clientY; let on = false; const touch = e.pointerType === 'touch'; let hold = null;
+      const start = (ev) => { on = true; const info = boxInfo(b.dataset.sub); begin(ev, b, { kind: 'side', key: b.dataset.sub, el: b }, info[0], info[1].split('원')[0]); };
+      if (touch) hold = setTimeout(() => start(e), 350);
+      const mv = (ev) => {
+        if (!on) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return; if (touch) { clearTimeout(hold); return; } start(ev); }
+        ev.preventDefault(); move(ev.clientX, ev.clientY);
+      };
+      const up = () => {
+        clearTimeout(hold); b.removeEventListener('pointermove', mv); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up);
+        if (on) { side.dataset.dragged = '1'; setTimeout(() => delete side.dataset.dragged, 0); finish(); }
+      };
+      b.addEventListener('pointermove', mv); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+    });
+    side.addEventListener('dragstart', (e) => e.preventDefault());
   }
 
   /* ---------------- 이벤트 ---------------- */
@@ -1116,7 +1179,7 @@
     });
     bindDrag(grid);
     $('#dv-subs').addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-sub]'); if (!b) return;
+      const b = e.target.closest('button[data-sub]'); if (!b || e.currentTarget.dataset.dragged) return;
       const k = b.dataset.sub; if (st.fold.has(k)) { st.fold.delete(k); renderView(); }
       const el = k ? $('tbody.box[data-box="' + CSS.escape(k) + '"]', grid) : grid;
       if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
