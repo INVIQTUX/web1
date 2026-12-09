@@ -1543,6 +1543,11 @@
       if (x.price != null) Object.assign(f, { price: x.price, qty: x.qty, qtyU: x.qtyU || '', cnt: x.cnt, cntU: x.cntU || '회' });
       if (cur) { Object.assign(cur, f); nu++; } else { if (isLocked(x.dept)) { nl++; return; } state.expense.push(newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' }))); na++; }
     });
+    // 온라인 요구서에서 이미 부서 줄에 연결한 통합교부 사업: 세출 탭에 남아 있던 한 줄짜리는 뺀다(두면 이중으로 잡힘)
+    const linkedAlloc = new Set(); h.rows.forEach((x) => { if (x.alloc) linkedAlloc.add(x.alloc); (Array.isArray(x.allocX) ? x.allocX : []).forEach((n) => linkedAlloc.add(n)); });
+    const nBefore = state.expense.length;
+    state.expense = state.expense.filter((e) => !(e.alloc && !e.onlineId && linkedAlloc.has(e.alloc) && !isLocked(e.dept)));
+    const nDup = nBefore - state.expense.length;
     // 온라인 요구서 순서(세부사업 박스·줄 순서) 그대로: 온라인 행이 있던 자리들을 그 순서로 다시 채워요
     const seq = {}; h.rows.forEach((x, i) => (seq[x.id] = x.seq != null ? x.seq : i));
     const slots = []; state.expense.forEach((e, i) => { if (e.onlineId && seq[e.onlineId] != null) slots.push(i); });
@@ -1566,7 +1571,7 @@
     Object.entries(h.status || {}).forEach(([name, s]) => { if (s === 'submitted' && statusOf(name) === 'draft') state.reqStatus[name] = { status: 'submitted', by: name, at }; if (s === 'confirmed' && statusOf(name) !== 'confirmed') state.reqStatus[name] = { status: 'confirmed', by: state.setup.officer || '행정실', at }; });
     (h.heads || []).forEach((x) => { const d = state.depts.find((y) => y.name === x.name); if (d && x.head) d.head = x.head; else if (!d && x.name) state.depts.push({ id: uid(), name: x.name, head: x.head || '' }); });
     save(); renderAll();
-    toast('온라인 요구서 반영: 수정 ' + nu + '행, 새 행 ' + na + '행' + (nr ? ', 세입 ' + nr + '행' : '') + (nl ? ', 확정 부서라 건너뜀 ' + nl + '행' : ''));
+    toast('온라인 요구서 반영: 수정 ' + nu + '행, 새 행 ' + na + '행' + (nr ? ', 세입 ' + nr + '행' : '') + (nDup ? ', 겹치는 통합교부 줄 ' + nDup + '행 뺌' : '') + (nl ? ', 확정 부서라 건너뜀 ' + nl + '행' : ''));
   }
 
   function saveFile(s, name) {
