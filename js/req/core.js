@@ -220,6 +220,20 @@
     return { rows: out, bad };
   }
 
+  /* ---------- 인건비 종류(내 담당 화면의 묶음) ---------- */
+  const PAY_KINDS = ['교원보수', '직원보수', '대체인건비', '교육공무직'];
+  /** 세부사업·세부항목 이름으로 인건비 종류를 가려요. 인건비가 아니면 '' */
+  function payKind(r) {
+    const head = String((r && r.s) || '') + ' ' + String((r && r.item) || '');
+    if (!/인건비|보수|급여|임금/.test(head)) return '';
+    const t = head + ' ' + String((r && r.basis) || '');
+    if (/실무사|복지사|공무직|무기계약|조리|영양사|사서|상담사|지킴이/.test(t)) return '교육공무직';
+    if (/기간제|대체|시간강사|강사/.test(t)) return '대체인건비';
+    if (/사무직원|직원|행정/.test(head)) return '직원보수';
+    if (/교원|교사|교장|교감/.test(head)) return '교원보수';
+    return '';
+  }
+
   /* ---------- 파이어베이스 보안 규칙 ---------- */
   function rules(ownerEmail) {
     const owner = String(ownerEmail || '').trim().toLowerCase().replace(/[^a-z0-9@._+\-]/g, '');
@@ -251,13 +265,14 @@
       '      allow read: if allowed() || admin();',
       '      allow write: if admin();',
       '      match /rows/{id} {',
-      '        allow read: if admin() || inDept(resource.data.dept);',
+      '        // 담당자(owner)는 부서원이 아니어도 자기 줄을 읽고 고칠 수 있어요(부서·담당자는 못 바꿈)',
+      '        allow read: if admin() || inDept(resource.data.dept) || (allowed() && resource.data.owner == email());',
       '        allow create: if admin() || (inDept(request.resource.data.dept) && open(y, request.resource.data.dept) && stamped());',
-      '        allow update: if admin() || (inDept(resource.data.dept) && request.resource.data.dept == resource.data.dept && open(y, resource.data.dept) && stamped());',
+      '        allow update: if admin() || ((inDept(resource.data.dept) || (allowed() && resource.data.owner == email() && request.resource.data.owner == email())) && request.resource.data.dept == resource.data.dept && open(y, resource.data.dept) && stamped());',
       '        allow delete: if admin();',
       '      }',
       '      match /status/{d} {',
-      '        allow read: if admin() || inDept(d);',
+      '        allow read: if admin() || allowed();',
       "        allow write: if admin() || (inDept(d) && request.resource.data.state in ['draft', 'submitted'] && (resource == null || resource.data.state != 'confirmed') && request.resource.data.by == email());",
       '      }',
       '      match /chat/{id} {',
@@ -327,7 +342,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk };
+  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

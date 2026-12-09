@@ -37,6 +37,7 @@
       watchConfig(y, cb) { return watch(() => cb(yr(y).config)); },
       async saveConfig(y, data) { yr(y).config = Object.assign({}, yr(y).config, data); commit(); },
       watchRows(y, dept, cb) { return watch(() => cb(Object.entries(yr(y).rows).map(([id, r]) => Object.assign({ id }, r)).filter((r) => !dept || r.dept === dept))); },
+      watchMine(y, email, cb) { return watch(() => cb(Object.entries(yr(y).rows).map(([id, r]) => Object.assign({ id }, r)).filter((r) => r.owner === email))); },
       async addRows(y, list) { const ids = list.map((r) => { const id = r.id || uid(); const o = Object.assign({}, r, { updatedBy: me.email, updatedAt: now() }); delete o.id; yr(y).rows[id] = o; return id; }); commit(); return ids; },
       async updateRow(y, id, patch) { const r = yr(y).rows[id]; if (!r) return; Object.assign(r, patch, { updatedBy: me.email, updatedAt: now() }); commit(); },
       async updateRows(y, list) { list.forEach(([id, patch]) => { const r = yr(y).rows[id]; if (r) Object.assign(r, patch, { updatedBy: me.email, updatedAt: now() }); }); commit(); },
@@ -97,6 +98,8 @@
         const col = F.collection(fs, 'years', String(y), 'rows');
         return F.onSnapshot(dept ? F.query(col, F.where('dept', '==', dept)) : col, (s) => cb(snapList(s)), err);
       },
+      // 내가 담당자인 줄(부서와 상관없이). 규칙이 owner == 내 이메일인 줄 읽기를 허용해요
+      watchMine(y, email, cb, err) { return F.onSnapshot(F.query(F.collection(fs, 'years', String(y), 'rows'), F.where('owner', '==', email)), (s) => cb(snapList(s)), err); },
       async addRows(y, list) {
         const ids = []; const chunks = [];
         for (let i = 0; i < list.length; i += 400) chunks.push(list.slice(i, i + 400));

@@ -9,7 +9,7 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css?v=28">
-<link rel="stylesheet" href="css/request.css?v=32">
+<link rel="stylesheet" href="css/request.css?v=33">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -55,6 +55,14 @@
   <div class="rq-backdrop" id="rq-backdrop"></div>
   <div class="card rq-login" id="view-none" hidden><h2>담당 부서가 아직 없어요</h2><p>행정실에서 부서를 지정하면 여기에 요구서가 나타나요.</p></div>
   <!-- 부서 요구서 -->
+  <section id="view-me" hidden>
+    <div class="rq-bar"><div class="rq-title"><h2>내 담당</h2><span class="muted small" id="me-sub"></span></div><div class="rq-stats" id="me-stats"></div></div>
+    <div class="card me-card">
+      <table class="me-grid" id="me-grid"></table>
+      <p class="rq-foot muted small">내가 담당자로 된 줄을 부서와 상관없이 모았어요. <b>줄을 누르면</b> 단가·수량·횟수를 고칠 수 있고, 고치면 원래 부서 요구서에 바로 들어가요. 제출했거나 확정된 부서의 줄은 잠겨 있어요.</p>
+    </div>
+  </section>
+
   <section id="view-dept" hidden>
     <div class="rq-bar">
       <div class="rq-title"><h2 id="dv-title"></h2><span class="pill" id="dv-status"></span><span class="muted small" id="dv-head"></span></div>
@@ -154,9 +162,9 @@
 <script src="data/guide-jb-private-2027.js?v=16"></script>
 <script src="data/school-honam.js?v=16"></script>
 <script src="data/firebase-config.js?v=2"></script>
-<script src="js/req/core.js?v=6"></script>
-<script src="js/req/store.js?v=5"></script>
-<script src="js/version.js?v=39"></script>
-<script src="js/req/app.js?v=25"></script>
+<script src="js/req/core.js?v=7"></script>
+<script src="js/req/store.js?v=6"></script>
+<script src="js/version.js?v=40"></script>
+<script src="js/req/app.js?v=26"></script>
 </body>
 </html>
