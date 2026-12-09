@@ -1169,7 +1169,7 @@
     const ds = deptStats();
     const chip = (n, label, st) => '<button class="dchip' + (dv === n ? ' on' : '') + '" data-dept="' + esc(n) + '">' + (st ? '<i class="sd s-' + st + '"></i>' : '') + esc(label) + '</button>';
     let html = '<button class="btn small ghost back" data-ctx="requests" title="부서별 예산요구서로">‹ 예산요구서</button><div class="dchips">' + chip('', '전체', '') +
-      ds.map((d) => chip(d.name || '(미지정)', d.name || '부서 미지정', d.status)).join('') + '</div>';
+      ds.filter((d) => d.name || d.rows.length).map((d) => chip(d.name || '(미지정)', d.name || '부서 미지정', d.status)).join('') + '</div>'; // 부서 없는 세출 줄이 있을 때만 '부서 미지정' 칩
     const d = ds.find((x) => (x.name || '(미지정)') === dv);
     if (d && d.name) {
       const i = STATUS.findIndex((s) => s.k === d.status);
@@ -1193,14 +1193,14 @@
     return '<tr data-id="' + e.id + '" class="' + (LABOR_RE.test((costByName[e.cost] || {}).code || '') ? 'labor' : '') + (lock ? ' locked' : '') + (dfr ? ' deferred' : '') + '">' +
       '<td class="muted c-idx">' + (lock ? '' : '<span class="grip" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>') + idx + (lock ? '<span class="lock" title="확정된 부서">' + ICON.lock + '</span>' : '') + '</td>' +
       '<td><input data-k="dept" list="dl-depts" value="' + esc(e.dept) + '" placeholder="부서"' + t(e.dept) + ro + '><input data-k="owner" value="' + esc(e.owner) + '" placeholder="담당"' + ro + '></td>' +
-      '<td><select data-k="s"' + t(e.s) + dis + '>' + subOptions(e.s) + '</select>' + (m ? '<div class="crumb"' + t(m.p + ' › ' + m.u) + '>' + esc(m.p) + ' › ' + esc(m.u) + '</div>' : '') + '</td>' +
-      '<td><input data-k="item" list="dl-item-' + e.id + '" value="' + esc(e.item) + '" placeholder="세부항목"' + t(e.item) + ro + '><datalist id="dl-item-' + e.id + '">' + itemSuggestions(e.s) + '</datalist><select data-k="cost"' + t(e.cost) + dis + '>' + costOptions(e.s, e.cost) + '</select></td>' +
+      '<td><select data-k="s" data-lazy="1"' + t(e.s) + dis + '>' + (e.s ? '<option value="' + esc(e.s) + '" selected>' + esc(e.s) + (m ? '' : ' (작년 사업)') + '</option>' : '<option value="">세부사업 선택</option>') + '</select>' + (m ? '<div class="crumb"' + t(m.p + ' › ' + m.u) + '>' + esc(m.p) + ' › ' + esc(m.u) + '</div>' : '') + '</td>' +
+      '<td><input data-k="item" list="dl-item-' + e.id + '" value="' + esc(e.item) + '" placeholder="세부항목"' + t(e.item) + ro + '><select data-k="cost" data-lazy="1"' + t(e.cost) + dis + '>' + (e.cost ? '<option value="' + esc(e.cost) + '" selected>' + (templatesFor(e.s).some((x) => x.cost === e.cost) ? '★ ' : '') + esc(e.cost) + '</option>' : '<option value="">비목 선택</option>') + '</select></td>' +
       '<td><input data-k="basis" value="' + esc(e.basis) + '" placeholder="산출내역 (무엇을 사는지)"' + t(e.basis) + ro + '>' + f3Html(e, 'req', adj || lock) + (badR ? '' : '') + '</td>' +
       (adj ? '<td>' + f3Html(e, 'adj', false) + '<input data-k="memo" value="' + esc(e.memo) + '" placeholder="조정 사유"></td>' : '') +
       '<td class="num"><div class="amt" data-c="req">' + fmt(req) + '</div>' + (adj ? '<div class="amt2">→ <b data-c="adj" class="' + (expAdjRaw(e) !== req ? 'changed' : '') + '">' + fmt(expAdjRaw(e)) + '</b></div>' : '') + (dfr ? '<span class="defer-tag" title="목적사업비라서 본예산 합계에는 넣지 않았어요. 교부되면 성립전예산·추경에 이 줄을 그대로 써요.">추경 예정</span>' : '') + '</td>' +
       '<td class="num"><input data-k="prev" class="num" value="' + fmt(e.prev) + '"' + ro + prevTitle(e) + '><div class="amt2" data-c="diff">' + diffHtml(cur - (+e.prev || 0)) + '</div></td>' +
       '<td><select data-k="fund">' + fopts.map((f) => '<option' + ((e.fund || '일반재원') === f ? ' selected' : '') + '>' + esc(f) + '</option>').join('') + '</select>' +
-      '<select data-k="alloc"' + t(e.alloc || '') + '><option value="">' + (guide.year >= 2027 ? '통합교부' : '총액배분') + ' 아님</option>' + state.allocs.map((a) => '<option' + (e.alloc === a.name ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></td>' +
+      '<select data-k="alloc" data-lazy="1"' + t(e.alloc || '') + '>' + (e.alloc ? '<option selected>' + esc(e.alloc) + '</option>' : '<option value="">' + (guide.year >= 2027 ? '통합교부' : '총액배분') + ' 아님</option>') + '</select></td>' +
       '<td class="row-acts"><button class="icon" data-act="dup" title="아래에 복제">⧉</button><button class="icon" data-act="del" title="삭제">×</button></td></tr>';
   }
   /* ---- 산출식 세 칸: 단가 × 수량 × 횟수 ----
@@ -1296,6 +1296,17 @@
   }
   function bindExpense() {
     const tbl = $('#exp-table');
+    // 고르는 칸(세부사업·비목·통합교부)의 긴 목록은 누를 때 채워요. 줄마다 미리 넣으면 수백 줄에서 화면이 몇 초씩 멈춰요.
+    const fillLazy = (ev) => {
+      const el = ev.target; if (!el || !el.closest) return;
+      const tr = el.closest('tr[data-id]'); if (!tr) return; const x = state.expense.find((y) => y.id === tr.dataset.id); if (!x) return;
+      if (el.tagName === 'INPUT' && el.dataset.k === 'item' && !document.getElementById('dl-item-' + x.id)) { const dl = document.createElement('datalist'); dl.id = 'dl-item-' + x.id; dl.innerHTML = itemSuggestions(x.s); el.after(dl); return; }
+      if (el.tagName !== 'SELECT' || !el.dataset.lazy) return;
+      const k = el.dataset.k;
+      el.innerHTML = k === 's' ? subOptions(x.s) : k === 'cost' ? costOptions(x.s, x.cost) : '<option value="">' + (guide.year >= 2027 ? '통합교부' : '총액배분') + ' 아님</option>' + state.allocs.map((a) => '<option' + (x.alloc === a.name ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + (x.alloc && !state.allocs.some((a) => a.name === x.alloc) ? '<option selected>' + esc(x.alloc) + '</option>' : '');
+      el.removeAttribute('data-lazy');
+    };
+    ['pointerdown', 'mousedown', 'focusin', 'keydown'].forEach((t) => tbl.addEventListener(t, fillLazy, true));
     bindExpenseDrag(tbl);
     tbl.addEventListener('input', (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr || e.target.tagName === 'SELECT' || e.target.readOnly) return;
