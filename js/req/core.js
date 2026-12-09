@@ -392,7 +392,24 @@
       const r = (aoa[i] || []).map(t); const a = r.indexOf('세부사업'); const b = r.indexOf('세부항목');
       if (a >= 0 && b > a) { h = i; cs = a; ci = b; }
     }
-    if (h < 0) return null;
+    if (h < 0) {
+      // 에듀파인 「세부항목목록」: 첫 칸이 '정책/단위/세부사업'(한 칸에 ' / '로 이어 씀), 아래 줄에 관리주체·코드·명·담당자, 끝에 사용여부
+      for (let i = 0; i < Math.min(aoa.length, 15); i++) {
+        const r = (aoa[i] || []).map((x) => t(x).replace(/\s/g, '')); const a = r.findIndex((x) => /^정책\/단위\/세부사업$/.test(x));
+        if (a < 0 || r.indexOf('세부항목') < 0) continue;
+        const sub2 = (aoa[i + 1] || []).map(t); const cn = sub2.indexOf('명'); if (cn < 0) continue;
+        const cu2 = r.indexOf('사용여부') >= 0 ? r.indexOf('사용여부') : sub2.indexOf('사용여부');
+        const out2 = [];
+        for (let k = i + 2; k < aoa.length; k++) {
+          const row = aoa[k] || []; const path = t(row[a]); const it = t(row[cn]); if (!path || !it) continue;
+          if (cu2 >= 0 && t(row[cu2]).toUpperCase() === 'N') continue;
+          const sName = t(path.split(' / ').pop()); let cur2 = out2.find((x) => x.s === sName); if (!cur2) out2.push((cur2 = { s: sName, items: [] }));
+          if (!cur2.items.includes(it)) cur2.items.push(it);
+        }
+        return out2.length ? out2 : null;
+      }
+      return null;
+    }
     const sub = (aoa[h + 1] || []).map(t); let cu = -1;
     for (let j = ci; j < sub.length; j++) if (sub[j] === '사용여부') cu = j;
     const start = sub.some((x) => x === '명') ? h + 2 : h + 1;

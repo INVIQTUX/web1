@@ -724,3 +724,11 @@ td.c-amt small.defer { display: block; margin-top: 1px; font-size: 10.5px; font-
 .rq-grid tr[data-id]:hover .send, .rq-grid tr[data-id]:focus-within .send { opacity: 1; }
 .rq-grid td.c-x:has(.send) { white-space: nowrap; }
 .rq-grid.adm .c-x { width: 66px; }
+
+/* 관리: 목록에 없는 세부항목 이름 맞추기 */
+.cat-miss { margin-top: 8px; }
+.cat-miss > summary { cursor: pointer; font-size: 13px; color: var(--warn, #b25e00); }
+.cat-miss .cm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 0; border-top: 1px solid var(--line, rgba(128,128,128,.2)); font-size: 13px; }
+.cat-miss .cm-name { flex: 1 0 100%; min-width: 0; }
+.cat-miss .cm-name small { opacity: .6; }
+.cat-miss select { flex: 1; min-width: 0; }
