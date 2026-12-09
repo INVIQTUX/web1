@@ -366,6 +366,32 @@
     return out;
   }
 
+  /* ---------- 에듀파인 '세부사업별 세출사업코드 목록' 읽기 ----------
+   * 머리줄: 정책사업 | 단위사업 | 세부사업(명·담당자ID·담당자명) | 관리주체 | 세부항목(명·담당자·사용여부)
+   * 합친 칸은 아래로 비어 있어서 위 값을 이어 받아요. 이름만 꺼내고 담당자 칸은 버려요. */
+  function parseSubCatalog(aoa) {
+    const t = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    let h = -1; let cs = -1; let ci = -1;
+    for (let i = 0; i < Math.min(aoa.length, 15) && h < 0; i++) {
+      const r = (aoa[i] || []).map(t); const a = r.indexOf('세부사업'); const b = r.indexOf('세부항목');
+      if (a >= 0 && b > a) { h = i; cs = a; ci = b; }
+    }
+    if (h < 0) return null;
+    const sub = (aoa[h + 1] || []).map(t); let cu = -1;
+    for (let j = ci; j < sub.length; j++) if (sub[j] === '사용여부') cu = j;
+    const start = sub.some((x) => x === '명') ? h + 2 : h + 1;
+    const out = []; let cur = null;
+    for (let i = start; i < aoa.length; i++) {
+      const r = aoa[i] || []; const s = t(r[cs]); const it = t(r[ci]);
+      if (s) { cur = out.find((x) => x.s === s); if (!cur) out.push((cur = { s, items: [] })); }
+      if (!cur || !it) continue;
+      if (cu >= 0 && t(r[cu]).toUpperCase() === 'N') continue;
+      if (!cur.items.includes(it)) cur.items.push(it);
+    }
+    const list = out.filter((x) => x.items.length);
+    return list.length ? list : null;
+  }
+
   /* ---------- 파이어베이스 웹 설정 붙여넣기 읽기 ---------- */
   function parseConfig(text) {
     const s = String(text || '');
@@ -374,7 +400,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
+  const api = { parseSubCatalog, fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

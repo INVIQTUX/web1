@@ -627,3 +627,35 @@ body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns
 .rq-grid .tag.lockt { background: var(--fill); color: var(--text-2); font-style: normal; margin-right: 6px; }
 body.me-view .rq-chat { display: none !important; }
 @media (min-width: 1501px) { body.me-view:not(.rq-sheet) .rq-body.chat-open { grid-template-columns: 200px minmax(0, 1fr); } }
+
+/* v43: 세부항목 > 원가통계비목 묶음(사업관리카드처럼 이름은 한 번만), 세부항목 소계, 작년 산출식 팝업 */
+.rq-grid td.rep textarea, .rq-grid td.rep input, .rq-grid td.rep select { color: transparent; background-image: none; transition: color .12s; }
+.rq-grid td.rep .tag { visibility: hidden; }
+.rq-grid td.rep:hover textarea, .rq-grid td.rep:focus-within textarea, .rq-grid td.rep:hover select, .rq-grid td.rep:focus-within select { color: var(--text-2); }
+.rq-grid td.rep:hover .tag, .rq-grid td.rep:focus-within .tag { visibility: visible; }
+.rq-grid td.c-item.rep { position: relative; }
+.rq-grid td.c-item.rep::before { content: ''; position: absolute; left: 12px; top: 0; bottom: 0; border-left: 2px solid var(--line); pointer-events: none; }
+.rq-grid td.c-item.rep:hover::before, .rq-grid td.c-item.rep:focus-within::before { display: none; }
+.rq-grid tbody.box > tr.g-start > td { border-top: 1px solid var(--line); }
+.rq-grid tbody.box > tr.g-head td.c-item textarea { font-weight: 600; }
+.rq-grid tbody.box > tr.item-sum > td { padding: 3px 8px 5px; font-size: 12px; color: var(--text-2); background: color-mix(in srgb, var(--fill) 55%, transparent); border-top: 0; }
+.rq-grid tr.item-sum td.lbl { text-align: right; }
+.rq-grid tr.item-sum td.lbl span { color: var(--text); font-weight: 600; }
+.rq-grid tr.item-sum td.lbl em { font-style: normal; color: var(--text-3); margin-left: 4px; }
+.rq-grid tr.item-sum td.c-amt b { font-size: 12.5px; }
+.rq-grid td.c-prev small.same { color: var(--text-3); }
+.rq-grid td.c-prev .newrow { font-size: 11px; color: var(--blue); }
+.prev-tip { position: fixed; z-index: 1000; display: grid; grid-template-columns: auto auto auto; gap: 3px 10px; align-items: baseline; padding: 9px 12px; border-radius: 10px; background: var(--card, #fff); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 12.5px; pointer-events: none; max-width: min(560px, 92vw); }
+.prev-tip[hidden] { display: none; }
+.prev-tip .k { color: var(--text-3); font-size: 11.5px; }
+.prev-tip b { font-weight: 600; } .prev-tip .eq { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.prev-tip b.up { color: var(--red); } .prev-tip b.down { color: var(--blue); }
+.box-plus.cat { color: var(--text-2); }
+.cat-pop { position: fixed; z-index: 1000; display: flex; flex-direction: column; gap: 2px; min-width: 220px; max-width: 320px; max-height: 320px; overflow: auto; padding: 8px; border-radius: 12px; background: var(--card, #fff); border: 1px solid var(--line); box-shadow: 0 10px 28px rgba(0,0,0,.2); }
+.cat-pop p { margin: 2px 6px 6px; font-size: 11.5px; color: var(--text-3); }
+.cat-pop button { border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.cat-pop button:hover { background: var(--fill); }
+.cat-pop button.all { color: var(--blue); font-weight: 600; }
+.pp-grid td.same { border-top-color: transparent; }
+.rq-grid .c-cost { width: 176px; }
+@media (max-width: 1500px) { .rq-grid .c-cost { width: 150px; } }

@@ -45,6 +45,44 @@
   const myRows = () => (st.user ? st.rows.filter((r) => live(r) && r.owner === st.user.email) : []);
   const statusOf = (id) => (st.status[id] && st.status[id].state) || 'draft';
   const prevCosts = () => (st.config && st.config.prevCosts) || [];
+  // 작년 세부사업 목록(에듀파인 '세부사업별 세출사업코드 목록'): [{ s, items[] }] — 이름만 있어요
+  const subCat = () => (st.config && st.config.subCat) || [];
+  const catItems = (name) => { const k = C.key(name); const c = k ? subCat().find((x) => C.key(x.s) === k) : null; return c ? c.items : []; };
+  function refreshSubs() { const have = new Set(subs.map((s) => C.key(s.s))); $('#dl-subs').innerHTML = subCat().filter((x) => !have.has(C.key(x.s))).map((x) => '<option value="' + esc(x.s) + '">작년 세부사업</option>').join('') + subs.map((s) => '<option value="' + esc(s.s) + '">' + esc(s.u) + '</option>').join(''); }
+  async function catUpload(f) {
+    try {
+      await loadScript('js/vendor/xlsx-js-style.min.js?v=18');
+      const wb = window.XLSX.read(await f.arrayBuffer(), { type: 'array' });
+      let list = null; for (const n of wb.SheetNames) { list = C.parseSubCatalog(window.XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: null })); if (list) break; }
+      if (!list) { toast('세부사업 목록을 찾지 못했어요. 에듀파인에서 내려받은 「세부사업별 세출사업코드 목록」 파일인지 확인해 주세요.'); return; }
+      await store.saveConfig(st.year, { subCat: list });
+      toast('세부사업 ' + list.length + '개 · 세부항목 ' + list.reduce((a, x) => a + x.items.length, 0) + '개를 올렸어요. 이제 부서 화면에서 골라 넣을 수 있어요.');
+    } catch (e) { fail(e); }
+  }
+  /** 박스 머리 '작년 세부항목': 아직 없는 세부항목을 골라 줄로 넣어요 */
+  function openCatPop(btn, key) {
+    closeCatPop();
+    const b = deptBoxes(st.view).find((x) => x.key === key); if (!b) return;
+    const have = new Set(b.rows.map((r) => C.key(r.item))); const miss = catItems(b.name).filter((x) => !have.has(C.key(x)));
+    if (!miss.length) return;
+    const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop';
+    pop.innerHTML = '<p>작년에 있던 세부항목이에요. 누르면 줄이 생겨요.</p>' + (miss.length > 1 ? '<button class="all" data-all="1">' + miss.length + '개 모두 넣기</button>' : '') + miss.map((x) => '<button data-item="' + esc(x) + '">' + esc(x) + '</button>').join('');
+    document.body.appendChild(pop);
+    const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+    pop.onclick = async (e) => {
+      const x = e.target.closest('button'); if (!x) return;
+      const list = x.dataset.all ? miss : [x.dataset.item]; closeCatPop();
+      // 빈 줄 하나만 있는 새 박스면 그 줄부터 채워요
+      const blank = b.rows.filter((r) => !r.item && !r.basis && !amt(r) && !r.prev);
+      const rest = list.slice();
+      if (blank.length) { const first = rest.shift(); edit(blank[0].id, 'item', first); flush(blank[0].id); }
+      if (rest.length) await addRows(rest.map((it) => ({ item: it })), list.length === 1 ? 'basis' : false, key);
+      toast('세부항목 ' + list.length + '개를 넣었어요. 산출내역과 단가·수량을 적어 주세요.');
+    };
+    setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
+  }
+  function catOut(e) { if (!e.target.closest || !e.target.closest('#cat-pop')) closeCatPop(); }
+  function closeCatPop() { const p = $('#cat-pop'); if (p) p.remove(); document.removeEventListener('mousedown', catOut, true); }
   const suggest = (r) => (r && r.dept === REV ? { cost: '', check: false, why: '' } : C.suggestCost(r, guide, prevCosts()));
   const ME = 'me'; // 내 담당: 부서와 상관없이 내가 담당자인 줄을 부서 상세와 같은 화면으로 모아 봐요(값만 고침)
   const editable = (id) => id !== ME && (st.admin || statusOf(id) === 'draft');
@@ -148,6 +186,7 @@
       st.config = c;
       if (!c && st.admin) { setTimeout(initConfig, 0); return; }
       if (st.admin) publishPrevCosts();
+      refreshSubs();
       // 세입 칸이 없으면 한 번 만들어 둬요
       if (st.admin && c && Array.isArray(c.depts) && !c.depts.some((d) => d.id === REV)) store.saveConfig(y, { depts: c.depts.concat([{ id: REV, name: '세입', head: '' }]) }).catch(() => {});
       route(); renderTabs();
@@ -338,10 +377,36 @@
    * 한 줄을 옮기면 그 줄 order만 이웃 사이 값으로 바꿔요(여럿이 동시에 고쳐도 서로 안 덮어써요). */
   const byOrd = (a, b) => (a.order || 0) - (b.order || 0) || String(a.id).localeCompare(String(b.id));
   const boxKey = (r) => r.g || (r.s ? 's:' + C.key(r.s) : '');
+  /** 박스 안에서는 사업관리카드처럼 세부항목 > 원가통계비목 순으로 모아요(처음 나온 순서대로, 이름 없는 줄은 제자리). 세입은 에듀파인 줄 순서 그대로 */
+  const itemKey = (r) => (r.dept === REV ? '' : C.key(r.item));
+  function groupSort(rows) {
+    const gi = new Map();
+    const keyed = rows.map((r, i) => {
+      const ik = itemKey(r); const gk = ik === '' ? '#' + i : ik;
+      let g = gi.get(gk); if (!g) gi.set(gk, (g = { i: gi.size, c: new Map() }));
+      const ck = ik !== '' && r.cost ? r.cost : '#' + i;
+      if (!g.c.has(ck)) g.c.set(ck, g.c.size);
+      return [g.i, g.c.get(ck), i, r];
+    });
+    keyed.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+    return keyed.map((x) => x[3]);
+  }
+  /** 보이는 줄마다: 세부항목 묶음의 첫 줄인지(head), 묶음 줄 수(n), 이름을 흐리게 할지(rep·crep), 묶음 끝인지(last) */
+  function groupFlags(rows) {
+    const out = rows.map(() => ({ head: true, n: 1, rep: false, crep: false, last: false }));
+    for (let i = 0; i < rows.length;) {
+      const k = itemKey(rows[i]); let j = i + 1;
+      if (k !== '') while (j < rows.length && itemKey(rows[j]) === k) j++;
+      for (let x = i; x < j; x++) { out[x].n = j - i; out[x].head = x === i; out[x].rep = x > i; out[x].crep = x > i && !!rows[x].cost && rows[x].cost === rows[x - 1].cost; }
+      out[j - 1].last = j - i > 1;
+      i = j;
+    }
+    return out;
+  }
   function boxesOf(rows) {
     const m = new Map();
     rows.forEach((r) => { const k = boxKey(r); let b = m.get(k); if (!b) m.set(k, (b = { key: k, name: '', rows: [], min: Infinity })); b.rows.push(r); b.min = Math.min(b.min, r.order || 0); if (!b.name && r.s) b.name = r.s; });
-    const list = [...m.values()]; list.forEach((b) => b.rows.sort(byOrd));
+    const list = [...m.values()]; list.forEach((b) => { b.rows.sort(byOrd); b.rows = groupSort(b.rows); });
     return list.sort((a, b) => (a.key === '' ? 1 : 0) - (b.key === '' ? 1 : 0) || a.min - b.min || a.key.localeCompare(b.key));
   }
   const deptBoxes = (id) => boxesOf(deptRows(id).map(merged));
@@ -383,7 +448,7 @@
     if (label) pushHist({ label, rows: changes });
     try { await store.updateRows(st.year, changes.map(([x, , p2]) => [x, p2])); saving(false); } catch (e) { fail(e); }
   }
-  function moveRow(rowId, toKey, beforeId) {
+  async function moveRow(rowId, toKey, beforeId) {
     const id = st.view; if (!editable(id)) return;
     const boxes = deptBoxes(id);
     const from = boxes.find((b) => b.rows.some((r) => r.id === rowId)); const to = boxes.find((b) => b.key === toKey);
@@ -394,8 +459,13 @@
     to.rows.splice(at, 0, row);
     const desired = boxes.flatMap((b) => b.rows.map((r) => r.id));
     const extra = from === to ? {} : { [rowId]: boxFields(to) };
+    const pv = to.rows[at - 1]; const nx = to.rows[at + 1];
+    const adopt = id !== REV && pv && nx && itemKey(pv) !== '' && itemKey(pv) === itemKey(nx) && itemKey(row) !== itemKey(pv) ? pv.item : null;
+    if (adopt) { extra[rowId] = Object.assign(extra[rowId] || {}, { item: adopt }); row.item = adopt; }
     if (from !== to && row.costAuto !== false && !row.cost) { const sg = suggest(Object.assign({}, row, boxFields(to))); if (sg && sg.cost) Object.assign(extra[rowId], { cost: sg.cost, costCheck: sg.check, costWhy: sg.why, costAuto: true }); }
-    applyOrder(id, desired, [rowId], extra, from === to ? '줄 순서 바꿈' : '줄을 다른 세부사업으로 옮김');
+    await applyOrder(id, desired, [rowId], extra, from === to ? '줄 순서 바꿈' : '줄을 다른 세부사업으로 옮김');
+    if (adopt) toast('세부항목을 「' + adopt + '」(으)로 바꿨어요.', { label: '되돌리기', fn: undoOp });
+    else if (orderedRows(id).map((r) => r.id).join(',') !== desired.join(',')) toast('같은 세부항목·비목끼리 모아서 보여 줘요. 다른 묶음으로 보내려면 그 묶음 줄 사이에 놓으세요.');
   }
   function moveBox(key, beforeKey) {
     const id = st.view; if (!editable(id)) return;
@@ -517,11 +587,14 @@
     const costSelect = (r) => '<select data-k="cost"' + (rowCan ? '' : ' disabled') + '><option value="">비목 선택</option>' + Object.entries(groups).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === r.cost ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (r.cost && !costOpts.some((c) => c.name === r.cost) ? '<option selected>' + esc(r.cost) + '</option>' : '') + '</select>';
     const ownSelect = (r, cls) => { const people = deptPeople(isMe ? r.dept : id); const has = !r.owner || people.some((x) => x.e === r.owner);
       return '<select data-k="owner" class="own' + (r.owner ? '' : ' empty') + (cls ? ' ' + cls : '') + '"' + (can ? '' : ' disabled') + ' title="이 줄을 맡은 사람(에듀파인 사업담당 권한 기준)"><option value="">담당자 없음</option>' + people.map((x) => '<option value="' + esc(x.e) + '"' + (x.e === r.owner ? ' selected' : '') + '>' + esc(x.n || x.e.split('@')[0]) + '</option>').join('') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
-    const colsRow = '<tr class="box-cols"><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요">#</th>' + COLS.map((c) => '<th class="' + c.cls + '" title="' + esc(isRev && c.k === 'item' ? '에듀파인 세입예산관리의 원가통계비목 이름 그대로 (예: 이자수입)' : c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : isRev && c.k === 'item' ? '원가통계비목' : c.h) + '</th>').join('') + '<th class="c-amt" title="' + '단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요' + '">요구금액</th><th class="c-cost" title="' + (isRev ? '수익자부담금·보조금및지원금은 어느 세부사업에 쓰는 돈인지 적어요' : '회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요') + '">' + (isRev ? '세부사업' : '원가통계비목') + '</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev">작년</th><th class="c-x"></th></tr>';
+    const colsRow = '<tr class="box-cols"><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요">#</th>' + COLS.map((c, ci) => (ci === 1 ? '<th class="c-cost" title="' + (isRev ? '수익자부담금·보조금및지원금은 어느 세부사업에 쓰는 돈인지 적어요' : '회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요') + '">' + (isRev ? '세부사업' : '원가통계비목') + '</th>' : '') + '<th class="' + c.cls + '" title="' + esc(isRev && c.k === 'item' ? '에듀파인 세입예산관리의 원가통계비목 이름 그대로 (예: 이자수입)' : c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : isRev && c.k === 'item' ? '원가통계비목' : c.h) + '</th>').join('') + '<th class="c-amt" title="' + '단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요' + '">요구금액</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev" title="작년 금액과 올해 요구금액의 차이. 칸에 마우스를 올리면 작년 산출식이 보여요">작년 · 증감</th><th class="c-x"></th></tr>';
     // 칸 폭은 colgroup으로(첫 줄이 세부사업 책갈피라 칸이 합쳐져 있어서)
-    const head = '<colgroup><col class="c-no">' + COLS.map((c) => '<col class="' + c.cls + '">').join('') + '<col class="c-amt"><col class="c-cost"><col class="c-own"><col class="c-prev"><col class="c-x"></colgroup><thead>' + colsRow.replace(' class="box-cols"', '') + '</thead>';
+    const head = '<colgroup><col class="c-no">' + COLS.map((c, ci) => (ci === 1 ? '<col class="c-cost">' : '') + '<col class="' + c.cls + '">').join('') + '<col class="c-amt"><col class="c-own"><col class="c-prev"><col class="c-x"></colgroup><thead>' + colsRow.replace(' class="box-cols"', '') + '</thead>';
+    const flags = {}; boxes.forEach((b) => { const f = groupFlags(b.rows); b.rows.forEach((r, i) => (flags[r.id] = f[i])); });
+    const sumRow = (b, i) => { let j = i; while (j > 0 && !flags[b.rows[j].id].head) j--; const rs = b.rows.slice(j, i + 1); const t = rs.reduce((x, r) => x + amt(r), 0); const p0 = rs.reduce((x, r) => x + (+r.prev || 0), 0);
+      return '<tr class="item-sum"><td class="c-no"></td><td colspan="6" class="lbl"><span>' + esc(rs[0].item) + '</span> 소계 <em>' + rs.length + '줄</em></td><td class="c-amt num"><b>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td></td></tr>'; };
     const rowHtml = (r, i) => {
-      const bad = C.problems(r); const a = amt(r); const diff = a - (+r.prev || 0);
+      const bad = C.problems(r); const a = amt(r); const diff = a - (+r.prev || 0); const gf = flags[r.id] || { head: true, n: 1 };
       rowCan = isMe ? rowOpen(r) : can; const isRev = r.dept === REV;
       const cell = (c) => {
         const v = val(r, c.k); const dis = rowCan ? '' : ' disabled';
@@ -531,31 +604,32 @@
         const uv = c.unit ? val(r, c.unit) : ''; const uok = C.unitOk(uv);
         const u = c.unit ? '<input data-k="' + c.unit + '" class="unit' + (uok ? '' : ' unk') + '" lang="ko" autocomplete="off" value="' + esc(uv) + '" list="' + c.list + '" title="' + (uok ? '단위: 직접 치거나 목록에서 골라요 (영문 자판으로 쳐도 한글로 바뀌어요)' : '에듀파인 단위 목록에 없는 단위예요. 목록에서 골라 주세요') + '"' + dis + '>' : '';
         const won = c.k === 'price' ? '<div class="won-wrap">' + inp + '<span class="won" aria-hidden="true">원</span></div>' : '';
-        return '<td class="' + c.cls + (bad.includes(c.k) && r.touched ? ' bad' : '') + '">' + (u ? '<div class="pair">' + inp + u + '</div>' : won || inp) + '</td>';
+        return '<td class="' + c.cls + (bad.includes(c.k) && r.touched ? ' bad' : '') + (c.k === 'item' && gf.rep ? ' rep' : '') + '"' + (c.k === 'item' && gf.rep ? ' title="위 줄과 같은 세부항목이에요 (누르면 이 줄만 바꿀 수 있어요)"' : c.k === 'item' && gf.head && gf.n > 1 && !isMe && !st.mine ? ' title="이름을 고치면 이 묶음 ' + gf.n + '줄이 함께 바뀌어요"' : '') + '>' + (u ? '<div class="pair">' + inp + u + '</div>' : won || inp) + '</td>';
       };
       const chip = !r.cost ? (r.s || r.item || r.basis ? '<span class="tag need" title="작년 예산과 표준안에서 비목을 찾지 못했어요. 골라 주세요.">확인 필요</span>' : '') : r.cost ? (r.costCheck ? '<span class="tag check" title="' + esc(r.costWhy || '') + '">확인</span>' : r.costAuto !== false ? '<span class="tag auto" title="' + esc(r.costWhy || '') + '">자동</span>' : '') : '';
-      return '<tr data-id="' + r.id + '" class="' + (r.need ? 'need' : '') + (isMe && !rowCan ? ' row-locked' : '') + '"' + (isMe && !rowCan ? ' title="이 부서는 ' + (statusOf(r.dept) === 'confirmed' ? '확정돼서' : '제출해서') + ' 잠겨 있어요"' : '') + '><td class="c-no">' + (can ? '<span class="grip" data-grip="row" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>' : '') + '<span class="no">' + (i + 1) + '</span></td>' + COLS.map(cell).join('') +
-        '<td class="c-amt num"><b>' + fmt(a) + '</b>' + (r.prev && diff ? '<small class="' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '+' : '') + fmt(diff) + '</small>' : '') + '</td>' +
-        '<td class="c-cost">' + (isRev ? (C.REV_SUB_TABS.includes(r.s || '') ? '<input data-k="sub" list="dl-subs" value="' + esc(val(r, 'sub') || '') + '" placeholder="세부사업"' + (rowCan ? '' : ' disabled') + '>' : '') : '<div class="pair">' + costSelect(r) + chip + '</div>') + '</td>' +
+      const cells = COLS.map(cell); cells.splice(1, 0, '<td class="c-cost' + (gf.crep ? ' rep' : '') + '"' + (gf.crep ? ' title="위 줄과 같은 비목이에요"' : '') + '>' + (isRev ? (C.REV_SUB_TABS.includes(r.s || '') ? '<input data-k="sub" list="dl-subs" value="' + esc(val(r, 'sub') || '') + '" placeholder="세부사업"' + (rowCan ? '' : ' disabled') + '>' : '') : '<div class="pair">' + costSelect(r) + chip + '</div>') + '</td>');
+      return '<tr data-id="' + r.id + '" class="' + (r.need ? 'need' : '') + (gf.head && i ? ' g-start' : '') + (gf.head && gf.n > 1 ? ' g-head' : '') + (isMe && !rowCan ? ' row-locked' : '') + '"' + (isMe && !rowCan ? ' title="이 부서는 ' + (statusOf(r.dept) === 'confirmed' ? '확정돼서' : '제출해서') + ' 잠겨 있어요"' : '') + '><td class="c-no">' + (can ? '<span class="grip" data-grip="row" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>' : '') + '<span class="no">' + (i + 1) + '</span></td>' + cells.join('') +
+        '<td class="c-amt num"><b>' + fmt(a) + '</b></td>' +
         '<td class="c-own">' + ownSelect(r) + '</td>' +
-        '<td class="c-prev num"' + (r.prevF ? ' title="' + esc('작년 산출식: ' + r.prevF) + '"' : '') + '>' + (r.prev ? fmt(r.prev) : '') + (r.need ? '<small class="bad-text">다시 입력</small>' : '') + '</td>' +
-        '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="바로 아래에 줄 추가 (마지막 줄에서 Enter도 돼요)">+</button><button class="icon" data-act="del" title="이 줄 지우기">×</button>' : '') + '</td></tr>';
+        '<td class="c-prev num">' + prevCell(r, a) + '</td>' +
+        '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button><button class="icon" data-act="del" title="이 줄 지우기">×</button>' : '') + '</td></tr>';
     };
-    const foot = '<tr><td></td><td colspan="5">합계</td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td></td><td class="num">' + fmt(prev) + '</td><td></td></tr>';
+    const foot = '<tr><td></td><td colspan="6">합계</td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td class="num">' + fmt(prev) + '</td><td></td></tr>';
     const boxHead = (b) => { const t = bSum(b); const p0 = bPrev(b); const f = st.fold.has(b.key);
       return '<tr class="box-head" data-box="' + esc(b.key) + '"><td class="c-no">' + (can && b.key !== '' ? '<span class="grip" data-grip="box" tabindex="0" title="끌어서 세부사업 순서 바꾸기 (Alt+↑↓)" aria-label="세부사업 순서 바꾸기">⋮⋮</span>' : '') + '</td>' +
-        '<td colspan="2" class="tab"><div class="box-title"><button class="fold-btn" data-act="fold" title="' + (f ? '펼치기' : '접기') + '" aria-expanded="' + !f + '">' + (f ? '▸' : '▾') + '</button>' +
+        '<td colspan="3" class="tab"><div class="box-title"><button class="fold-btn" data-act="fold" title="' + (f ? '펼치기' : '접기') + '" aria-expanded="' + !f + '">' + (f ? '▸' : '▾') + '</button>' +
         (b.key === '' ? '<span class="box-label">미분류</span><input class="box-name" data-box-name value="" placeholder="' + (isRev ? '세입 구분을 정하면 이 줄들이 그 박스로 옮겨져요' : '세부사업을 정하면 이 줄들이 그 박스로 옮겨져요') + '" list="' + (isRev ? 'dl-revtabs' : 'dl-subs') + '"' + (can ? '' : ' disabled') + '>'
           : (isMe ? '<span class="box-dept" title="이 부서의 예산이에요">' + esc(b.deptName) + '</span>' + (rowOpen({ dept: b.dept }) ? '' : '<span class="tag lockt">' + (statusOf(b.dept) === 'confirmed' ? '확정' : '제출됨') + ' 🔒</span>') : '') + '<span class="box-label">' + (isRev || b.dept === REV ? '세입 구분' : '세부사업') + '</span><input class="box-name" data-box-name value="' + esc(b.name) + '" placeholder="' + (isRev ? '에듀파인 탭 이름을 골라요 (예: 일반)' : '세부사업 이름을 고르거나 적어요') + '" list="' + (isRev ? 'dl-revtabs' : 'dl-subs') + '"' + (can ? '' : ' disabled') + '>') +
-        '<span class="muted small">' + b.rows.length + '줄</span></div></td><td colspan="3" class="shelf">' + (can ? '<button class="box-plus" data-act="add-item" title="줄을 하나 더해요 (마지막 줄에서 Enter도 돼요)">' + (isRev ? '+ 줄 추가' : '+ 세부항목') + '</button>' : '') + '</td>' +
-        '<td class="c-amt num"><b>' + fmt(t) + '</b>' + (p0 && t !== p0 ? '<small class="' + (t > p0 ? 'up' : t < p0 ? 'down' : '') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</td><td></td>' +
+        '<span class="muted small">' + b.rows.length + '줄</span></div></td><td colspan="3" class="shelf">' + (can ? '<button class="box-plus" data-act="add-item" title="줄을 하나 더해요 (마지막 줄에서 Enter도 돼요)">' + (isRev ? '+ 줄 추가' : '+ 세부항목') + '</button>' + catBtn(b) : '') + '</td>' +
+        '<td class="c-amt num"><b>' + fmt(t) + '</b>' + (p0 && t !== p0 ? '<small class="' + (t > p0 ? 'up' : t < p0 ? 'down' : '') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</td>' +
         '<td class="c-own">' + (isMe ? (b.dept && myDepts().includes(b.dept) ? '<a class="box-go" href="#' + b.dept + '" title="줄 추가·순서 바꾸기는 부서 화면에서 해요">부서 화면 ›</a>' : '') : '<label class="box-own" title="사업담당: 고르면 이 세부사업의 빈 줄(과 예전 사업담당 줄)이 이 사람으로 채워져요">' + ownSelect({ owner: boxOwner(b) }, 'box-owner').replace('data-k="owner"', 'data-box-owner') + '</label>') + '</td>' +
         '<td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td class="c-x">' + (can ? '<button class="icon" data-act="del-box" title="이 세부사업과 줄을 모두 지우기">×</button>' : '') + '</td></tr>'; };
+    const catBtn = (b) => { if (isRev || isMe || b.key === '') return ''; const have = new Set(b.rows.map((r) => C.key(r.item))); const n = catItems(b.name).filter((x) => !have.has(C.key(x))).length; return n ? '<button class="box-plus cat" data-act="cat-items" title="작년 세부사업 목록에 있는데 여기 아직 없는 세부항목을 골라 넣어요">작년 세부항목 ' + n + ' ▾</button>' : ''; };
     const boxAdd = (b) => (false ? '<tr class="box-add" data-box="' + esc(b.key) + '"><td></td><td colspan="10"><button class="btn small ghost" data-act="add-item">+ 세부항목 추가</button></td></tr>' : '');
-    const body = () => boxes.map((b) => '<tbody class="box' + (st.fold.has(b.key) ? ' folded' : '') + (b.key === '' ? ' unk' : '') + '" data-box="' + esc(b.key) + '">' + boxHead(b) + (st.fold.has(b.key) ? '' : b.rows.map((r, i) => rowHtml(r, i)).join('')) + boxAdd(b) + '</tbody>').join('<tbody class="box-gap" aria-hidden="true"><tr><td colspan="11"></td></tr></tbody>') +
+    const body = () => boxes.map((b) => '<tbody class="box' + (st.fold.has(b.key) ? ' folded' : '') + (b.key === '' ? ' unk' : '') + '" data-box="' + esc(b.key) + '">' + boxHead(b) + (st.fold.has(b.key) ? '' : b.rows.map((r, i) => rowHtml(r, i) + (flags[r.id].last ? sumRow(b, i) : '')).join('')) + boxAdd(b) + '</tbody>').join('<tbody class="box-gap" aria-hidden="true"><tr><td colspan="11"></td></tr></tbody>') +
       (can ? '<tbody class="box-new"><tr><td></td><td colspan="10"><button class="btn primary" data-act="add-box">' + (isRev ? '+ 세입 구분 추가' : '+ 세부사업 추가') + '</button><span class="muted small"> ' + (isRev ? '에듀파인 탭(교특전입금, 수익자부담금, 일반 …)마다 박스를 만들고, 그 안에 원가통계비목 줄을 늘려요' : '세부사업마다 박스가 생기고, 그 안에서 세부항목 줄을 늘려요') + '</span></td></tr></tbody>' : '');
     const grid = $('#dv-grid');
-    const sig = id + '|' + can + '|' + (st.mine ? 'm' : '') + (isMe ? rows.map((r) => (rowOpen(r) ? '' : 'L')).join('') : deptPeople(id).map((x) => x.e).join(',')) + '|' + boxes.map((b) => b.key + (st.fold.has(b.key) ? '~' : '') + ':' + b.rows.map((r) => r.id).join(',')).join('|');
+    const sig = id + '|' + can + '|' + (st.mine ? 'm' : '') + (isMe ? rows.map((r) => (rowOpen(r) ? '' : 'L')).join('') : deptPeople(id).map((x) => x.e).join(',')) + '|' + boxes.map((b) => b.key + (st.fold.has(b.key) ? '~' : '') + ':' + b.rows.map((r) => r.id + (flags[r.id].head ? '^' + flags[r.id].n : '')).join(',')).join('|');
     const active = document.activeElement && document.activeElement.closest && document.activeElement.closest('#dv-grid tr[data-id]') ? document.activeElement : null;
     if (grid.dataset.sig === sig && boxes.length) {
       // 행 구성이 그대로면 바뀐 행만 고친다. 입력 중인 칸은 건드리지 않는다
@@ -582,11 +656,13 @@
       boxes.forEach((b) => {
         const tr = $('tr.box-head[data-box="' + CSS.escape(b.key) + '"]', grid); if (!tr) return;
         const tmp = document.createElement('tbody'); tmp.innerHTML = boxHead(b); const nt = tmp.firstChild;
-        [3, 6].forEach((j) => { if (tr.children[j] && tr.children[j].innerHTML !== nt.children[j].innerHTML) tr.children[j].innerHTML = nt.children[j].innerHTML; });
+        [2, 3, 5].forEach((j) => { if (j === 2 && tr.children[2].contains(document.activeElement)) return; if (tr.children[j] && tr.children[j].innerHTML !== nt.children[j].innerHTML) tr.children[j].innerHTML = nt.children[j].innerHTML; });
         const bo = $('[data-box-owner]', tr); const bn = $('[data-box-owner]', nt); if (bo && bn && document.activeElement !== bo && bo.value !== bn.value) { bo.innerHTML = bn.innerHTML; bo.value = bn.value; bo.classList.toggle('empty', !bn.value); }
         const ni = $('.box-name', tr); if (ni && ni !== active && document.activeElement !== ni && b.key !== '' && ni.value !== b.name) ni.value = b.name;
         const cnt = $('.box-title .muted', tr); if (cnt) cnt.textContent = b.rows.length + '줄';
       });
+      const sums = boxes.flatMap((b) => (st.fold.has(b.key) ? [] : b.rows.map((r, i) => (flags[r.id].last ? sumRow(b, i) : '')).filter(Boolean)));
+      $$('tr.item-sum', grid).forEach((tr, i) => { if (sums[i] && tr.outerHTML !== sums[i]) { const tmp = document.createElement('tbody'); tmp.innerHTML = sums[i]; tr.replaceWith(tmp.firstChild); } });
       growAll(grid);
       $('tfoot', grid).innerHTML = foot;
     } else {
@@ -606,6 +682,28 @@
     if (st.wantFocus && st.wantFocus.grip) { const el = $('tr[data-id="' + st.wantFocus.grip + '"] [data-k="item"]', grid); if (el) { el.focus(); st.wantFocus = null; } }
     if (st.wantFocus && st.wantFocus.id) { const el = $('tr[data-id="' + st.wantFocus.id + '"] [data-k="' + st.wantFocus.k + '"]', grid); if (el) { el.focus(); st.wantFocus = null; } }
   }
+  let tipTr = null;
+  function hideTip() { tipTr = null; const t = $('#prev-tip'); if (t) t.hidden = true; }
+  /** show=true면 띄우고, 아니면 이미 떠 있는 줄일 때만 내용을 고쳐요 */
+  function tipFor(tr, show) {
+    if (!show && tipTr !== tr) return;
+    const r0 = st.rows.find((x) => x.id === tr.dataset.id); if (!r0) return hideTip();
+    const r = merged(r0); const p = +r.prev || 0; const a = amt(r);
+    if (!p && !r.prevF) return hideTip();
+    let t = $('#prev-tip'); if (!t) { t = document.createElement('div'); t.id = 'prev-tip'; t.className = 'prev-tip'; t.setAttribute('role', 'tooltip'); document.body.appendChild(t); }
+    const d = a - p;
+    t.innerHTML = '<span class="k">작년</span><b>' + esc(String(r.prevF || '').replace(/\s*=\s*$/, '') || '산출식 없음') + '</b><span class="eq">= ' + fmt(p) + '원</span>' +
+      '<span class="k">올해</span><b>' + esc(C.formula(r) || '아직 안 적었어요') + '</b><span class="eq">= ' + fmt(a) + '원</span>' +
+      '<span class="k">증감</span><b class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d > 0 ? '▲ ' + fmt(d) + '원 늘었어요' : d < 0 ? '▼ ' + fmt(-d) + '원 줄었어요' : '작년과 같아요') + '</b><span></span>';
+    t.hidden = false; tipTr = tr;
+    const from = $('td.c-num', tr).getBoundingClientRect(); const to = $('td.c-prev', tr).getBoundingClientRect(); const w = t.offsetWidth; const h = t.offsetHeight;
+    let x = Math.min(Math.max(8, from.left), window.innerWidth - w - 8); if (to.right - w > x) x = Math.max(8, Math.min(x, to.right - w));
+    const below = from.bottom + 4 + h < window.innerHeight;
+    t.style.left = x + 'px'; t.style.top = (below ? from.bottom + 4 : from.top - h - 4) + 'px';
+  }
+  /** 작년 칸: 작년 금액 아래에 증감(작년 산출식은 칸에 마우스를 올리면 떠요) */
+  const diffHtml = (a, p) => { const d = a - p; return !p && !a ? '' : '<small class="' + (d > 0 ? 'up' : d < 0 ? 'down' : 'same') + '">' + (d > 0 ? '▲ ' + fmt(d) : d < 0 ? '▼ ' + fmt(-d) : '같음') + '</small>'; };
+  const prevCell = (r, a) => (r.prev ? fmt(r.prev) : a ? '<span class="newrow">새로</span>' : '') + (r.need ? '<small class="bad-text">다시 입력</small>' : r.prev ? diffHtml(a, +r.prev || 0) : '');
   const stat = (v, l) => '<div class="rq-stat"><b>' + v + '</b><span>' + l + '</span></div>';
 
   // 세부항목·산출내역: 긴 글은 칸 안에서 줄을 바꿔 다 보여요
@@ -637,7 +735,7 @@
     const r = st.rows.find((x) => x.id === id); if (!r) return;
     const m = merged(r);
     const tr = $('#dv-grid tr[data-id="' + id + '"]');
-    if (tr) { const a = amt(m); const diff = a - (+m.prev || 0); $('.c-amt', tr).innerHTML = '<b>' + fmt(a) + '</b>' + (m.prev || diff ? '<small class="' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '+' : '') + fmt(diff) + '</small>' : ''); }
+    if (tr) { const a = amt(m); $('.c-amt', tr).innerHTML = '<b>' + fmt(a) + '</b>'; $('.c-prev', tr).innerHTML = prevCell(m, a); tipFor(tr); }
     clearTimeout(timers[id]); timers[id] = setTimeout(() => flush(id), 600);
     saving(true);
   }
@@ -655,7 +753,15 @@
     patch.touched = true;
     delete st.pending[id];
     const keys = Object.keys(patch).filter((k) => k !== 'touched');
-    if (keys.length) pushHist({ label: '입력 고침', rows: [[id, pick(r, keys), pick(Object.assign({}, r, patch), keys)]] });
+    // 묶음 첫 줄의 세부항목 이름을 고치면 같은 묶음 줄도 함께 바꿔요(화면에는 이름이 한 번만 보이니까)
+    const sib = [];
+    if ('item' in p && String(p.item || '').trim() && st.view === r.dept && r.dept !== REV && !st.mine && C.key(p.item) !== C.key(r.item) && C.key(r.item) !== '') {
+      const bx = boxesOf(deptRows(r.dept)).find((b) => b.rows.some((x) => x.id === id));
+      const g = bx ? bx.rows.filter((x) => C.key(x.item) === C.key(r.item)) : [];
+      if (g.length > 1 && g[0].id === id) g.slice(1).forEach((x) => { if (!(st.pending[x.id] && 'item' in st.pending[x.id])) sib.push([x.id, { item: x.item }, { item: p.item }]); });
+    }
+    if (keys.length) pushHist({ label: sib.length ? '세부항목 이름 바꿈(' + (sib.length + 1) + '줄)' : '입력 고침', rows: [[id, pick(r, keys), pick(Object.assign({}, r, patch), keys)]].concat(sib) });
+    if (sib.length) store.updateRows(st.year, sib.map(([x, , a]) => [x, a])).catch(fail);
     store.updateRow(st.year, id, patch).then(() => saving(false), (e) => { st.pending[id] = Object.assign(p, st.pending[id] || {}); fail(e); });
   }
   function flushAll() { Object.keys(st.pending).forEach((id) => { clearTimeout(timers[id]); flush(id); }); }
@@ -800,7 +906,7 @@
       '<div class="pp-top"><div><h1>' + st.year + '학년도 본예산 세출 예산요구서</h1><p>' + esc(school.name || '') + ' · ' + esc(d.name) + (d.head ? ' · 부서장 ' + esc(d.head) : '') + ' · ' + new Date().toLocaleDateString('ko-KR') + '</p></div>' +
       (boxes.length ? '<table class="pp-sign"><tr><th rowspan="2">결<br>재</th>' + boxes.map((b) => '<td class="h">' + esc(b) + '</td>').join('') + '</tr><tr>' + boxes.map(() => '<td class="s"></td>').join('') + '</tr></table>' : '') + '</div>' +
       '<table class="pp-grid"><thead><tr><th>세부사업</th><th>세부항목</th><th>원가통계비목</th><th>산출내역</th><th>산출식</th><th>요구액</th><th>작년</th><th>증감</th><th>담당</th></tr></thead><tbody>' +
-      bySub.map((g) => g.rows.map((r, i) => '<tr>' + (i ? '' : '<td rowspan="' + (g.rows.length + 1) + '" class="sub">' + esc(g.s) + '</td>') + '<td>' + esc(r.item) + '</td><td>' + esc(r.cost) + '</td><td>' + esc(r.basis) + '</td><td>' + esc(C.formula(r)) + '</td><td class="n">' + fmt(amt(r)) + '</td><td class="n">' + fmt(+r.prev || 0) + '</td><td class="n">' + sign(amt(r) - (+r.prev || 0)) + '</td><td>' + esc(personName(r.owner)) + '</td></tr>').join('') +
+      bySub.map((g) => g.rows.map((r, i) => '<tr>' + (i ? '' : '<td rowspan="' + (g.rows.length + 1) + '" class="sub">' + esc(g.s) + '</td>') + '<td' + (i && C.key(r.item) && C.key(r.item) === C.key(g.rows[i - 1].item) ? ' class="same">' : '>' + esc(r.item)) + '</td><td' + (i && r.cost && r.cost === g.rows[i - 1].cost && C.key(r.item) === C.key(g.rows[i - 1].item) ? ' class="same">' : '>' + esc(r.cost)) + '</td><td>' + esc(r.basis) + '</td><td>' + esc(C.formula(r)) + '</td><td class="n">' + fmt(amt(r)) + '</td><td class="n">' + fmt(+r.prev || 0) + '</td><td class="n">' + sign(amt(r) - (+r.prev || 0)) + '</td><td>' + esc(personName(r.owner)) + '</td></tr>').join('') +
         '<tr class="subt"><td colspan="4">소계</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + amt(r), 0)) + '</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + (+r.prev || 0), 0)) + '</td><td class="n">' + sign(g.rows.reduce((a, r) => a + amt(r) - (+r.prev || 0), 0)) + '</td><td></td></tr>').join('') +
       '</tbody><tfoot><tr><td colspan="5">합계</td><td class="n">' + fmt(total) + '</td><td class="n">' + fmt(prev) + '</td><td class="n">' + sign(total - prev) + '</td><td></td></tr></tfoot></table>' +
       (s === 'draft' ? '<p class="pp-mark">작성 중 · 제출 전 검토용</p>' : '') + '</div>';
@@ -1039,6 +1145,7 @@
     $('#ad-depts').innerHTML = ds.map((d) => '<div class="dept-row" data-id="' + d.id + '"><input data-k="name" value="' + esc(d.name) + '" placeholder="부서명"><input data-k="head" value="' + esc(d.head || '') + '" placeholder="' + (d.id === REV ? '세입 담당' : '부서장') + '">' + (d.id === REV ? '<span class="muted small" title="세입 입력 칸이에요. 세출 합계에는 들어가지 않아요">세입 칸</span>' : '<button class="icon" data-act="del-dept" title="부서 삭제">×</button>') + '</div>').join('');
     const L = st.allowList;
     $('#ad-count').textContent = L.length + '명';
+    $('#ad-cat-count').textContent = subCat().length ? '세부사업 ' + subCat().length + '개 · 세부항목 ' + subCat().reduce((a, x) => a + x.items.length, 0) + '개' : '아직 안 올렸어요';
     const R = st.requests;
     $('#ad-requests').hidden = !R.length && !st.reqErr;
     $('#ad-requests').innerHTML = st.reqErr ? '<p class="small">승인 대기 목록을 보려면 <b>연결 설정 → 규칙 복사</b>로 보안 규칙을 한 번 더 붙여 넣어 주세요(승인 요청 기능이 새로 들어갔어요).</p>' :
@@ -1277,15 +1384,23 @@
       const b = e.target.closest('button[data-act]'); if (!b) return;
       const act = b.dataset.act; const key = b.closest('[data-box]') ? b.closest('[data-box]').dataset.box : null;
       if (act === 'del') delRow(b.closest('tr').dataset.id);
-      else if (act === 'add-below') { const tr = b.closest('tr'); flush(tr.dataset.id); addRows([{}], 'item', key, tr.dataset.id); }
+      else if (act === 'add-below') { const tr = b.closest('tr'); flush(tr.dataset.id); const src = st.rows.find((x) => x.id === tr.dataset.id) || {}; const same = src.item && src.dept !== REV; addRows([same ? { item: src.item, cost: src.cost || '', costCheck: !!src.costCheck, costWhy: src.costWhy || '' } : {}], same ? 'basis' : 'item', key, tr.dataset.id); }
       else if (act === 'add-box') addBox();
       else if (act === 'rev-start') revStart();
       else if (act === 'add-item') addRows([{}], 'item', key);
+      else if (act === 'cat-items') openCatPop(b, key);
       else if (act === 'fold') { if (st.fold.has(key)) st.fold.delete(key); else st.fold.add(key); renderView(); }
       else if (act === 'del-box') { const bx = deptBoxes(st.view).find((x) => x.key === key); if (bx && confirm((bx.name || '이 세부사업') + '의 줄 ' + bx.rows.length + '개를 모두 지울까요? (되돌리기로 살릴 수 있어요)')) delBox(key); }
     });
     bindDrag(grid);
     bindEdu();
+    // 작년 산출식: 단가·수량·횟수·금액·작년 칸에 마우스를 올리거나 칸에 들어가면 바로 떠요(칸을 따로 두지 않아요)
+    const tipCell = (e) => { const td = e.target.closest && e.target.closest('td.c-num, td.c-q, td.c-amt, td.c-prev'); const tr = td && td.closest('tr[data-id]'); return tr && grid.contains(tr) ? tr : null; };
+    grid.addEventListener('mouseover', (e) => { const tr = tipCell(e); if (tr) tipFor(tr, true); else if (!tipCell({ target: document.activeElement })) hideTip(); });
+    grid.addEventListener('mouseleave', () => { const tr = tipCell({ target: document.activeElement }); if (tr) tipFor(tr, true); else hideTip(); });
+    grid.addEventListener('focusin', (e) => { const tr = tipCell(e); if (tr) tipFor(tr, true); else hideTip(); });
+    grid.addEventListener('focusout', () => hideTip());
+    window.addEventListener('scroll', hideTip, true);
     $('#dv-subs').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-sub]'); if (!b || e.currentTarget.dataset.dragged) return;
       const k = b.dataset.sub; if (st.fold.has(k)) { st.fold.delete(k); renderView(); }
@@ -1388,6 +1503,7 @@
       store.saveConfig(st.year, { depts: depts().filter((d) => d.id !== id) }).catch(fail);
     });
     $('#ad-add-dept').onclick = () => store.saveConfig(st.year, { depts: depts().concat([{ id: 'd' + Date.now().toString(36), name: '새 부서', head: '' }]) }).catch(fail);
+    $('#ad-cat').onchange = (e) => { if (e.target.files[0]) catUpload(e.target.files[0]); e.target.value = ''; };
     $('#ad-duty').onchange = (e) => { if (e.target.files[0]) importDuty(e.target.files[0]); e.target.value = ''; };
     const allowOf = (email) => { const p = st.allowList.find((x) => x.email === email) || {}; return { name: p.name || '', depts: (p.depts || []).slice(), admin: !!p.admin }; };
     $('#ad-allow').addEventListener('change', (e) => {
