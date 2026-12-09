@@ -673,3 +673,8 @@ body.me-view .rq-chat { display: none !important; }
 .alloc-note.short, .alloc-note.over { background: var(--orange-soft); color: var(--orange); }
 .alloc-note b { font-weight: 700; }
 .rq-alloc-card { margin-top: 12px; }
+/* 이름이 위 줄과 같아 생략된 칸: 흐린 〃 (마우스를 올리거나 누르면 실제 이름) */
+.rq-grid td.rep { position: relative; }
+.rq-grid td.c-item.rep::before { display: none; }
+.rq-grid td.rep::after { content: '〃'; position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-size: 13px; pointer-events: none; }
+.rq-grid td.rep:hover::after, .rq-grid td.rep:focus-within::after { display: none; }
