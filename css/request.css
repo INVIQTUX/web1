@@ -712,3 +712,15 @@ body.me-view .rq-chat { display: none !important; }
 .rq-cap-depts label { display: inline-flex; align-items: center; gap: 4px; }
 #mv-note { margin-top: 0; }
 @media print { .limit-note, .back-mid, .rq-grid td.c-amt small.adj { display: none !important; } }
+
+/* v56: 목적사업비 줄 — 합계에서 뺀 '추경 예정' */
+tr.deferred td { opacity: .6; }
+tr.deferred td.c-amt { opacity: 1; }
+tr.deferred td.c-amt b { color: var(--muted, #8e8e93); font-weight: 500; }
+td.c-amt small.defer { display: block; margin-top: 1px; font-size: 10.5px; font-weight: 600; color: #b36b00; white-space: nowrap; }
+
+/* v56: 행정실 — 줄 끝 '다른 부서로 보내기' */
+.rq-grid .c-x .send { color: var(--text-3); opacity: 0; font-size: 12px; }
+.rq-grid tr[data-id]:hover .send, .rq-grid tr[data-id]:focus-within .send { opacity: 1; }
+.rq-grid td.c-x:has(.send) { white-space: nowrap; }
+.rq-grid.adm .c-x { width: 66px; }

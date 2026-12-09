@@ -243,8 +243,12 @@
   /* ---------------- 금액 ---------------- */
   const ru = () => +state.school.roundUnit || 1;
   const revAmount = (r) => { const v = evalFormula(r.formula); return v == null ? 0 : roundUnit(v, ru()); };
-  const expReq = (e) => { const v = evalFormula(e.reqF); return v == null ? 0 : roundUnit(v, ru()); };
-  const expAdj = (e) => { if (e.adjF == null || String(e.adjF).trim() === '') return expReq(e); const v = evalFormula(e.adjF); return v == null ? 0 : roundUnit(v, ru()); };
+  /** 목적사업비 줄은 본예산 합계에서 빼 둔다(교부되면 성립전·추경으로). state.deferPurpose=false면 예전처럼 본예산에 넣는다 */
+  const isDeferred = (e) => !!(state.fundMap && state.deferPurpose !== false && e && e.fund === '목적사업비');
+  const expReqRaw = (e) => { const v = evalFormula(e.reqF); return v == null ? 0 : roundUnit(v, ru()); };
+  const expAdjRaw = (e) => { if (e.adjF == null || String(e.adjF).trim() === '') return expReqRaw(e); const v = evalFormula(e.adjF); return v == null ? 0 : roundUnit(v, ru()); };
+  const expReq = (e) => (isDeferred(e) ? 0 : expReqRaw(e));
+  const expAdj = (e) => (isDeferred(e) ? 0 : expAdjRaw(e));
   const expCur = (e) => (state.stage === 'adj' ? expAdj(e) : expReq(e));
   const sum = (arr, f) => arr.reduce((a, x) => a + (f(x) || 0), 0);
   const revTotal = () => sum(state.revenue, revAmount);
@@ -269,13 +273,19 @@
   }
   const fundCode = (f) => { if (f === '목적사업비') return 'A310203'; if (f === '인건비재정결함보조금') return 'A310201'; const m = /^수익자부담:(.+)$/.exec(f || ''); const g = m && guide.revenue.find((x) => /^B12/.test(x.code) && x.name === m[1]); return g ? g.code : ''; };
   const fundKey = (s, item) => pbKey(s) + '|' + pbKey(item);
+  const PAY_SUB = /교원\s*보수|직원\s*보수|대체\s*인건비/; // 인건비 재정결함보조금으로 잡는 세부사업
   /** 재원 구분표(state.fundMap)에 따라 세출 줄의 재원을 정한다. onlyNew: 재원을 아직 안 정한(일반재원) 줄만 */
   function applyFundMap(rows) {
     const fm = state.fundMap; const res = { n: 0, mixed: [] }; if (!fm) return res;
     const seenMixed = {};
     (rows || state.expense).forEach((e) => {
       if (isLocked(e.dept) || e.alloc || (Array.isArray(e.allocX) && e.allocX.length)) return; // 통합교부사업비는 기본운영비(일반재원)
-      const x = fm[fundKey(e.s, e.item)]; if (!x || !x.settle) return;
+      const x = fm[fundKey(e.s, e.item)];
+      if (!x || !x.settle || x.general) {
+        // 교원·직원 보수, 대체인건비 가운데 정산재원이 아닌 줄은 인건비 재정결함보조금으로
+        if (PAY_SUB.test(e.s || '') && (e.fund || '일반재원') === '일반재원') { e.fund = '인건비재정결함보조금'; res.n++; res.pay = (res.pay || 0) + 1; return; }
+      }
+      if (!x || !x.settle) return;
       if (x.general) { const k = fundKey(e.s, e.item); if (!seenMixed[k]) { seenMixed[k] = 1; res.mixed.push((e.s || '') + ' › ' + (e.item || '')); } return; }
       if ((e.fund || '일반재원') !== '일반재원') return; // 이미 정한 재원은 그대로
       e.fund = settleFundOf(e); res.n++;
@@ -301,11 +311,11 @@
     try {
       const list = PB.parseFunds(XLSX, XLSX.read(await f.arrayBuffer(), { type: 'array' }));
       if (!list) { toast('이 파일에는 "정산재원" 칸이 없어요. 에듀파인 부서별 사업관리카드(현액) 엑셀을 올려 주세요.'); return; }
-      const fm = {}; list.forEach((x) => { if (x.settle) fm[fundKey(x.s, x.item)] = { settle: 1, general: x.general ? 1 : 0 }; });
+      const fm = {}; list.forEach((x) => { if (x.settle) fm[fundKey(x.s, x.item)] = { settle: 1, general: x.general ? 1 : 0, fee: settleFundOf(x) === '목적사업비' ? 0 : 1 }; });
       state.fundMap = fm;
       const res = applyFundMap(); state.fundInfo = { at: new Date().toISOString(), n: res.n, mixed: res.mixed };
       save(); renderAll();
-      toast('재원 구분: 세출 ' + res.n + '줄을 목적사업비·수익자부담으로 바꾸고, 그 합계만큼 세입 줄을 만들었어요.' + (res.mixed.length ? ' 정산재원과 일반재원이 섞인 세부항목 ' + res.mixed.length + '개는 그대로 뒀어요.' : ''));
+      toast('재원 구분: 세출 ' + res.n + '줄의 재원을 정했어요. 인건비·수익자부담은 세입 줄을 자동으로 만들고, 목적사업비는 추경 예정으로 빼 뒀어요.' + (res.mixed.length ? ' 정산재원과 일반재원이 섞인 세부항목 ' + res.mixed.length + '개는 그대로 뒀어요.' : ''));
     } catch (err) { toast(err && err.message ? err.message : f.name + ' 파일을 읽지 못했어요.'); }
   }
   const boResult = () => basicOp(state.school, guide, state.allocs);
@@ -794,7 +804,7 @@
       (made ? '<button class="btn ghost" data-prev="undo">만든 빈 행 지우기 (' + made + ')</button>' : '') +
       upload + '<label class="btn" title="에듀파인 부서별 사업관리카드(현액)의 정산재원 칸으로 목적사업비·수익자부담 줄을 가려내요">' + (state.fundMap ? '재원 구분 다시 올리기' : '재원 구분 파일 올리기') + '<input type="file" id="file-fund" accept=".xlsx,.xls" hidden></label>' +
       '<button class="btn ghost" data-prev="clear">자료 지우기</button></div>' +
-      (state.fundInfo ? '<p class="muted small">재원 구분: 세출 ' + state.expense.filter((e) => (e.fund || '일반재원') !== '일반재원').length + '줄이 목적사업비·수익자부담이에요. 세입 탭에 그 합계 줄이 자동으로 있어요.' + (state.fundInfo.mixed && state.fundInfo.mixed.length ? ' 정산재원과 일반재원이 섞여 직접 나눠야 하는 세부항목: ' + esc(state.fundInfo.mixed.join(', ')) : '') + '</p>' : '');
+      (state.fundInfo ? '<p class="muted small">재원 구분: 인건비·수익자부담 줄은 세입 탭에 합계 줄이 자동으로 있어요. 목적사업비 ' + state.expense.filter((e) => e.fund === '목적사업비').length + '줄(' + fmt(sum(state.expense.filter((e) => e.fund === '목적사업비'), (e) => (state.stage === 'adj' ? expAdjRaw(e) : expReqRaw(e)))) + '원)은 ' + (state.deferPurpose !== false ? '본예산 합계에서 빼고 "추경 예정"으로 남겨 뒀어요. <button class="link" data-prev="defer-off">본예산에 넣기</button>' : '본예산에 넣었어요. <button class="link" data-prev="defer-on">추경 예정으로 빼기</button>') + (state.fundInfo.mixed && state.fundInfo.mixed.length ? ' 정산재원과 일반재원이 섞여 직접 나눠야 하는 세부항목: ' + esc(state.fundInfo.mixed.join(', ')) : '') + '</p>' : '');
   }
   async function loadPrevFile(f) {
     if (!needXLSX()) return;
@@ -846,6 +856,7 @@
     return n;
   }
   function prevAction(act) {
+    if (act === 'defer-off' || act === 'defer-on') { state.deferPurpose = act === 'defer-on'; save(); renderAll(); toast(state.deferPurpose ? '목적사업비 줄을 본예산 합계에서 뺐어요.' : '목적사업비 줄을 본예산에 넣고 세입 줄도 만들었어요.'); return; }
     if (act === 'basis-cur' || act === 'basis-orig') {
       const k = act.slice(6);
       PB.setBasis(state.prevBudget, k);
@@ -1167,21 +1178,22 @@
     el.innerHTML = html;
   }
   function expRowHtml(e, adj, fopts) {
-    const m = subMeta(e.s); const req = expReq(e); const cur = adj ? expAdj(e) : req;
+    const dfr = isDeferred(e);
+    const m = subMeta(e.s); const req = expReqRaw(e); const cur = adj ? expAdjRaw(e) : req;
     const badR = e.reqF && evalFormula(e.reqF) == null; const badA = e.adjF && evalFormula(e.adjF) == null;
     const lock = e.dept && isLocked(e.dept);
     const idx = state.expense.indexOf(e) + 1;
     const ro = lock ? ' readonly' : '';
     const dis = lock ? ' disabled' : '';
     const t = (v) => ' title="' + esc(v) + '"';
-    return '<tr data-id="' + e.id + '" class="' + (LABOR_RE.test((costByName[e.cost] || {}).code || '') ? 'labor' : '') + (lock ? ' locked' : '') + '">' +
+    return '<tr data-id="' + e.id + '" class="' + (LABOR_RE.test((costByName[e.cost] || {}).code || '') ? 'labor' : '') + (lock ? ' locked' : '') + (dfr ? ' deferred' : '') + '">' +
       '<td class="muted c-idx">' + (lock ? '' : '<span class="grip" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>') + idx + (lock ? '<span class="lock" title="확정된 부서">' + ICON.lock + '</span>' : '') + '</td>' +
       '<td><input data-k="dept" list="dl-depts" value="' + esc(e.dept) + '" placeholder="부서"' + t(e.dept) + ro + '><input data-k="owner" value="' + esc(e.owner) + '" placeholder="담당"' + ro + '></td>' +
       '<td><select data-k="s"' + t(e.s) + dis + '>' + subOptions(e.s) + '</select>' + (m ? '<div class="crumb"' + t(m.p + ' › ' + m.u) + '>' + esc(m.p) + ' › ' + esc(m.u) + '</div>' : '') + '</td>' +
       '<td><input data-k="item" list="dl-item-' + e.id + '" value="' + esc(e.item) + '" placeholder="세부항목"' + t(e.item) + ro + '><datalist id="dl-item-' + e.id + '">' + itemSuggestions(e.s) + '</datalist><select data-k="cost"' + t(e.cost) + dis + '>' + costOptions(e.s, e.cost) + '</select></td>' +
       '<td><input data-k="basis" value="' + esc(e.basis) + '" placeholder="산출내역 (무엇을 사는지)"' + t(e.basis) + ro + '>' + f3Html(e, 'req', adj || lock) + (badR ? '' : '') + '</td>' +
       (adj ? '<td>' + f3Html(e, 'adj', false) + '<input data-k="memo" value="' + esc(e.memo) + '" placeholder="조정 사유"></td>' : '') +
-      '<td class="num"><div class="amt" data-c="req">' + fmt(req) + '</div>' + (adj ? '<div class="amt2">→ <b data-c="adj" class="' + (expAdj(e) !== req ? 'changed' : '') + '">' + fmt(expAdj(e)) + '</b></div>' : '') + '</td>' +
+      '<td class="num"><div class="amt" data-c="req">' + fmt(req) + '</div>' + (adj ? '<div class="amt2">→ <b data-c="adj" class="' + (expAdjRaw(e) !== req ? 'changed' : '') + '">' + fmt(expAdjRaw(e)) + '</b></div>' : '') + (dfr ? '<span class="defer-tag" title="목적사업비라서 본예산 합계에는 넣지 않았어요. 교부되면 성립전예산·추경에 이 줄을 그대로 써요.">추경 예정</span>' : '') + '</td>' +
       '<td class="num"><input data-k="prev" class="num" value="' + fmt(e.prev) + '"' + ro + prevTitle(e) + '><div class="amt2" data-c="diff">' + diffHtml(cur - (+e.prev || 0)) + '</div></td>' +
       '<td><select data-k="fund">' + fopts.map((f) => '<option' + ((e.fund || '일반재원') === f ? ' selected' : '') + '>' + esc(f) + '</option>').join('') + '</select>' +
       '<select data-k="alloc"' + t(e.alloc || '') + '><option value="">' + (guide.year >= 2027 ? '통합교부' : '총액배분') + ' 아님</option>' + state.allocs.map((a) => '<option' + (e.alloc === a.name ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></td>' +
@@ -1288,7 +1300,7 @@
       if (k === 'f3') setF3(x, box.dataset.stage, readF3(box));
       else if (k === 'prev') x.prev = +e.target.value.replace(/[^\d-]/g, '') || 0; else x[k] = e.target.value;
       if (k === 'reqF' || k === 'adjF') e.target.classList.toggle('invalid', !!x[k] && evalFormula(x[k]) == null);
-      $('[data-c=req]', tr).textContent = fmt(expReq(x));
+      $('[data-c=req]', tr).textContent = fmt(expReqRaw(x));
       const ac = $('[data-c=adj]', tr); if (ac) { ac.textContent = fmt(expAdj(x)); ac.classList.toggle('changed', expAdj(x) !== expReq(x)); }
       $('[data-c=diff]', tr).innerHTML = diffHtml(expCur(x) - (+x.prev || 0));
       updateExpSum(); save();

@@ -781,3 +781,9 @@ body.rq-dragging, body.rq-dragging * { cursor: grabbing !important; user-select:
 /* 버전 표시 */
 .app-ver { font-style: normal; font-size: 10px; color: var(--text-3); margin-left: 4px; font-variant-numeric: tabular-nums; }
 .app-ver.stale { color: #fff; background: var(--orange, #ff9500); border-radius: 999px; padding: 0 6px; cursor: pointer; }
+
+/* v56: 목적사업비 줄 — 본예산 합계에서 뺀 '추경 예정' */
+tr.deferred td { opacity: .55; }
+tr.deferred td.num { opacity: 1; }
+tr.deferred [data-c="req"] { color: var(--muted, #8e8e93); text-decoration: line-through; text-decoration-color: rgba(142,142,147,.5); }
+.defer-tag { display: inline-block; margin-top: 2px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #b36b00; background: rgba(255,159,10,.16); white-space: nowrap; }
