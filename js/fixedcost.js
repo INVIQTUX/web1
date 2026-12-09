@@ -135,6 +135,16 @@
   /** 학년도(3월~다음 해 2월) 12달 */
   function schoolMonths(y) { const o = []; for (let i = 0; i < 12; i++) { const m = ((2 + i) % 12) + 1; o.push((m >= 3 ? y : y + 1) + '-' + String(m).padStart(2, '0')); } return o; }
 
+  /** 계약으로 정해진 돈은 단가 × 수량 × 횟수로 풀어요: 대행·유지보수·임대는 12달, 시설물 점검은 상·하반기 2회 */
+  function shape(name, raw, n) {
+    const k = sp(name); const U = /비데|정수기|공기청정기|복사기/.test(k) ? '대' : '식';
+    if (/시설물.*(점검|진단)/.test(k)) return { price: up(raw / 2), qty: 1, qtyU: '식', cnt: 2, cntU: '회' };
+    if (n >= 10 || /대행|유지보수|비데|정수기|렌탈|임대|경비|청소용역/.test(k)) return { price: up(raw / 12), qty: 1, qtyU: U, cnt: 12, cntU: '월' };
+    return { price: up(raw), qty: 1, qtyU: '식', cnt: 1, cntU: '회' };
+  }
+  const core = (v) => sp(v).replace(/\([^)]*\)/g, '').replace(/^호남중(학교)?/, '').replace(/^제/, '');
+  /** 이름 앞 네 글자가 서로 들어 있으면 같은 것으로 봐요(어림 맞추기라 화면에서 사람이 확인해요) */
+  function sameName(a, b) { a = core(a); b = core(b); return a.length >= 4 && b.length >= 4 && (a.indexOf(b.slice(0, 4)) >= 0 || b.indexOf(a.slice(0, 4)) >= 0); }
   /** d: { prev:{lines,from}, cur:{lines}|null, contracts:[]|null, opt, off:{key:bool}, manual:{key:amount}, extra:[{g,name,amount}] }
    *  → { groups:[{id,name,lines:[...],total}], total, notes:[] } */
   function compute(d) {
@@ -155,7 +165,7 @@
         L.how = '작년 달마다 실적' + (filled.length ? '(' + filled.join('·') + '월은 앞뒤 달 평균)' : '') + (cur ? ' × 올해 늘어난 만큼 ' + (grow >= 0 ? '+' : '') + (Math.round(grow * 1000) / 10) + '%' : '') + (o.util ? ' × 요금 인상 ' + o.util + '%' : '');
       } else {
         const rate = g === 'upkeep' ? o.upkeep : (g === 'service' || g === 'office') ? o.contract : 0; const raw = x.total * (1 + rate / 100);
-        L.fill = x.n >= 10 ? { price: up(raw / 12), qty: 1, qtyU: '식', cnt: 12, cntU: '월' } : { price: up(raw), qty: 1, qtyU: '식', cnt: 1, cntU: '회' };
+        L.fill = shape(x.label || x.item, raw, x.n);
         L.how = '작년 실적' + (rate ? ' × 물가 ' + rate + '%' : '') + ' (' + x.n + '번 지출)';
       }
       lines.push(L);
@@ -164,7 +174,7 @@
     (d.contracts || []).forEach((c, i) => {
       const cg = contractGroup(c); if (!cg.g || c.annual < 1000) return;
       const nk = sp(c.name).replace(/\([^)]*\)/g, ''); const dup = seen[nk]; seen[nk] = true;
-      const core = (v) => sp(v).replace(/\([^)]*\)/g, '').replace(/^호남중(학교)?/, '').replace(/^제/, ''); const nc = core(c.name);
+      const nc = core(c.name);
       const hit = simple ? prev.find((x) => { const a = core(x.label); const nk = nc; return a.length >= 4 && nk.length >= 4 && (a.indexOf(nk.slice(0, 4)) >= 0 || nk.indexOf(a.slice(0, 4)) >= 0); }) : null;
       const key = 'c:' + (c.no || i) + ':' + sp(c.name); const part = up(c.part * (1 + o.contract / 100));
       const L = { key, g: cg.g, name: c.name, label: c.name, last: Math.round(c.annual), cur: null, src: 'contract', no: c.no, offDefault: !!cg.off || !!dup || simple, warn: cg.why || (dup ? '같은 이름이 두 번 들어 있어요. 하나만 남길지 확인하세요' : hit ? '지출 목록의 \'' + hit.label + '\' 줄과 같은 돈으로 보여 꺼 두었어요' : simple ? '지난 지출 목록에서 못 찾았어요. 새로 생긴 계약이면 켜세요' : ''),
@@ -174,16 +184,18 @@
     });
     (d.extra || []).forEach((e, i) => { if (!e) return; lines.push({ key: 'x:' + i, g: e.g || 'facility', name: e.name || '', label: e.name || '', last: null, cur: null, src: 'extra', xi: i, fill: { price: up(+e.amount || 0), qty: 1, qtyU: '식', cnt: 1, cntU: '회' }, how: '직접 넣은 줄' }); });
     lines.forEach((L) => {
-      L.auto = L.fill.price * L.fill.qty * L.fill.cnt;
+      L.auto = L.fill.price * L.fill.qty * L.fill.cnt; L.autoFill = L.fill;
       L.on = off[L.key] != null ? !off[L.key] : !L.offDefault;
-      if (manual[L.key] != null && manual[L.key] !== '') { L.manual = true; const a = up(+manual[L.key] || 0); L.fill = { price: a, qty: 1, qtyU: '식', cnt: 1, cntU: '회' }; }
+      const m = manual[L.key];
+      if (m && typeof m === 'object') { L.manual = true; L.fill = { price: Math.round(+m.price || 0), qty: +m.qty || 0, qtyU: m.qtyU || '식', cnt: +m.cnt || 0, cntU: m.cntU || '회' }; }
+      else if (m != null && m !== '') { L.manual = true; L.fill = { price: up(+m || 0), qty: 1, qtyU: '식', cnt: 1, cntU: '회' }; }
       L.amount = L.fill.price * L.fill.qty * L.fill.cnt;
     });
     const groups = GROUPS.map(([id, name]) => { const ls = lines.filter((L) => L.g === id); return { id, name, lines: ls, total: ls.filter((L) => L.on).reduce((a, L) => a + L.amount, 0), last: ls.reduce((a, L) => a + (L.last || 0), 0) }; });
     const reserve = up(+o.reserve || 0);
     return { groups, reserve, total: groups.reduce((a, g) => a + g.total, 0) + reserve, notes };
   }
-  const api = { titleKey, listGroup, parseSpend, parseContracts, compute, spendGroup, contractGroup, schoolMonths, DEFAULTS, GROUPS };
+  const api = { titleKey, listGroup, shape, sameName, parseSpend, parseContracts, compute, spendGroup, contractGroup, schoolMonths, DEFAULTS, GROUPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.FixedCost = api;
 })(typeof window !== 'undefined' ? window : globalThis);

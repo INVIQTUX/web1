@@ -1915,25 +1915,30 @@
       const optIn = (k, label, unit, w) => '<label class="pay-opt"><span>' + label + '</span><input data-av-opt="' + k + '" value="' + (k === 'reserve' ? fmt(o[k]) : esc(o[k])) + '" inputmode="decimal" style="width:' + (w || 52) + 'px"><i>' + unit + '</i></label>';
       html += '<div class="card av-opts">' + optIn('util', '전기·수도 요금 인상', '%') + optIn('contract', '용역·수수료 물가', '%') + optIn('upkeep', '수선 물가', '%') + optIn('reserve', '예비로 남길 돈', '원', 110) + '<span class="muted small">비율을 바꾸면 아래 금액이 바로 다시 계산돼요</span></div>';
       const py = fyOf(f.prev); const showCur = !!f.cur;
+      // 행정실 요구서에 같은 이름의 줄이 딱 하나 있으면 그 줄에 산출식을 그대로 넣을 수 있게 해요
+      const cands = state.expense.filter((e) => e.onlineId && /^행정실/.test(e.dept || ''));
+      const reqNote = (L) => { if (!L.on || !L.amount) return ''; const m = cands.filter((e) => FC.sameName(L.name, e.basis || '') || FC.sameName(L.name, e.item || '')); if (m.length !== 1) return ''; const a = expCur(m[0]);
+        return '<div class="av-req">요구서 줄 <b>' + esc(m[0].basis || m[0].item) + '</b> ' + fmt(a) + '원 · ' + (a === L.amount ? '같아요 ✓' : '<a href="#" data-av-fill="' + esc(m[0].onlineId) + '">이 산출식으로 바꾸기</a>') + '</div>'; };
       html += c.R.groups.map((g) => {
         if (!g.lines.length) return '';
         const nOn = g.lines.filter((L) => L.on).length; const open = availOpen[g.id] != null ? availOpen[g.id] : false;
         return '<details class="card fold av-g" data-av-g="' + g.id + '"' + (open ? ' open' : '') + '><summary><b>' + esc(g.name) + '</b><span class="muted small">' + nOn + '줄' + (nOn < g.lines.length ? ' · 꺼 둔 줄 ' + (g.lines.length - nOn) : '') + '</span><span class="av-tot">' + fmt(g.total) + '원</span><span class="fold-more" data-open="접기">열기</span></summary>' +
-          '<div class="table-wrap"><table class="av-table"><thead><tr><th></th><th>내용</th><th class="num">' + (py ? py + '학년도 실적' : '지난 실적') + '</th>' + (showCur ? '<th class="num">올해 지금까지</th>' : '') + '<th class="num">' + state.year + '학년도</th><th>어떻게 계산했나</th></tr></thead><tbody>' +
+          '<div class="table-wrap"><table class="av-table"><thead><tr><th></th><th>내용</th><th class="num">' + (py ? py + '학년도 실적' : '지난 실적') + '</th>' + (showCur ? '<th class="num">올해 지금까지</th>' : '') + '<th>단가 × 수량 × 횟수</th><th class="num">' + state.year + '학년도</th><th>어떻게 계산했나</th></tr></thead><tbody>' +
           g.lines.map((L) => '<tr data-av-k="' + esc(L.key) + '"' + (L.on ? '' : ' class="av-off"') + '><td><input type="checkbox" data-av-on' + (L.on ? ' checked' : '') + ' aria-label="넣기"></td>' +
             '<td>' + (L.src === 'extra' ? '<input data-av-xn="' + L.xi + '" value="' + esc(L.name) + '" placeholder="내용">' : esc(L.name) + (L.src === 'contract' ? ' <span class="chip">계약 목록</span>' : '')) + (L.warn ? '<div class="av-warn">' + esc(L.warn) + '</div>' : '') + '</td>' +
             '<td class="num">' + (L.last == null ? '' : fmt(L.last)) + '</td>' + (showCur ? '<td class="num">' + (L.cur == null ? '' : fmt(L.cur)) + '</td>' : '') +
-            '<td class="num"><input class="num av-amt' + (L.manual ? ' manual' : '') + '" data-av-amt value="' + fmt(L.amount) + '" inputmode="numeric"></td>' +
-            '<td class="small muted">' + (L.manual ? '직접 고친 금액 · <a href="#" data-av-auto>계산값 ' + fmt(L.auto) + '원으로</a>' : esc(L.how)) + (L.src === 'extra' ? ' <a href="#" data-av-xdel="' + L.xi + '">지우기</a>' : '') + '</td></tr>').join('') +
+            '<td class="av-f' + (L.manual ? ' manual' : '') + '"><input class="num" data-av-f="price" value="' + fmt(L.fill.price) + '" inputmode="numeric" aria-label="단가"><i>원 ×</i><input class="num n" data-av-f="qty" value="' + esc(L.fill.qty) + '" inputmode="decimal" aria-label="수량"><input class="u" data-av-f="qtyU" value="' + esc(L.fill.qtyU) + '" aria-label="수량 단위"><i>×</i><input class="num n" data-av-f="cnt" value="' + esc(L.fill.cnt) + '" inputmode="decimal" aria-label="횟수"><input class="u" data-av-f="cntU" value="' + esc(L.fill.cntU) + '" aria-label="횟수 단위"></td>' +
+            '<td class="num av-amt"><b>' + fmt(L.amount) + '</b></td>' +
+            '<td class="small muted">' + (L.manual ? '직접 고친 값 · <a href="#" data-av-auto>계산값 ' + fmt(L.auto) + '원으로</a>' : esc(L.how)) + (L.src === 'extra' ? ' <a href="#" data-av-xdel="' + L.xi + '">지우기</a>' : '') + reqNote(L) + '</td></tr>').join('') +
           '</tbody></table></div><div class="av-add"><button class="btn small ghost" data-av-add="' + g.id + '">+ 줄 직접 넣기</button></div></details>';
       }).join('');
       const empty = c.R.groups.filter((g) => !g.lines.length);
       if (empty.length) html += '<div class="av-more"><span class="muted small">파일에 없는 돈 직접 넣기</span>' + empty.map((g) => '<button class="btn small ghost" data-av-add="' + g.id + '">+ ' + esc(g.name) + '</button>').join('') + '</div>';
       html += '<p class="hint small av-ref">참고로 지금 예산요구서의 학교 자체 운영비(' + AS + '·인건비·목적사업 뺀 것)는 행정실 <b>' + fmt(c.reqOffice) + '</b>원, 그 밖 부서 <b>' + fmt(c.reqOther) + '</b>원이에요. 고정비 합계(' + fmt(c.R.total) + '원)가 행정실 요구액과 많이 다르면 빠진 줄이 있는지 보세요.</p>';
     }
-    const ae = document.activeElement; const keep = ae && ae.closest && ae.closest('#avail-body') && ae.dataset ? (ae.dataset.avOpt ? '[data-av-opt="' + ae.dataset.avOpt + '"]' : ae.dataset.avXn ? '[data-av-xn="' + ae.dataset.avXn + '"]' : null) : null;
+    const ae = document.activeElement; const keep = ae && ae.closest && ae.closest('#avail-body') && ae.dataset ? (ae.dataset.avOpt ? '[data-av-opt="' + ae.dataset.avOpt + '"]' : ae.dataset.avXn ? '[data-av-xn="' + ae.dataset.avXn + '"]' : ae.dataset.avF && ae.closest('tr') ? 'tr[data-av-k="' + CSS.escape(ae.closest('tr').dataset.avK) + '"] [data-av-f="' + ae.dataset.avF + '"]' : null) : null;
     el.innerHTML = html;
-    if (keep) { const t = $(keep, el); if (t) t.focus(); }
+    if (keep) { const t = $(keep, el); if (t) { t.focus(); if (t.select) t.select(); } }
   }
   async function loadAvailFile(kind, file) {
     try {
@@ -1962,14 +1967,15 @@
       if (t.dataset.avOpt) f.opt[t.dataset.avOpt] = n;
       else if ('avOn' in t.dataset && k) f.off[k] = !t.checked;
       else if (t.dataset.avXn != null && f.extra[+t.dataset.avXn]) f.extra[+t.dataset.avXn].name = t.value.trim();
-      else if ('avAmt' in t.dataset && k) { if (/^x:/.test(k)) { const x = f.extra[+k.slice(2)]; if (x) x.amount = n; } else if (String(t.value).trim() === '') delete f.manual[k]; else f.manual[k] = n; }
+      else if (t.dataset.avF && k) { const v = (q) => $('[data-av-f="' + q + '"]', tr).value.trim(); const nn = (q) => +v(q).replace(/[^\d.]/g, '') || 0; f.manual[k] = { price: nn('price'), qty: nn('qty'), qtyU: v('qtyU') || '식', cnt: nn('cnt'), cntU: v('cntU') || '회' }; }
       else return;
-      save(); renderAvail();
+      save(); setTimeout(renderAvail, 0); // 다음 칸으로 넘어간 뒤에 다시 그려 입력 흐름이 끊기지 않게
     });
     el.addEventListener('click', (e) => {
       const t = e.target; const f = fx();
       if (t.dataset.avAdd) { e.preventDefault(); f.extra.push({ g: t.dataset.avAdd, name: '', amount: 0 }); availOpen[t.dataset.avAdd] = true; save(); renderAvail(); const i = $('[data-av-xn="' + (f.extra.length - 1) + '"]', el); if (i) i.focus(); return; }
       if (t.dataset.avXdel != null) { e.preventDefault(); f.extra[+t.dataset.avXdel] = null; save(); renderAvail(); return; }
+      if (t.dataset.avFill) { e.preventDefault(); const tr = t.closest('tr'); const L = [].concat(...availCalc().R.groups.map((g) => g.lines)).find((x) => x.key === tr.dataset.avK); if (L) revSend({ rq: 'payfill', label: '가용 예산', rows: [Object.assign({ id: t.dataset.avFill }, L.fill)] }); return; }
       if ('avAuto' in t.dataset) { e.preventDefault(); delete f.manual[t.closest('tr').dataset.avK]; save(); renderAvail(); }
     });
     $('#avail-sum').addEventListener('click', (e) => {
@@ -2106,6 +2112,7 @@
         reply({ rq: 'depts-set', n });
       }
       if (e.data.rq === 'ready') { const f0 = document.getElementById('req-frame'); if (f0) f0.dataset.ready = '1'; }
+      if (e.data.rq === 'fill-done') toast('행정실 요구서 ' + e.data.n + '줄을 이 산출식으로 바꿨어요. 되돌리려면 예산요구서 탭에서 되돌리기를 누르세요.');
       if (e.data.rq === 'cap-done') toast('교감선생님 조정 화면의 가용 예산을 ' + fmt(e.data.amount) + '원으로 정했어요.' + (e.data.prev ? ' (전에는 ' + fmt(e.data.prev) + '원)' : ''));
       if (e.data.rq === 'show-prev') { const c = $('#prev-card'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); } }
       if (e.data.rq === 'req-mode') { const b = document.querySelector('[data-req-mode="' + e.data.mode + '"]'); if (b) b.click(); }
