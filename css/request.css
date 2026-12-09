@@ -732,3 +732,9 @@ td.c-amt small.defer { display: block; margin-top: 1px; font-size: 10.5px; font-
 .cat-miss .cm-name { flex: 1 0 100%; min-width: 0; }
 .cat-miss .cm-name small { opacity: .6; }
 .cat-miss select { flex: 1; min-width: 0; }
+
+/* 관리: 표준 산출식 미리 보기 */
+.std-prev > summary { cursor: pointer; font-size: 13px; }
+.std-list { max-height: 320px; overflow: auto; margin: 6px 0; border: 1px solid var(--line, rgba(128,128,128,.2)); border-radius: 10px; }
+.std-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 5px 10px; font-size: 12.5px; border-bottom: 1px solid var(--line, rgba(128,128,128,.15)); }
+.std-row small { opacity: .6; } .std-row s { opacity: .5; } .std-f { white-space: nowrap; }

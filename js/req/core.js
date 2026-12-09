@@ -36,7 +36,8 @@
   function formula(row) {
     const p = num(row.price); const q = num(row.qty); const c = num(row.cnt);
     if (p == null || q == null || c == null) return '';
-    return fmt(p) + '원×' + fmt(q) + (row.qtyU || '') + '×' + fmt(c) + (row.cntU || '');
+    // 한 번(1회)뿐이면 횟수는 적지 않아요: 30,000원×25명
+    return fmt(p) + '원×' + fmt(q) + (row.qtyU || '') + (c === 1 && (row.cntU || '회') === '회' ? '' : '×' + fmt(c) + (row.cntU || ''));
   }
 
   /** 칸이 비었거나 잘못된 곳 */
