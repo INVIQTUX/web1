@@ -1271,7 +1271,13 @@
   }
 
   /* ================= ⑥ 검토 ================= */
-  function allocLinkedSums() { const m = {}; state.expense.forEach((e) => { if (e.alloc) m[e.alloc] = (m[e.alloc] || 0) + expCur(e); }); return m; }
+  function allocLinkedSums() {
+    const m = {}; const pools = {};
+    state.expense.forEach((e) => { if (!e.alloc) return; const xs = Array.isArray(e.allocX) ? e.allocX.filter(Boolean) : []; if (!xs.length) { m[e.alloc] = (m[e.alloc] || 0) + expCur(e); return; } const k = [e.alloc].concat(xs).join('\n'); pools[k] = (pools[k] || 0) + expCur(e); });
+    // 여러 사업이 한 줄을 함께 쓰면: 뒤 사업부터 배부액만큼 채우고 나머지는 첫 사업에 셈해요
+    Object.keys(pools).forEach((k) => { const names = k.split('\n'); let left = pools[k]; names.slice(1).forEach((n) => { const a = state.allocs.find((x) => x.name === n); const take = Math.min(left, a ? +a.amount || 0 : 0); m[n] = (m[n] || 0) + take; left -= take; }); m[names[0]] = (m[names[0]] || 0) + left; });
+    return m;
+  }
   function runChecks() {
     const out = []; const rt = revTotal(); const et = expTotal(); const stageName = state.stage === 'adj' ? '조정액' : '요구액';
     if (!state.revenue.length) out.push({ lv: 'warn', msg: '세입이 비어 있어요.' });
@@ -1505,6 +1511,7 @@
       if (x.owner) f.owner = x.owner;
       // 세출 탭 3칸 산출식(price·qty·qtyU·cnt·cntU)과 같은 이름으로 넘긴다
       if (x.alloc) f.alloc = x.alloc;
+      f.allocX = Array.isArray(x.allocX) ? x.allocX : [];
       if (x.price != null) Object.assign(f, { price: x.price, qty: x.qty, qtyU: x.qtyU || '', cnt: x.cnt, cntU: x.cntU || '회' });
       if (cur) { Object.assign(cur, f); nu++; } else { if (isLocked(x.dept)) { nl++; return; } state.expense.push(newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' }))); na++; }
     });
