@@ -170,5 +170,25 @@
     return out.filter((x) => x.s && x.item);
   }
 
-  root.PrevBudget = { parse, parseFunds, setBasis, key, stripNo };
+  /** 사업관리카드(현액)의 '지급액' 칸 읽기 → 줄마다 [{ s, item, cost, label, cur, paid }]. 칸이 없는 파일이면 null
+   *  only(세부사업 이름)를 주면 그 함수가 참인 세부사업만 돌려줘요. */
+  function parsePaid(X, wb, only) {
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+    const found = cardHeader(rows); if (!found) return null;
+    const hd = rows[found.row].map((c) => clean(c).replace(/\s/g, ''));
+    const cp = hd.findIndex((c) => /^지급액/.test(c)); if (cp < 0) return null;
+    const { h } = found; const out = []; let s = ''; let item = '';
+    rows.slice(found.row + 1).forEach((raw) => {
+      const r = raw.map(clean);
+      if (r.some((c) => SUBTOTAL.test(c))) return;
+      if (r[h.s]) { s = stripNo(r[h.s]); item = ''; }
+      if (r[h.item]) item = stripNo(r[h.item]);
+      if (!r[h.cost] || !s || (only && !only(s))) return;
+      out.push({ s, item, cost: stripNo(r[h.cost]), label: r[h.label] || '', cur: Math.round(num(raw[h.cur >= 0 ? h.cur : h.orig]) || 0), paid: Math.round(num(raw[cp]) || 0) });
+    });
+    return out;
+  }
+
+  root.PrevBudget = { parse, parseFunds, parsePaid, setBasis, key, stripNo };
 })(typeof window !== 'undefined' ? window : globalThis);
