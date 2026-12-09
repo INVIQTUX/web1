@@ -678,3 +678,14 @@ body.me-view .rq-chat { display: none !important; }
 .rq-grid td.c-item.rep::before { display: none; }
 .rq-grid td.rep::after { content: '〃'; position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-size: 13px; pointer-events: none; }
 .rq-grid td.rep:hover::after, .rq-grid td.rep:focus-within::after { display: none; }
+
+/* 소계만 보기: 세부항목마다 한 줄 */
+.rq-grid tr.g-hide { display: none; }
+.rq-grid tbody.box > tr.item-sum.fold > td { cursor: pointer; padding: 7px 8px; font-size: 13px; background: transparent; border-top: 1px solid var(--line); }
+.rq-grid tr.item-sum.fold td.lbl { text-align: left; }
+.rq-grid tr.item-sum.fold td.lbl .alloc-note { float: none; margin-left: 8px; }
+.rq-grid tr.item-sum.fold td.c-no { color: var(--text-3); }
+.rq-grid tr.item-sum.fold:hover > td { background: var(--fill); }
+.rq-grid tbody.box > tr.item-sum.fold.open > td { background: color-mix(in srgb, var(--fill) 55%, transparent); font-weight: 600; }
+.rq-grid tr.item-sum.fold td.c-amt b { font-size: 13.5px; }
+#dv-sum.on { background: var(--blue); color: #fff; }
