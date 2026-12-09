@@ -809,12 +809,12 @@
     const miss = prevMissing().length;
     const made = state.expense.filter((e) => e.src === 'prev' && !String(e.reqF || '').trim()).length;
     el.innerHTML = '<div class="prev-main"><b>작년 예산 자료</b> <span class="pill">' + esc(pb.title + (pb.kind ? ' · ' + pb.kind : '')) + '</span>' +
-      '<p>항목 <b>' + pb.items.length + '</b>개 · 합계 <b>' + fmt(pb.total) + '</b>원 · 지금 세출 행과 맞는 항목 <b>' + matched + '</b>개</p>' +
+      '<p>항목 <b>' + pb.items.length + '</b>개 · 합계 <b>' + fmt(pb.total) + '</b>원 · 지금 줄과 맞는 항목 <b>' + matched + '</b>개</p>' +
       (pb.type === 'card' ? '<p class="small">작년 금액 기준 <span class="seg mini">' + [['cur', '예산현액(추경 반영)'], ['orig', '예산액(추경 전)']].map(([k, l]) => '<button data-prev="basis-' + k + '"' + (pb.basisOf === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</span> <span class="muted">사업관리카드에는 단가·수량이 없어서 산출내역 이름과 금액만 가져와요.</span></p>' : '') +
       '<p class="muted small">전년도 예산 칸에 마우스를 올리면 작년 산출기초가 보여요. 요구서 엑셀에는 "작년 예산" 시트가 함께 들어가요. ' + (pb.type === 'detail' ? '예산내역의 부서·사업담당자가 그대로 들어가요.' : '작년 파일에는 부서가 없어서, 새로 만든 행은 부서를 골라 주세요.') + '</p></div>' +
       '<div class="prev-acts">' +
       '<button class="btn" data-prev="fill"' + (emptyPrev ? '' : ' disabled') + '>전년도 예산 채우기 (' + emptyPrev + ')</button>' +
-      '<button class="btn primary" data-prev="make"' + (miss ? '' : ' disabled') + '>작년 항목으로 세출 행 만들기 (' + miss + ')</button>' +
+      '<button class="btn primary" data-prev="make"' + (miss ? '' : ' disabled') + '>작년 항목으로 줄 만들기 (' + miss + ')</button>' +
       (made ? '<button class="btn ghost" data-prev="undo">만든 빈 행 지우기 (' + made + ')</button>' : '') +
       upload + '<label class="btn" title="에듀파인 부서별 사업관리카드(현액)의 정산재원 칸으로 목적사업비·수익자부담 줄을 가려내요">' + (state.fundMap ? '재원 구분 다시 올리기' : '재원 구분 파일 올리기') + '<input type="file" id="file-fund" accept=".xlsx,.xls" hidden></label>' +
       '<button class="btn ghost" data-prev="clear">자료 지우기</button></div>' +
@@ -893,7 +893,7 @@
       save(); renderRequests(); renderExpense(); toast('전년도 예산 ' + n + '칸을 채웠어요.');
     } else if (act === 'make') {
       const n = makeFromPrev();
-      save(); renderRequests(); renderExpense(); toast('작년 산출식 그대로 세출 행 ' + n + '개를 만들었어요. 바뀐 단가·수량만 고치세요.', { label: '되돌리기', fn: undo });
+      save(); renderRequests(); renderExpense(); toast('작년 산출식 그대로 줄 ' + n + '개를 만들었어요. 바뀐 단가·수량만 고치세요.', { label: '되돌리기', fn: undo });
     } else if (act === 'undo') {
       const before = state.expense.length;
       state.expense = state.expense.filter((e) => !(e.src === 'prev' && !String(e.reqF || '').trim()));
@@ -928,7 +928,7 @@
                 '<button class="btn small ghost" data-act="back" title="잠금을 풀고 다시 고칠 수 있게 해요">잠금 풀기</button>') +
           (d.status !== 'confirmed' && d.status !== 'reviewed' && has ? '<button class="btn small ghost" data-act="confirm" title="중간 단계 없이 바로 확정해서 잠가요">바로 확정</button>' : '');
         return '<tr class="req-row s-' + d.status + '" data-dept="' + esc(d.name) + '"><td><b>' + (d.name ? esc(d.name) : '부서 미지정') + '</b>' + (d.status === 'confirmed' ? ' <span class="lock">' + ICON.lock + '</span>' : '') + '</td>' +
-          '<td>' + (d.name ? esc(d.head || '') || '<span class="muted">미지정</span>' : '<span class="muted small">세출 탭에서 부서를 정해 주세요</span>') + '</td>' +
+          '<td>' + (d.name ? esc(d.head || '') || '<span class="muted">미지정</span>' : '<span class="muted small">부서가 없는 줄</span>') + '</td>' +
           '<td class="num">' + d.rows.length + '</td><td class="num"><b>' + fmt(d.req) + '</b></td><td class="num">' + fmt(d.prev) + '</td>' +
           '<td class="num ' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '+' : '') + fmt(diff) + '</td>' +
           '<td><span class="pill">' + esc(d.statusLabel) + '</span>' + (d.info.by ? '<div class="muted small">' + esc(d.info.by) + ' · ' + esc(d.info.at) + '</div>' : '') + '</td>' +
@@ -947,7 +947,7 @@
       const d = deptStats().find((x) => x.name === name);
       const i = STATUS.findIndex((s) => s.k === statusOf(name));
       if (b.dataset.act === 'form') { exportRequestForm(name); return; }
-      if (b.dataset.act === 'view') { focusIds = null; $('#exp-search').value = ''; $('#exp-filter-policy').value = ''; renderExpenseFilters(); $('#exp-filter-dept').value = name || '(미지정)'; showTab('expense'); return; }
+      if (b.dataset.act === 'view') { openRows(name ? { dept: name } : {}); return; }
       const ni = b.dataset.act === 'confirm' ? STATUS.length - 1 : b.dataset.act === 'next' ? i + 1 : i - 1;
       if (!d || !setDeptStatus(name, ni)) return;
       save(); renderRequests();
@@ -1395,11 +1395,13 @@
     Object.keys(pools).forEach((k) => { const names = k.split('\n'); let left = pools[k]; names.slice(1).forEach((n) => { const a = state.allocs.find((x) => x.name === n); const take = Math.min(left, a ? +a.amount || 0 : 0); m[n] = (m[n] || 0) + take; left -= take; }); m[names[0]] = (m[names[0]] || 0) + left; });
     return m;
   }
+  // 점검을 더하려면: CHECK_RULES에 함수를 넣거나(자유로운 계산), data/check-rules.js에 조건 한 줄을 넣어요(줄 조건 + 재원)
+  const CHECK_RULES = [];
   function runChecks() {
     const out = []; const rt = revTotal(); const et = expTotal(); const stageName = state.stage === 'adj' ? '조정액' : '요구액';
     if (!state.revenue.length) out.push({ lv: 'warn', msg: '세입이 비어 있어요.' });
     if (!state.expense.length) out.push({ lv: 'warn', msg: '세출이 비어 있어요.' });
-    if (rt !== et) out.push({ go: 'expense', lv: 'bad', msg: '세입(' + fmt(rt) + '원)과 세출 ' + stageName + '(' + fmt(et) + '원)이 달라요. 차액 ' + fmt(rt - et) + '원' + (rt > et ? '을 더 편성하거나 예비비로 두세요.' : '만큼 세출을 줄이거나, 빠진 세입(인건비 보조금·목적사업비·수익자부담금)이 없는지 보세요.') });
+    if (rt !== et) out.push({ go: 'requests', lv: 'bad', msg: '세입(' + fmt(rt) + '원)과 세출 ' + stageName + '(' + fmt(et) + '원)이 달라요. 차액 ' + fmt(rt - et) + '원' + (rt > et ? '을 더 편성하거나 예비비로 두세요.' : '만큼 세출을 줄이거나, 빠진 세입(인건비 보조금·목적사업비·수익자부담금)이 없는지 보세요.') });
     else if (rt) out.push({ lv: 'ok', msg: '세입과 세출 ' + stageName + '이 ' + fmt(rt) + '원으로 같아요.' });
     const fr = {}; const fe = {};
     state.revenue.forEach((r) => { const f = revFund(r); fr[f] = (fr[f] || 0) + revAmount(r); });
@@ -1409,6 +1411,21 @@
       if (b > a) out.push({ lv: 'bad', msg: '[' + f + '] 세출 ' + fmt(b) + '원이 세입 ' + fmt(a) + '원보다 많아요. ' + fmt(b - a) + '원을 감액하세요. 정산재원은 다른 재원으로 메울 수 없어요.' });
       else if (a > b) out.push({ lv: 'warn', msg: '[' + f + '] 세입 중 ' + fmt(a - b) + '원이 세출에 편성되지 않았어요.' });
     });
+    // 일반재원을 둘로 나눠 맞춰 봐요: 통합교부사업비(사업별 배부액)와 학교 자체 운영비(기본운영비 등 나머지)
+    if (state.allocs.length) {
+      const linkedA = allocLinkedSums(); const aTot = sum(state.allocs, (a) => +a.amount || 0);
+      const aExp = sum(state.allocs, (a) => linkedA[a.name] || 0); const aUsed = sum(state.allocs, (a) => Math.min(linkedA[a.name] || 0, +a.amount || 0));
+      const aIds = state.expense.filter((e) => e.alloc).map((e) => e.id);
+      if (aExp === aTot) out.push({ lv: 'ok', msg: AS + ' 총액: 세입(교부) ' + fmt(aTot) + '원과 세출이 딱 맞아요.' });
+      else if (aExp < aTot) out.push({ ids: aIds, lv: 'bad', msg: AS + ' 총액: 세입(교부) ' + fmt(aTot) + '원 · 세출 ' + fmt(aExp) + '원. ' + fmt(aTot - aExp) + '원을 더 증액하세요.' });
+      else out.push({ ids: aIds, lv: 'warn', msg: AS + ' 총액: 세입(교부) ' + fmt(aTot) + '원 · 세출 ' + fmt(aExp) + '원. 배부액보다 ' + fmt(aExp - aTot) + '원 많아요. 자체 운영비로 더 쓰는 게 아니면 ' + fmt(aExp - aTot) + '원을 감액하세요.' });
+      const gRev = fr['일반재원'] || 0; const gExp = fe['일반재원'] || 0;
+      if (gRev) {
+        const ownRev = gRev - aTot; const ownExp = gExp - aUsed;
+        if (ownRev === ownExp) out.push({ lv: 'ok', msg: '학교 자체 운영비: 세입 ' + fmt(ownRev) + '원과 세출이 딱 맞아요.' });
+        else out.push({ go: 'requests', lv: 'bad', msg: '학교 자체 운영비(기본운영비 등 일반재원에서 ' + AS + '를 뺀 돈): 세입 ' + fmt(ownRev) + '원 · 세출 ' + fmt(ownExp) + '원. ' + (ownExp > ownRev ? fmt(ownExp - ownRev) + '원을 감액하세요.' : fmt(ownRev - ownExp) + '원을 더 증액하세요(또는 예비비로 두세요).') });
+      }
+    }
     const lim = bizLimit(state.school, guide); const biz = bizUsed();
     if (biz > lim) out.push({ ids: state.expense.filter((e) => e.cost === '일반업무추진비').map((e) => e.id), lv: 'bad', msg: '일반업무추진비 ' + fmt(biz) + '원이 한도 ' + fmt(lim) + '원을 넘어요.' });
     else if (biz) out.push({ lv: 'ok', msg: '일반업무추진비 ' + fmt(biz) + '원 · 한도 ' + fmt(lim) + '원 이내' });
@@ -1447,6 +1464,19 @@
     if (hasPrev && fresh.length) out.push({ ids: fresh.map((e) => e.id), lv: 'info', msg: '전년도 예산이 없는 세부항목 ' + fresh.length + '개 — K-에듀파인에 먼저 만들어야 할 수 있어요.' });
     const big = state.expense.filter((e) => +e.prev && Math.abs(expCur(e) - e.prev) >= 1000000 && Math.abs(expCur(e) - e.prev) / e.prev >= 0.5);
     if (big.length) out.push({ ids: big.map((e) => e.id), lv: 'info', msg: '전년 대비 50% 이상·100만원 이상 바뀐 행 ' + big.length + '개 (#' + no(big) + ')' });
+    const loose = state.expense.filter((e) => !e.onlineId && expCur(e));
+    if (loose.length) out.push({ go: 'requests', lv: 'warn', msg: '예산요구서에 아직 안 들어간 줄 ' + loose.length + '개(' + fmt(sum(loose, expCur)) + '원)가 합계에 들어 있어요. 예산요구서에서 "작년 예산으로 부서별 표 채우기"로 넣어 주세요.' });
+    // 지침·감사 지적사례 규칙(data/check-rules.js): 줄이 조건에 맞는데 재원이 다르면 알려 줘요
+    (window.BUDGET_CHECK_RULES || []).forEach((R) => {
+      try {
+        const re = (k) => (R.match && R.match[k] ? new RegExp(R.match[k]) : null); const M = { s: re('s'), item: re('item'), basis: re('basis'), cost: re('cost'), any: re('any') };
+        const hit = state.expense.filter((e) => expCur(e) && (!M.s || M.s.test(e.s || '')) && (!M.item || M.item.test(e.item || '')) && (!M.basis || M.basis.test(e.basis || '')) && (!M.cost || M.cost.test(e.cost || '')) && (!M.any || M.any.test([e.s, e.item, e.basis].join(' '))));
+        const bad = hit.filter((e) => (R.fund && (e.fund || '일반재원').split(':')[0] !== R.fund) || (R.noAlloc && e.alloc) || (R.max != null && expCur(e) > R.max));
+        if (bad.length) out.push({ ids: bad.map((e) => e.id), lv: R.lv || 'warn', msg: R.msg + ' — ' + bad.length + '줄' + (R.src ? ' (' + R.src + ')' : '') });
+      } catch (er) { /* 규칙 하나가 잘못돼도 나머지는 계속 */ }
+    });
+    CHECK_RULES.forEach((fn) => { try { (fn({ state, guide, expCur, revAmount, revFund, fmt, sum }) || []).forEach((c) => out.push(c)); } catch (er) { /* 무시 */ } });
+    out.forEach((c) => { c.msg = String(c.msg).replace(/\s*\(#[^)]*\)/, ''); });
     const reserve = sum(state.expense.filter((e) => e.cost === '예비비'), expCur);
     out.push({ lv: 'info', msg: reserve ? '예비비 ' + fmt(reserve) + '원 (세출의 ' + (et ? ((reserve / et) * 100).toFixed(1) : 0) + '%)' : '예비비가 없어요. 학교 여건에 맞게 검토하세요.' });
     return out;
@@ -1458,9 +1488,8 @@
     const c = lastChecks[i]; if (!c) return;
     if (c.ids && c.ids.length) {
       focusIds = { ids: new Set(c.ids), label: c.msg.replace(/\s*\(#.*$/, '').replace(/ —.*$/, '') };
-      $('#exp-search').value = ''; $('#exp-filter-dept').value = ''; $('#exp-filter-policy').value = '';
-      showTab('expense');
-      const first = $('#exp-table tbody tr[data-id]'); if (first) { first.classList.add('flash'); setTimeout(() => first.classList.remove('flash'), 1600); }
+      openRows({ ids: c.ids.map((id) => { const e = state.expense.find((x) => x.id === id); return e && e.onlineId; }).filter(Boolean), label: focusIds.label });
+      focusIds = null;
     } else if (c.go) showTab(c.go);
   }
   function renderReview() {
@@ -1625,10 +1654,12 @@
     if (!h || !Array.isArray(h.rows)) return;
     if (+h.year !== +state.year) { toast(h.year + '학년도 온라인 요구서가 와 있어요. 위에서 학년도를 ' + h.year + '로 바꾸면 반영돼요.'); return; }
     localStorage.removeItem(HANDOFF_KEY);
+    const full = !!h.full; // 요구서가 원본: 요구서에 있는 그대로 맞춰요(확정 부서도, 지운 줄도)
+    const before = full ? JSON.stringify([state.expense, state.revenue, state.reqStatus, state.depts]) : '';
     let nu = 0; let na = 0; let nl = 0;
     h.rows.forEach((x) => {
       const cur = state.expense.find((e) => (x.srcId && e.id === x.srcId) || e.onlineId === x.id);
-      if (cur && isLocked(cur.dept)) { nl++; return; }
+      if (!full && cur && isLocked(cur.dept)) { nl++; return; }
       const m = subMeta(x.s);
       const f = { s: x.s, item: x.item, cost: x.cost, basis: x.basis, reqF: x.reqF, dept: x.dept, onlineId: x.id, p: m ? m.p : '', u: m ? m.u : '' };
       if (x.owner) f.owner = x.owner;
@@ -1636,12 +1667,17 @@
       if (x.alloc) f.alloc = x.alloc;
       f.allocX = Array.isArray(x.allocX) ? x.allocX : [];
       if (x.price != null) Object.assign(f, { price: x.price, qty: x.qty, qtyU: x.qtyU || '', cnt: x.cnt, cntU: x.cntU || '회' });
-      if (cur) { Object.assign(cur, f); nu++; } else { if (isLocked(x.dept)) { nl++; return; } const ne = newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' })); state.expense.push(ne); applyFundMap([ne]); na++; }
+      if (cur) { Object.assign(cur, f); nu++; } else { if (!full && isLocked(x.dept)) { nl++; return; } const ne = newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' })); state.expense.push(ne); applyFundMap([ne]); na++; }
     });
     // 온라인 요구서에서 이미 부서 줄에 연결한 통합교부 사업: 세출 탭에 남아 있던 한 줄짜리는 뺀다(두면 이중으로 잡힘)
     const linkedAlloc = new Set(); h.rows.forEach((x) => { if (x.alloc) linkedAlloc.add(x.alloc); (Array.isArray(x.allocX) ? x.allocX : []).forEach((n) => linkedAlloc.add(n)); });
     const nBefore = state.expense.length;
-    state.expense = state.expense.filter((e) => !(e.alloc && !e.onlineId && linkedAlloc.has(e.alloc) && !isLocked(e.dept)));
+    state.expense = state.expense.filter((e) => !(e.alloc && !e.onlineId && linkedAlloc.has(e.alloc) && (full || !isLocked(e.dept))));
+    if (full) {
+      // 요구서에서 지운 줄은 여기서도 없애요. 작년 자료로 만든 줄을 '넣기 되돌리기' 한 경우만 다시 넣을 수 있게 남겨요
+      const liveIds = new Set(h.rows.map((x) => x.id)); const gone = new Set(h.deleted || []);
+      state.expense = state.expense.filter((e) => !gone.has(e.id) && (!e.onlineId || liveIds.has(e.onlineId) || (e.src === 'prev' && (delete e.onlineId, true))));
+    }
     const nDup = nBefore - state.expense.length;
     // 온라인 요구서 순서(세부사업 박스·줄 순서) 그대로: 온라인 행이 있던 자리들을 그 순서로 다시 채워요
     const seq = {}; h.rows.forEach((x, i) => (seq[x.id] = x.seq != null ? x.seq : i));
@@ -1661,10 +1697,16 @@
         nr++;
       });
     }
-    (h.deleted || []).forEach((id) => { const e = state.expense.find((x) => x.id === id); if (e && !isLocked(e.dept)) { e.reqF = '0원'; e.memo = (e.memo ? e.memo + ' / ' : '') + '온라인 요구서에서 삭제'; } });
+    if (!full) (h.deleted || []).forEach((id) => { const e = state.expense.find((x) => x.id === id); if (e && !isLocked(e.dept)) { e.reqF = '0원'; e.memo = (e.memo ? e.memo + ' / ' : '') + '온라인 요구서에서 삭제'; } });
     const at = new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    Object.entries(h.status || {}).forEach(([name, s]) => { if (s === 'submitted' && statusOf(name) === 'draft') state.reqStatus[name] = { status: 'submitted', by: name, at }; if (s === 'confirmed' && statusOf(name) !== 'confirmed') state.reqStatus[name] = { status: 'confirmed', by: state.setup.officer || '행정실', at }; });
+    if (full) Object.entries(h.status || {}).forEach(([name, s]) => { if (statusOf(name) !== s) state.reqStatus[name] = { status: s, by: s === 'confirmed' ? state.setup.officer || '행정실' : name, at }; });
+    else Object.entries(h.status || {}).forEach(([name, s]) => { if (s === 'submitted' && statusOf(name) === 'draft') state.reqStatus[name] = { status: 'submitted', by: name, at }; if (s === 'confirmed' && statusOf(name) !== 'confirmed') state.reqStatus[name] = { status: 'confirmed', by: state.setup.officer || '행정실', at }; });
     (h.heads || []).forEach((x) => { const d = state.depts.find((y) => y.name === x.name); if (d && x.head) d.head = x.head; else if (!d && x.name) state.depts.push({ id: uid(), name: x.name, head: x.head || '' }); });
+    if (full) {
+      if (JSON.stringify([state.expense, state.revenue, state.reqStatus, state.depts]) === before) return;
+      save(); renderHeader(); if (curTab !== 'requests') renders[curTab](); else renderPrevCard();
+      return;
+    }
     save(); renderAll();
     toast('온라인 요구서 반영: 수정 ' + nu + '행, 새 행 ' + na + '행' + (nr ? ', 세입 ' + nr + '행' : '') + (nDup ? ', 겹치는 통합교부 줄 ' + nDup + '행 뺌' : '') + (nl ? ', 확정 부서라 건너뜀 ' + nl + '행' : ''));
   }
@@ -1688,7 +1730,16 @@
   /* ---------------- 탭 ---------------- */
   const renders = { progress: renderProgress, requests: renderRequests, basicop: renderBasicOp, revenue: renderRevenue, expense: renderExpense, review: renderReview, settings: renderSettings };
   let curTab = 'progress';
+  /** 예산요구서 탭의 '모든 줄'(또는 한 부서)을 열어요. 세출 탭이 하던 일은 요구서 안으로 옮겼어요 */
+  function openRows(m) {
+    showTab('requests');
+    const on = document.querySelector('[data-req-mode="online"]'); if (on && !on.classList.contains('on')) on.click();
+    const fr = document.getElementById('req-frame'); if (!fr) return;
+    const send = () => { try { fr.contentWindow.postMessage(Object.assign({ rq: 'goto' }, m || {}), location.origin); } catch (er) { /* 무시 */ } };
+    if (fr.dataset.ready === '1') send(); else { let n = 0; const t = setInterval(() => { if (fr.dataset.ready === '1' || ++n > 40) { clearInterval(t); send(); } }, 250); }
+  }
   function showTab(t) {
+    if (t === 'expense') { openRows({}); return; }
     // 기본운영비는 세입 화면 안으로 합쳤어요(펼친 상태로 열기)
     if (t === 'basicop') { t = 'revenue'; const f = $('#bo-fold'); if (f) f.open = true; }
     if (!renders[t]) t = 'progress';
@@ -1783,6 +1834,7 @@
     let t = location.hash.slice(1);
     if (!renders[t]) { try { t = sessionStorage.getItem('honam-tab') || 'progress'; } catch (e) { t = 'progress'; } }
     history.replaceState(null, '', '#' + t);
+    state.stage = 'req'; // 조정 단계는 세출 탭과 함께 없앴어요
     showTab(t);
     if (!state.savedAt) save();
     importOnline();
@@ -1799,6 +1851,7 @@
         if (curTab === 'expense') renderExpense();
         reply({ rq: 'depts-set', n });
       }
+      if (e.data.rq === 'ready') { const f0 = document.getElementById('req-frame'); if (f0) f0.dataset.ready = '1'; }
       if (e.data.rq === 'show-prev') { const c = $('#prev-card'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); } }
       if (e.data.rq === 'req-mode') { const b = document.querySelector('[data-req-mode="' + e.data.mode + '"]'); if (b) b.click(); }
     });

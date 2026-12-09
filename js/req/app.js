@@ -114,7 +114,7 @@
         const opts = (x.cand.length ? '<optgroup label="추천: 작년 줄에 연결">' + x.cand.map((c, j) => '<option value="g:' + esc(c.g.id) + '"' + (j === 0 && c.sc >= 0.5 ? ' selected' : '') + '>' + esc(c.g.deptName + ' › ' + c.g.s + ' › ' + c.g.item) + ' (' + c.g.rows.length + '줄)</option>').join('') + '</optgroup>' : '') +
           '<optgroup label="새 줄로 넣기">' + expDepts().map((dd) => '<option value="d:' + dd.id + '"' + (x.lump[0] && x.lump[0].dept === dd.id && !(x.cand[0] && x.cand[0].sc >= 0.5) ? ' selected' : '') + '>' + esc(dd.name) + '에 새 줄</option>').join('') + '</optgroup>' +
           expDepts().map((dd) => { const gs = x.groups.filter((g) => g.dept === dd.id); return gs.length ? '<optgroup label="' + esc(dd.name) + '의 세부항목에 연결">' + gs.map((g) => '<option value="g:' + esc(g.id) + '">' + esc(g.s + ' › ' + g.item) + '</option>').join('') + '</optgroup>' : ''; }).join('');
-        return '<tr><td>' + esc(x.a.n) + (x.lump.length ? ' <span class="tag need" title="세출 탭에서 한 줄로 들어와 있어요. 연결하면 이 줄은 정리돼요">한 줄로 있음</span>' : '') + '</td><td class="num">' + fmt(x.a.a) + '</td><td><select data-alloc-sel="' + i + '"><option value="">어디에 넣을지 골라요</option>' + opts + '</select></td><td class="num"></td><td><span class="pill">아직</span></td><td><button class="btn small" data-alloc-go="' + i + '">넣기</button></td></tr>'; }).join('') +
+        return '<tr><td>' + esc(x.a.n) + (x.lump.length ? ' <span class="tag need" title="한 줄로 뭉뚱그려 들어와 있어요. 연결하면 이 줄은 정리돼요">한 줄로 있음</span>' : '') + '</td><td class="num">' + fmt(x.a.a) + '</td><td><select data-alloc-sel="' + i + '"><option value="">어디에 넣을지 골라요</option>' + opts + '</select></td><td class="num"></td><td><span class="pill">아직</span></td><td><button class="btn small" data-alloc-go="' + i + '">넣기</button></td></tr>'; }).join('') +
       '</tbody></table></div></details>';
   }
   /** 사업 하나를 연결하거나 새 줄로 넣어요. v = 'g:묶음id' | 'd:부서id' */
@@ -263,11 +263,12 @@
   const ME = 'me'; // 내 담당: 부서와 상관없이 내가 담당자인 줄을 부서 상세와 같은 화면으로 모아 봐요(값만 고침)
   /* 조정자(교감선생님): 행정실이 정한 가용 예산 안에서 맡은 부서의 한도를 나누고, 확정 전까지 줄도 고쳐요 */
   const MID = 'mid';
+  const ALLR = 'rows'; // 모든 줄(행정실): 모든 부서의 줄을 한 표로 봐요. 내 담당과 같은 화면(값만 고침)
   const cap = () => (st.config && st.config.cap) || { amount: 0, depts: [] };
   const midDepts = () => { const c = cap().depts || []; return expDepts().filter((d) => c.includes(d.id) && (st.admin || myDepts().includes(d.id))); };
   const limitOf = (id) => { const v = st.status[id] && st.status[id].limit; return v == null || v === '' ? null : +v; };
   const midCan = (id) => st.mid && myDepts().includes(id) && statusOf(id) !== 'confirmed';
-  const editable = (id) => id !== ME && id !== MID && (st.admin || statusOf(id) === 'draft' || midCan(id));
+  const editable = (id) => id !== ME && id !== ALLR && id !== MID && (st.admin || statusOf(id) === 'draft' || midCan(id));
   const rowOpen = (r) => st.admin || statusOf(r.dept) === 'draft' || midCan(r.dept);
   function limitNote(id, t) {
     const l = limitOf(id); if (l == null) return '';
@@ -406,8 +407,8 @@
       route(); renderTabs();
     }, fail));
     if (st.admin) {
-      unsubs.push(store.watchRows(y, null, (rows) => { st.rows = rows; st.ready = true; renderView(); if (seedQueued) { const f = seedQueued; seedQueued = null; f(); } }, fail));
-      unsubs.push(store.watchStatus(y, (s) => { st.status = s; renderView(); renderTabs(); }, fail));
+      unsubs.push(store.watchRows(y, null, (rows) => { st.rows = rows; if (!st.ready) tellParent({ rq: 'ready' }); st.ready = true; renderView(); queueSync(); if (gotoQueued) { const m = gotoQueued; gotoQueued = null; window.postMessage(m, location.origin); } if (seedQueued) { const f = seedQueued; seedQueued = null; f(); } }, fail));
+      unsubs.push(store.watchStatus(y, (s) => { st.status = s; renderView(); renderTabs(); queueSync(); }, fail));
       unsubs.push(store.watchRequests((list) => { st.requests = list.filter((r) => !st.allowList.some((a) => a.email === r.email)); st.reqErr = false; renderTabs(); if (st.view === 'admin') renderAdmin(); }, () => { st.reqErr = true; if (st.view === 'admin') renderAdmin(); }));
       unsubs.push(store.watchAllow((list) => { st.allowList = list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'ko')); publishPeople(); if (st.view === 'admin') renderAdmin(); else renderView(); }));
     } else {
@@ -454,10 +455,10 @@
 
   /* ---------------- 탭 ---------------- */
   function route() {
-    const h = (location.hash.match(/^#(d\w+|rev|all|admin|me|mid)$/) || [])[1];
+    const h = (location.hash.match(/^#(d\w+|rev|all|rows|admin|me|mid)$/) || [])[1];
     const mine = myDepts(); const midOk = st.admin || st.mid;
-    let v = h && (h === 'all' || h === 'admin' ? st.admin : h === 'mid' ? midOk : h === 'me' || mine.includes(h)) ? h : st.view;
-    if (!v || (v !== 'all' && v !== 'admin' && v !== 'me' && v !== 'mid' && !mine.includes(v))) v = st.admin ? 'all' : st.mid ? 'mid' : mine[0] || (myRows().length ? 'me' : null);
+    let v = h && (h === 'all' || h === 'admin' || h === ALLR ? st.admin : h === 'mid' ? midOk : h === 'me' || mine.includes(h)) ? h : st.view;
+    if (!v || (v !== 'all' && v !== 'admin' && v !== ALLR && v !== 'me' && v !== 'mid' && !mine.includes(v))) v = st.admin ? 'all' : st.mid ? 'mid' : mine[0] || (myRows().length ? 'me' : null);
     if (v !== st.view) { st.view = v; st.subFilter = ''; watchChat(); }
     renderView();
   }
@@ -469,7 +470,7 @@
     const dot = (id) => { const s = statusOf(id); return s === 'confirmed' ? '<i class="dot ok"></i>' : s === 'submitted' ? '<i class="dot warn"></i>' : ''; };
     const unread = (id) => (st.unread[id] ? '<em class="badge">' + st.unread[id] + '</em>' : '');
     const nMe = myRows().length;
-    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') : '') + (st.mid || (st.admin && (cap().depts || []).length) ? tab('mid', '조정') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.filter((id) => !st.mid || id === st.view || !(cap().depts || []).includes(id)).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
+    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') + tab(ALLR, '모든 줄') : '') + (st.mid || (st.admin && (cap().depts || []).length) ? tab('mid', '조정') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.filter((id) => !st.mid || id === st.view || !(cap().depts || []).includes(id)).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
   }
   function renderView() {
     if (!st.config || !st.user) return;
@@ -480,12 +481,12 @@
     $('#view-dept').hidden = !isDept;
     $('#view-all').hidden = !(v === 'all' || sheet);
     $('#view-admin').hidden = v !== 'admin'; $('#view-mid').hidden = v !== MID;
-    document.body.classList.toggle('me-view', v === ME);
+    document.body.classList.toggle('me-view', v === ME || v === ALLR);
     $('#view-none').hidden = !!v;
     $('#dv-guide').hidden = st.admin;
     if (!v) return;
     if (v === 'all') renderAll(); else if (v === 'admin') renderAdmin(); else if (v === MID) renderMid(); else { if (sheet) renderAll(); renderDept(v); }
-    if (isDept && v !== ME && v !== lastView && openChatDefault) openChatDefault();
+    if (isDept && v !== ME && v !== ALLR && v !== lastView && openChatDefault) openChatDefault();
     lastView = v;
     // 부서마다 창 색을 아주 옅게 다르게(어느 부서 창인지 한눈에)
     const di = depts().findIndex((d) => d.id === v);
@@ -759,12 +760,14 @@
   function renderDept(id) {
     { const gEl = $('#dv-grid'); if (gEl) gEl.classList.toggle('adm', !!st.admin); }
     const d = depts().find((x) => x.id === id) || { name: id };
-    const isMe = id === ME; if (isMe) st.mine = false;
+    const isAll = id === ALLR; const isMe = id === ME || isAll; if (isMe) st.mine = false;
+    if (!isAll) st.focusIds = null;
     const s = isMe ? 'draft' : statusOf(id); const can = editable(id);
-    const rows = (isMe ? myRows() : deptRows(id)).map(merged);
+    const allRows = isAll ? st.rows.filter((r) => live(r) && r.dept !== REV) : null;
+    const rows = (isAll ? (st.focusIds ? allRows.filter((r) => st.focusIds.ids.has(r.id)) : allRows) : isMe ? myRows() : deptRows(id)).map(merged);
     const total = rows.reduce((a, r) => a + amtB(r), 0); const prev = rows.reduce((a, r) => a + prevB(r), 0);
-    $('#dv-title').textContent = isMe ? '내 담당' : d.name;
-    $('#dv-head').innerHTML = isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, total);
+    $('#dv-title').textContent = isAll ? '모든 줄' : isMe ? '내 담당' : d.name;
+    $('#dv-head').innerHTML = isAll ? (st.focusIds ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · 이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 줄 보기</a>' : '모든 부서의 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요') : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, total);
     $('#dv-status').style.display = isMe ? 'none' : ''; ['dv-mine', 'dv-chat-btn', 'dv-print', 'dv-submit'].forEach((x) => { $('#' + x).style.display = isMe ? 'none' : ''; }); $('#dv-add').style.display = 'none';
     $('#dv-status').textContent = STATUS[s][0]; $('#dv-status').className = 'pill ' + STATUS[s][1];
     $('#dv-stats').innerHTML = stat(fmt(total), '요구액(원)') + stat(fmt(prev), '작년(원)') + stat('<span class="' + (total - prev > 0 ? 'up' : total - prev < 0 ? 'down' : '') + '">' + (total - prev > 0 ? '+' : '') + fmt(total - prev) + '</span>', '작년보다') + stat(rows.length, '줄');
@@ -802,7 +805,8 @@
     const costOpts = guide.cost.filter((c) => c.pri !== false);
     const groups = {}; costOpts.forEach((c) => { const g = (c.group || '').replace(/^\w+\s*/, ''); (groups[g] = groups[g] || []).push(c.name); });
     let rowCan = can; // 내 담당에서는 줄마다 그 부서가 열려 있는지로 정해요
-    const costSelect = (r) => '<select data-k="cost"' + (rowCan ? '' : ' disabled') + '><option value="">비목 선택</option>' + Object.entries(groups).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === r.cost ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (r.cost && !costOpts.some((c) => c.name === r.cost) ? '<option selected>' + esc(r.cost) + '</option>' : '') + '</select>';
+    const costSelect = (r) => '<select data-k="cost" data-lazy="1"' + (rowCan ? '' : ' disabled') + '>' + (r.cost ? '<option selected>' + esc(r.cost) + '</option>' : '<option value="">비목 선택</option>') + '</select>';
+    st.costFull = (cur) => '<option value="">비목 선택</option>' + Object.entries(groups).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (cur && !costOpts.some((c) => c.name === cur) ? '<option selected>' + esc(cur) + '</option>' : '');
     const ownSelect = (r, cls) => { const people = deptPeople(isMe ? r.dept : id); const has = !r.owner || people.some((x) => x.e === r.owner);
       return '<select data-k="owner" class="own' + (r.owner ? '' : ' empty') + (cls ? ' ' + cls : '') + '"' + (can ? '' : ' disabled') + ' title="이 줄을 맡은 사람(에듀파인 사업담당 권한 기준)"><option value="">담당자 없음</option>' + people.map((x) => '<option value="' + esc(x.e) + '"' + (x.e === r.owner ? ' selected' : '') + '>' + esc(x.n || x.e.split('@')[0]) + '</option>').join('') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
     const colsRow = '<tr class="box-cols"><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요"><button class="g-all" data-fold-all title="소계가 있는 세부항목을 모두 접거나 모두 펴요" aria-label="모두 접기·펴기">▸▾</button></th>' + COLS.map((c, ci) => (ci === 1 ? '<th class="c-cost" title="' + (isRev ? '수익자부담금·보조금및지원금은 어느 세부사업에 쓰는 돈인지 적어요' : '회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요') + '">' + (isRev ? '세부사업' : '원가통계비목') + '</th>' : '') + '<th class="' + c.cls + '" title="' + esc(isRev && c.k === 'item' ? '에듀파인 세입예산관리의 원가통계비목 이름 그대로 (예: 이자수입)' : c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : isRev && c.k === 'item' ? '원가통계비목' : c.h) + '</th>').join('') + '<th class="c-amt" title="' + '단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요' + '">요구금액</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev" title="작년 금액과 올해 요구금액의 차이. 칸에 마우스를 올리면 작년 산출식이 보여요">작년 · 증감</th><th class="c-x"></th></tr>';
@@ -844,7 +848,7 @@
           : (isMe ? '<span class="box-dept" title="이 부서의 예산이에요">' + esc(b.deptName) + '</span>' + (rowOpen({ dept: b.dept }) ? '' : '<span class="tag lockt">' + (statusOf(b.dept) === 'confirmed' ? '확정' : '제출됨') + ' 🔒</span>') : '') + '<span class="box-label">' + (isRev || b.dept === REV ? '세입 구분' : '세부사업') + '</span><input class="box-name" data-box-name value="' + esc(b.name) + '" placeholder="' + (isRev ? '에듀파인 탭 이름을 골라요 (예: 일반)' : '세부사업 이름을 고르거나 적어요') + '" list="' + (isRev ? 'dl-revtabs' : 'dl-subs') + '"' + (can ? '' : ' disabled') + '>') +
         '<span class="muted small">' + b.rows.length + '줄</span></div></td><td colspan="3" class="shelf">' + (can ? '<button class="box-plus" data-act="add-item" title="줄을 하나 더해요 (마지막 줄에서 Enter도 돼요)">' + (isRev ? '+ 줄 추가' : '+ 세부항목') + '</button>' + catBtn(b) : '') + '</td>' +
         '<td class="c-amt num"><b>' + fmt(t) + '</b>' + (p0 && t !== p0 ? '<small class="' + (t > p0 ? 'up' : t < p0 ? 'down' : '') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</td>' +
-        '<td class="c-own">' + (isMe ? (b.dept && myDepts().includes(b.dept) ? '<a class="box-go" href="#' + b.dept + '" title="줄 추가·순서 바꾸기는 부서 화면에서 해요">부서 화면 ›</a>' : '') : '<label class="box-own" title="사업담당: 고르면 이 세부사업의 빈 줄(과 예전 사업담당 줄)이 이 사람으로 채워져요">' + ownSelect({ owner: boxOwner(b) }, 'box-owner').replace('data-k="owner"', 'data-box-owner') + '</label>') + '</td>' +
+        '<td class="c-own">' + (isMe ? (b.dept && (isAll || myDepts().includes(b.dept)) ? '<a class="box-go" href="#' + b.dept + '" title="줄 추가·순서 바꾸기는 부서 화면에서 해요">부서 화면 ›</a>' : '') : '<label class="box-own" title="사업담당: 고르면 이 세부사업의 빈 줄(과 예전 사업담당 줄)이 이 사람으로 채워져요">' + ownSelect({ owner: boxOwner(b) }, 'box-owner').replace('data-k="owner"', 'data-box-owner') + '</label>') + '</td>' +
         '<td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td class="c-x">' + (can ? '<button class="icon" data-act="del-box" title="이 세부사업과 줄을 모두 지우기">×</button>' : '') + '</td></tr>'; };
     const catBtn = (b) => { if (isRev || isMe || b.key === '') return ''; const have = new Set(b.rows.map((r) => C.key(r.item))); const n = catItems(b.name).filter((x) => !have.has(C.key(x))).length; return n ? '<button class="box-plus cat" data-act="cat-items" title="작년 세부사업 목록에 있는데 여기 아직 없는 세부항목을 골라 넣어요">작년 세부항목 ' + n + ' ▾</button>' : ''; };
     const boxAdd = (b) => (false ? '<tr class="box-add" data-box="' + esc(b.key) + '"><td></td><td colspan="10"><button class="btn small ghost" data-act="add-item">+ 세부항목 추가</button></td></tr>' : '');
@@ -1226,7 +1230,7 @@
     if (el.hidden) return;
     el.innerHTML = p.n
       ? '<div><b>작년 예산 ' + (p.n + p.loose) + '줄이 아직 부서별 표에 안 들어갔어요.</b>' +
-        '<div class="muted small">작년 파일은 세출 탭에 먼저 들어가요. 아래 버튼을 눌러야 선생님들 부서 창에 보여요' + (p.loose ? ' (부서가 없는 ' + p.loose + '줄은 세부사업마다 부서를 골라요)' : '') + '.</div></div>' +
+        '<div class="muted small">작년 파일은 편성 도우미에 먼저 들어가요. 아래 버튼을 눌러야 선생님들 부서 창에 보여요' + (p.loose ? ' (부서가 없는 ' + p.loose + '줄은 세부사업마다 부서를 골라요)' : '') + '.</div></div>' +
         '<div class="actions"><button class="btn small primary" data-seed="1">부서별 표에 넣기</button></div>'
       : '<div><b>부서를 안 정한 작년 예산 ' + p.loose + '줄이 있어요.</b><div class="muted small">인건비처럼 부서가 쓰지 않는 줄이면 그냥 두어도 돼요. 넣을 줄이 있으면 부서를 골라 주세요.</div></div>' +
         '<div class="actions"><button class="btn small" data-seed="1">부서 고르기</button><button class="btn small ghost" data-seed-hide="' + p.loose + '">닫기</button></div>';
@@ -1342,30 +1346,38 @@
     $('#dp-ok').onclick = () => {
       const map = {}; document.querySelectorAll('#dp-list tr').forEach((tr) => { const v = tr.querySelector('select').value; if (v) map[tr.dataset.name] = v; });
       if (!Object.keys(map).length) { close(); seedFromAdmin(true); return; }
-      if (!EMBED) { toast('편성 도우미 안의 예산요구서 탭에서 해 주세요(부서는 세출 탭에 저장돼요).'); return; }
+      if (!EMBED) { toast('편성 도우미 안의 예산요구서 탭에서 해 주세요.'); return; }
       $('#dp-ok').disabled = true;
       pendingDepts = () => { $('#dp-ok').disabled = false; close(); seedFromAdmin(true); };
       tellParent({ rq: 'set-depts', map });
     };
   }
-  let pendingDepts = null; let seedQueued = null;
+  let pendingDepts = null; let seedQueued = null; let gotoQueued = null;
   let openChatDefault = null; let lastView = '';
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data) return;
     if (e.data.rq === 'toast-act' && toastActs[e.data.id]) { toastActs[e.data.id](); delete toastActs[e.data.id]; }
     if (e.data.rq === 'seed' && st.admin) { const go = () => seedFromAdmin(false, true); if (st.ready) go(); else seedQueued = go; }
+    if (e.data.rq === 'goto' && !st.ready) { gotoQueued = e.data; return; }
+    if (e.data.rq === 'goto' && st.admin) { const ids = Array.isArray(e.data.ids) ? e.data.ids.filter((x) => st.rows.some((r) => r.id === x && live(r))) : []; st.focusIds = ids.length ? { ids: new Set(ids), label: String(e.data.label || '') } : null; if (e.data.dept) { const d = depts().find((x) => x.name === e.data.dept); if (d) { go(d.id); return; } } if (st.view === ALLR) renderView(); else go(ALLR); }
     if (e.data.rq === 'depts-set' && pendingDepts) { const f = pendingDepts; pendingDepts = null; f(); }
   });
 
   // 편성 도우미(index.html)로 보내기: 같은 사이트 브라우저 저장소를 통해 넘기고, 편성 도우미가 열릴 때 반영
-  function sendToAdmin() {
-    flushAll();
+  let syncT = null; let lastSync = '';
+  function queueSync() { if (!st.admin || !st.ready || !st.config) return; clearTimeout(syncT); syncT = setTimeout(() => sendToAdmin(true), 1200); }
+  function sendToAdmin(auto) {
+    if (auto !== true) flushAll();
     const rows = expDepts().flatMap((d) => orderedRows(d.id)).concat(st.rows.filter((r) => live(r) && !depts().some((d) => d.id === r.dept))).map((r, i) => ({ seq: i, id: r.id, srcId: r.srcId || '', allocX: Array.isArray(r.allocX) ? r.allocX : [], alloc: r.alloc || '', dept: deptName(r.dept), owner: personName(r.owner), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), price: C.num(r.price), qty: C.num(r.qty), qtyU: r.qtyU || '', cnt: C.num(r.cnt), cntU: r.cntU || '', amount: amt(r), prev: +r.prev || 0 }));
     // 세입 칸은 세입 탭으로
     const revenue = orderedRows(REV).filter((r) => r.item || r.basis || C.num(r.price) != null).map((r) => ({ id: r.id, tab: r.s || '', name: r.item || '', sub: r.sub || '', basis: r.basis || '', formula: C.formula(r), amount: amt(r), prev: +r.prev || 0 }));
     const deleted = st.rows.filter((r) => r.deleted && r.srcId).map((r) => r.srcId);
     const status = {}; expDepts().forEach((d) => (status[d.name] = statusOf(d.id)));
-    localStorage.setItem(HANDOFF_KEY, JSON.stringify({ year: st.year, at: new Date().toISOString(), rows, deleted, status, revenue, heads: expDepts().map((d) => ({ name: d.name, head: d.head || '' })) }));
+    const body = JSON.stringify({ rows, deleted, status, revenue, heads: expDepts().map((d) => ({ name: d.name, head: d.head || '' })) });
+    if (auto === true && body === lastSync) return;
+    lastSync = body;
+    try { localStorage.setItem(HANDOFF_KEY, JSON.stringify(Object.assign({ year: st.year, at: new Date().toISOString(), auto: true, full: true }, JSON.parse(body)))); } catch (e) { if (auto !== true) fail(e); return; }
+    if (auto === true) return;
     const rvN = revenue.length ? ', 세입 ' + revenue.length + '줄을 세입 탭에' : '';
     if (EMBED) toast(rows.length + '줄을 세출 탭에' + rvN + ' 넣었어요.', { label: '세출 탭 보기', fn: () => tellParent({ rq: 'tab', tab: 'expense' }) });
     else toast(rows.length + '줄을 세출 탭으로' + (revenue.length ? ', 세입 ' + revenue.length + '줄을 세입 탭으로' : '') + ' 보냈어요. 편성 도우미를 열면 들어가 있어요.', { label: '편성 도우미 열기', fn: () => window.open('index.html', 'honam-budget') });
@@ -1589,6 +1601,9 @@
     $('#rq-denied-out').onclick = () => store.signOut();
 
     const grid = $('#dv-grid');
+    // 비목 목록은 누를 때 채워요(줄마다 미리 넣으면 줄이 많을 때 화면이 느려져요)
+    ['pointerdown', 'mousedown', 'focusin', 'keydown'].forEach((t) => grid.addEventListener(t, (e) => { const el = e.target; if (el && el.tagName === 'SELECT' && el.dataset.lazy && el.dataset.k === 'cost' && st.costFull) { el.innerHTML = st.costFull(el.value); el.removeAttribute('data-lazy'); } }, true));
+    $('#dv-head').addEventListener('click', (e) => { if (e.target.closest('[data-focus-clear]')) { e.preventDefault(); st.focusIds = null; renderView(); } });
     grid.addEventListener('input', (e) => {
       const t = e.target; const tr = t.closest('tr[data-id]'); if (!tr || !t.dataset.k || t.dataset.k === 'cost') return;
       // 단위 칸: 영문 자판 그대로 쳐도 한글로 (qnsrl → 분기). 목록에서 고른 값은 그대로
@@ -1736,7 +1751,6 @@
         toast('담당자 목록 파일을 받았어요.');
       }
     });
-    $('#av-send').onclick = sendToAdmin;
 
     // 관리
     $('#ad-approval').onchange = (e) => store.saveConfig(st.year, { approval: e.target.value }).catch(fail);
