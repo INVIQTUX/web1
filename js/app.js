@@ -1051,66 +1051,101 @@
   }
 
   /* ================= ④ 세입 ================= */
-  function revOptions(sel) {
-    let html = '<option value="">과목 선택</option>'; let cur = null;
-    guide.revenue.forEach((r) => {
+  function revOptions(sel, tab) {
+    let html = '<option value="">원가통계비목 선택</option>'; let cur = null;
+    const list = tab ? guide.revenue.filter((r) => r.code === sel || codeTab(r.code) === tab) : guide.revenue;
+    (list.length > 1 || !tab ? list : guide.revenue).forEach((r) => {
       if (r.gwan !== cur) { if (cur !== null) html += '</optgroup>'; html += '<optgroup label="' + esc(r.jang.replace(/^\w+\s*/, '') + ' › ' + r.gwan.replace(/^\w+\s*/, '')) + '">'; cur = r.gwan; }
       html += '<option value="' + r.code + '"' + (r.code === sel ? ' selected' : '') + '>' + esc(r.name) + '</option>';
     });
     return html + '</optgroup>';
   }
+  /* 에듀파인 세입예산관리 화면과 같은 탭. 줄에 tab이 있으면 그대로, 없으면 과목 코드로 가려요. */
+  const REV_TABS = ['교특전입금', '수익자부담금', '보조금및지원금', '일반', '법인/타학교전입금', '발전기금전입금', '기금전입금'];
+  let revTab = '';
+  const codeTab = (c) => { c = String(c || ''); if (/^A31/.test(c)) return '교특전입금'; if (/^B12/.test(c)) return '수익자부담금'; if (/^A1|^A2|^A43/.test(c)) return '보조금및지원금'; if (/^A4102|^A4202|^A4203/.test(c)) return '법인/타학교전입금'; if (/^A4201/.test(c)) return '발전기금전입금'; if (/^A32/.test(c)) return '기금전입금'; return '일반'; };
+  const revTabOf = (r) => (REV_TABS.indexOf(r.tab) >= 0 ? r.tab : codeTab(r.code));
+  const revName = (r) => { const m = revByCode[r.code]; return m ? m.name : (r.name || ''); };
+  /** 에듀파인 산출식 칸에 그대로 붙일 글자 (× 대신 *, 끝에 =) */
+  const eduF = (r) => { const f = String(r.formula || '').replace(/\s/g, '').replace(/[×xX]/g, '*').replace(/=+$/, ''); return f ? f + '=' : ''; };
+  const revFixed = (r) => r.src === 'online' || r.src === 'fund';
+  function paintRevSum() {
+    const rt = revTotal(); const et = expTotal(); const d = rt - et;
+    $('#rev-sum').innerHTML = '<div><span>세입예산</span><b>' + fmt(rt) + '</b></div><div><span>세출예산</span><b>' + fmt(et) + '</b></div>' +
+      '<div class="' + (d ? 'off' : 'ok') + '"><span>조정대상</span><b>' + fmt(d) + '</b></div>' +
+      '<p>' + (d > 0 ? '세입이 ' + fmt(d) + '원 많아요. 세출을 그만큼 더 편성하거나 세입을 줄이세요.' : d < 0 ? '세출이 ' + fmt(-d) + '원 많아요. 세출을 그만큼 감액하거나 세입을 더 찾으세요.' : (rt ? '세입과 세출이 딱 맞아요.' : '')) + '</p>';
+    $$('#rev-tabs button').forEach((b) => { const rows = state.revenue.filter((r) => revTabOf(r) === b.dataset.rt); const e = $('em', b); if (e) e.textContent = rows.length ? fmt(sum(rows, revAmount)) : ''; });
+    const tt = $('#rev-total'); if (tt) tt.textContent = fmt(sum(state.revenue.filter((r) => revTabOf(r) === revTab), revAmount));
+  }
   function renderRevenue() {
     renderBasicOp();
     const bo = boResult(); const synced = state.revenue.some((r) => r.src === 'basicop');
     $('#bo-fold-sum').innerHTML = '전출액 <b>' + fmt(bo.transfer) + '</b>원 · ' + (synced ? '세입에 반영됨' : '<span class="bad-text">아직 세입에 없음</span>');
-    const rows = state.revenue;
-    $('#rev-table').innerHTML = '<colgroup>' + ['36px', '22%', '12%', '30%', '13%', '13%', '10%', '40px'].map((w) => '<col style="width:' + w + '">').join('') + '</colgroup>' +
-      '<thead><tr><th>#</th><th>세입 과목</th><th>부서</th><th>산출내역 · 산출식</th><th class="num">예산액</th><th class="num">전년도 · 증감</th><th>재원</th><th></th></tr></thead><tbody>' +
-      (rows.length ? rows.map((r, i) => revRowHtml(r, i)).join('') : '<tr><td colspan="8" class="empty">세입이 비어 있어요. <button class="btn small primary" id="btn-rev-seed">기본운영비 계산값으로 시작하기</button></td></tr>') +
-      '</tbody><tfoot><tr><td colspan="4">세입 합계</td><td class="num" id="rev-total">' + fmt(revTotal()) + '</td><td class="num">' + fmt(sum(rows, (r) => +r.prev)) + '<div class="amt2">' + diffHtml(revTotal() - sum(rows, (r) => +r.prev)) + '</div></td><td colspan="2"></td></tr></tfoot>';
-    const seed = $('#btn-rev-seed'); if (seed) seed.onclick = () => { reflectBasicOp(); renderRevenue(); };
+    if (!revTab) revTab = REV_TABS.find((t) => state.revenue.some((r) => revTabOf(r) === t)) || REV_TABS[0];
+    $('#rev-tabs').innerHTML = REV_TABS.map((t) => '<button data-rt="' + t + '"' + (t === revTab ? ' class="on"' : '') + '>' + t + '<em></em></button>').join('');
+    const rows = state.revenue.filter((r) => revTabOf(r) === revTab);
+    $('#rev-list-title').textContent = revTab + '예산 목록';
+    $('#rev-table').innerHTML = '<colgroup>' + ['48px', '22%', '', '24%', '15%', '64px'].map((w) => '<col' + (w ? ' style="width:' + w + '"' : '') + '>').join('') + '</colgroup>' +
+      '<thead><tr><th>순번</th><th>원가통계비목</th><th>산출내역</th><th>산출식</th><th class="num">요구액</th><th></th></tr></thead><tbody>' +
+      (rows.length ? rows.map((r, i) => revRowHtml(r, i)).join('') : '<tr><td colspan="6" class="empty">이 탭에는 아직 세입이 없어요.' + (!state.revenue.length ? ' <button class="btn small primary" id="btn-rev-seed">기본운영비 계산값으로 시작하기</button>' : '') + '</td></tr>') +
+      '</tbody><tfoot><tr><td colspan="4">' + esc(revTab) + ' 합계</td><td class="num" id="rev-total"></td><td></td></tr></tfoot>';
+    const seed = $('#btn-rev-seed'); if (seed) seed.onclick = () => { reflectBasicOp(); revTab = '교특전입금'; renderRevenue(); };
+    paintRevSum();
   }
   function revRowHtml(r, i) {
-    const m = revByCode[r.code]; const amt = revAmount(r); const bad = r.formula && evalFormula(r.formula) == null;
-    const lock = r.dept && isLocked(r.dept);
+    const amt = revAmount(r); const bad = r.formula && evalFormula(r.formula) == null;
+    const lock = r.dept && isLocked(r.dept); const fixed = revFixed(r);
     const boT = r.src === 'basicop' ? boResult().transfer - corpDue() : null;
     const stale = boT != null && amt !== boT ? '<div class="stale">기본운영비 계산값 ' + fmt(boT) + '원과 달라요 <button class="link" data-act="rebo">다시 반영</button></div>' : '';
+    const tag = r.src === 'fund' ? '<span class="tag auto" title="세출 줄의 재원을 보고 저절로 맞춰요">자동</span>' : r.src === 'basicop' ? '<span class="tag auto" title="학교기본운영비 계산값이에요">계산</span>' : '';
+    const cp = (k, t) => (t ? '<button class="rev-cp" data-cp="' + k + '" title="에듀파인에 붙일 수 있게 복사해요">복사</button>' : '');
+    const prev = +r.prev ? '<div class="amt2">작년 ' + fmt(r.prev) + ' ' + diffHtml(amt - (+r.prev || 0)) + '</div>' : '';
     return '<tr data-id="' + r.id + '"' + (lock ? ' class="locked"' : '') + '><td class="muted">' + (i + 1) + '</td>' +
-      '<td><select data-k="code">' + revOptions(r.code) + '</select>' + (m ? '<div class="crumb">' + esc([m.gwan, m.hang].map((x) => x.replace(/^\w+\s*/, '')).join(' › ')) + ' · ' + r.code + '</div>' : '') + '</td>' +
-      '<td><input data-k="dept" list="dl-depts" value="' + esc(r.dept) + '" placeholder="부서"></td>' +
-      '<td><input data-k="basis" value="' + esc(r.basis) + '" placeholder="산출내역" title="' + esc(r.basis) + '"><input data-k="formula" class="' + (bad ? 'invalid' : '') + '" value="' + esc(r.formula) + '" placeholder="30,000원×339명"' + (lock ? ' readonly' : '') + '></td>' +
-      '<td class="num"><div class="amt" data-c="amt">' + fmt(amt) + '</div>' + stale + '</td>' +
-      '<td class="num"><input data-k="prev" class="num" value="' + fmt(r.prev) + '"><div class="amt2" data-c="diff">' + diffHtml(amt - (+r.prev || 0)) + '</div></td>' +
-      '<td class="small muted">' + esc(revFund(r)) + '</td>' +
-      '<td><button class="icon" data-act="del" title="삭제">×</button></td></tr>';
+      (fixed
+        ? '<td><b class="rev-item">' + esc(revName(r) || '(비목 없음)') + '</b> ' + tag + '</td>' +
+          '<td><div class="rev-txt"><span title="' + esc(r.basis) + '">' + esc(r.basis) + '</span>' + cp('basis', r.basis) + '</div></td>' +
+          '<td><div class="rev-txt"><span>' + esc(eduF(r)) + '</span>' + cp('formula', eduF(r)) + '</div></td>'
+        : '<td><select data-k="code" data-combo>' + revOptions(r.code, revTab) + '</select> ' + tag + '</td>' +
+          '<td><div class="rev-txt"><input data-k="basis" value="' + esc(r.basis) + '" placeholder="산출내역" title="' + esc(r.basis) + '">' + cp('basis', 1) + '</div></td>' +
+          '<td><div class="rev-txt"><input data-k="formula" class="' + (bad ? 'invalid' : '') + '" value="' + esc(r.formula) + '" placeholder="30,000원×339명"' + (lock ? ' readonly' : '') + '>' + cp('formula', 1) + '</div></td>') +
+      '<td class="num"><div class="amt" data-c="amt">' + fmt(amt) + '</div>' + prev + stale + '</td>' +
+      '<td class="rev-act">' + (r.src === 'online' ? '<button class="link" data-act="edit" title="예산요구서의 세입 칸에서 고쳐요">고치기 ›</button>' : r.src === 'fund' ? '' : '<button class="icon" data-act="del" title="삭제">×</button>') + '</td></tr>';
   }
   function bindRevenue() {
     const tbl = $('#rev-table');
+    $('#rev-tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-rt]'); if (!b) return; revTab = b.dataset.rt; renderRevenue(); });
     tbl.addEventListener('input', (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr || e.target.tagName === 'SELECT') return;
-      const r = state.revenue.find((x) => x.id === tr.dataset.id); const k = e.target.dataset.k;
-      if (k === 'prev') r.prev = +e.target.value.replace(/[^\d-]/g, '') || 0; else r[k] = e.target.value;
+      const r = state.revenue.find((x) => x.id === tr.dataset.id); const k = e.target.dataset.k; if (!r || !k) return;
+      r[k] = e.target.value;
       if (k === 'formula') e.target.classList.toggle('invalid', !!r.formula && evalFormula(r.formula) == null);
       $('[data-c=amt]', tr).textContent = fmt(revAmount(r));
-      $('[data-c=diff]', tr).innerHTML = diffHtml(revAmount(r) - (+r.prev || 0));
-      $('#rev-total').textContent = fmt(revTotal());
-      save();
+      save(); paintRevSum();
     });
     tbl.addEventListener('change', (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr) return;
       const r = state.revenue.find((x) => x.id === tr.dataset.id);
-      if (e.target.dataset.k === 'code') { r.code = e.target.value; save(); renderRevenue(); }
-      if (e.target.dataset.k === 'prev' || e.target.dataset.k === 'dept') renderRevenue();
+      if (e.target.dataset.k === 'code') { r.code = e.target.value; r.tab = revTab; save(); renderRevenue(); }
+      else if (e.target.dataset.k === 'formula') renderRevenue();
     });
     tbl.addEventListener('click', (e) => {
-      if (e.target.dataset.act === 'rebo') { reflectBasicOp(e.target.closest('tr').dataset.id); renderRevenue(); return; }
+      const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+      const r = state.revenue.find((x) => x.id === tr.dataset.id); if (!r) return;
+      if (e.target.dataset.cp) {
+        const t = e.target.dataset.cp === 'formula' ? eduF(r) : String(r.basis || '');
+        const done = () => { e.target.textContent = '복사됨'; e.target.classList.add('done'); setTimeout(() => { e.target.textContent = '복사'; e.target.classList.remove('done'); }, 1200); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, () => toast('복사하지 못했어요. 글자를 끌어서 복사해 주세요.')); else toast('복사하지 못했어요. 글자를 끌어서 복사해 주세요.');
+        return;
+      }
+      if (e.target.dataset.act === 'edit') { openRows({ dept: 'rev' }); return; }
+      if (e.target.dataset.act === 'rebo') { reflectBasicOp(tr.dataset.id); renderRevenue(); return; }
       if (e.target.dataset.act !== 'del') return;
-      const id = e.target.closest('tr').dataset.id; const idx = state.revenue.findIndex((x) => x.id === id);
-      if (state.revenue[idx].dept && isLocked(state.revenue[idx].dept)) { toast('확정된 부서의 요구 내역이에요. 예산요구서 탭에서 확정을 취소한 뒤 지우세요.'); return; }
+      const idx = state.revenue.indexOf(r);
+      if (r.dept && isLocked(r.dept)) { toast('확정된 부서의 요구 내역이에요. 예산요구서 탭에서 확정을 취소한 뒤 지우세요.'); return; }
       const [removed] = state.revenue.splice(idx, 1); save(); renderRevenue();
       toast('세입 행 삭제', { label: '되돌리기', fn: () => { state.revenue.splice(idx, 0, removed); save(); renderRevenue(); } });
     });
-    $('#btn-add-rev').onclick = () => { state.revenue.push({ id: uid(), code: '', basis: '', formula: '', prev: 0, dept: '' }); save(); renderRevenue(); };
+    $('#btn-add-rev').onclick = () => { state.revenue.push({ id: uid(), code: '', basis: '', formula: '', prev: 0, dept: '', tab: revTab }); save(); renderRevenue(); };
   }
 
   /* ================= ⑤ 세출 ================= */
@@ -1713,7 +1748,7 @@
       const ids = new Set(h.revenue.map((x) => x.id));
       state.revenue = state.revenue.filter((r) => !r.onlineId || ids.has(r.onlineId));
       h.revenue.forEach((x) => {
-        const f = { code: byName[String(x.name || '').replace(/\s/g, '')] || '', basis: [x.basis || x.name, x.sub ? '(' + x.sub + ')' : ''].filter(Boolean).join(' '), formula: x.formula || '', onlineId: x.id, tab: x.tab || '' };
+        const f = { code: byName[String(x.name || '').replace(/\s/g, '')] || '', basis: [x.basis || x.name, x.sub ? '(' + x.sub + ')' : ''].filter(Boolean).join(' '), formula: x.formula || '', onlineId: x.id, tab: x.tab || '', name: x.name || '' };
         const cur = state.revenue.find((r) => r.onlineId === x.id);
         if (cur) Object.assign(cur, f); else state.revenue.push(Object.assign({ id: uid(), prev: +x.prev || 0, dept: '', src: 'online' }, f));
         nr++;

@@ -10,7 +10,7 @@
 <script>/* 테마: 화면이 그려지기 전에 정해서 깜빡임 없이 */(function(){try{var t=localStorage.getItem('honam-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();</script>
 <script src="data/firebase-config.js?v=2"></script>
 <script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honam-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
-<link rel="stylesheet" href="css/style.css?v=31">
+<link rel="stylesheet" href="css/style.css?v=32">
 </head>
 <body>
 <div class="app">
@@ -90,11 +90,9 @@
 <!-- 세입 -->
 <section class="tab-panel" id="tab-revenue">
   <div class="page-head">
-    <div><h2>세입 예산</h2><p class="hint">사립학교에서 쓰는 과목만 보여요. 산출식에 <code>30,000원×339명×2회</code>처럼 쓰면 금액이 계산됩니다.</p></div>
-    <div class="actions">
-      <button class="btn primary" id="btn-add-rev">+ 세입 행</button>
-    </div>
+    <div><h2>세입 예산</h2><p class="hint">에듀파인 <b>세입예산관리</b> 화면과 같은 탭, 같은 칸이에요. 탭마다 줄 순서대로 <b>복사</b>를 눌러 에듀파인에 붙이면 됩니다.</p></div>
   </div>
+  <div class="rev-sum" id="rev-sum"></div>
   <details class="card fold" id="bo-fold">
     <summary><b>학교기본운영비 계산</b><span class="muted small" id="bo-fold-sum"></span><span class="fold-more" data-open="접기">계산 보기</span></summary>
 
@@ -113,7 +111,11 @@
     </div>
   </div>
   </details>
-  <div class="card table-card"><div class="table-wrap"><table class="grid edit" id="rev-table"></table></div></div>
+  <div class="rev-tabs" id="rev-tabs" role="tablist" aria-label="세입 구분"></div>
+  <div class="card table-card rev-card">
+    <div class="rev-list-head"><b id="rev-list-title"></b><span class="muted small">(단위: 원)</span><button class="btn small" id="btn-add-rev">+ 줄 추가</button></div>
+    <div class="table-wrap"><table class="grid edit" id="rev-table"></table></div>
+  </div>
 </section>
 
 <!-- 세출 -->
@@ -226,9 +228,9 @@
 <script src="js/prevbudget.js?v=21"></script>
 <script src="js/reqform.js?v=19"></script>
 <script src="data/check-rules.js?v=3"></script>
-<script src="js/version.js?v=66"></script>
+<script src="js/version.js?v=67"></script>
 <script src="js/combo.js?v=1"></script>
-<script src="js/app.js?v=48"></script>
+<script src="js/app.js?v=49"></script>
 <script src="js/req/store.js?v=6"></script>
 <script src="js/gate.js?v=6"></script>
 </body>
