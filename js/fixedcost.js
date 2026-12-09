@@ -178,7 +178,7 @@
       const hit = simple ? prev.find((x) => { const a = core(x.label); const nk = nc; return a.length >= 4 && nk.length >= 4 && (a.indexOf(nk.slice(0, 4)) >= 0 || nk.indexOf(a.slice(0, 4)) >= 0); }) : null;
       const key = 'c:' + (c.no || i) + ':' + sp(c.name); const part = up(c.part * (1 + o.contract / 100));
       const L = { key, g: cg.g, name: c.name, label: c.name, last: Math.round(c.annual), cur: null, src: 'contract', no: c.no, offDefault: !!cg.off || !!dup || simple, warn: cg.why || (dup ? '같은 이름이 두 번 들어 있어요. 하나만 남길지 확인하세요' : hit ? '지출 목록의 \'' + hit.label + '\' 줄과 같은 돈으로 보여 꺼 두었어요' : simple ? '지난 지출 목록에서 못 찾았어요. 새로 생긴 계약이면 켜세요' : ''),
-        fill: { price: part, qty: 1, qtyU: '식', cnt: c.times, cntU: c.times === 12 ? '월' : '회' },
+        fill: c.times === 1 ? shape(c.name, c.part * (1 + o.contract / 100), 1) : { price: part, qty: 1, qtyU: /비데|정수기|공기청정기/.test(sp(c.name)) ? '대' : '식', cnt: c.times, cntU: c.times === 12 ? '월' : '회' },
         how: '계약 ' + Math.round(c.part).toLocaleString('ko-KR') + '원 × ' + c.times + (c.times === 12 ? '월' : '회') + (o.contract ? ' × 물가 ' + o.contract + '%' : '') };
       lines.push(L);
     });
