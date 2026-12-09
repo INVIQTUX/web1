@@ -219,6 +219,7 @@
   }
   const checkNewer = () => { try { adoptNewer(localStorage.getItem(STORE_KEY)); } catch (e) { /* 무시 */ } };
   function save() {
+    try { syncFundRev(); } catch (e) { /* 무시 */ }
     recordHistory();
     dirty = true;
     $('#save-state').textContent = '저장 중…';
@@ -254,6 +255,58 @@
     state.revenue.forEach((r) => set.add(revFund(r)));
     state.expense.forEach((e) => e.fund && set.add(e.fund));
     return Array.from(set);
+  }
+  /* ---------------- 재원 구분(정산재원) ----------------
+   * 사업관리카드의 '정산재원' 칸에 금액이 있는 세부항목은 목적사업비나 수익자부담금으로 봐요(사용자 기준).
+   * 그 줄들의 합계만큼 세입 줄을 자동으로 만들어 두 번 넣지 않게 해요. */
+  const FEE_WORDS = [[/수학여행|수련|현장체험/, 'B120301'], [/졸업앨범/, 'B120601'], [/우유/, 'B120102'], [/급식/, 'B120101']];
+  const revNameOf = (code) => { const g = guide.revenue.find((x) => x.code === code); return g ? g.name : ''; };
+  /** 정산재원인 줄의 재원 이름: 이름에 수학여행·급식 같은 말이 있으면 수익자부담, 아니면 목적사업비 */
+  function settleFundOf(e) {
+    const t = (e.s || '') + ' ' + (e.item || '');
+    const hit = FEE_WORDS.find(([re, code]) => re.test(t) && revNameOf(code));
+    return hit ? '수익자부담:' + revNameOf(hit[1]) : '목적사업비';
+  }
+  const fundCode = (f) => { if (f === '목적사업비') return 'A310203'; if (f === '인건비재정결함보조금') return 'A310201'; const m = /^수익자부담:(.+)$/.exec(f || ''); const g = m && guide.revenue.find((x) => /^B12/.test(x.code) && x.name === m[1]); return g ? g.code : ''; };
+  const fundKey = (s, item) => pbKey(s) + '|' + pbKey(item);
+  /** 재원 구분표(state.fundMap)에 따라 세출 줄의 재원을 정한다. onlyNew: 재원을 아직 안 정한(일반재원) 줄만 */
+  function applyFundMap(rows) {
+    const fm = state.fundMap; const res = { n: 0, mixed: [] }; if (!fm) return res;
+    const seenMixed = {};
+    (rows || state.expense).forEach((e) => {
+      if (isLocked(e.dept) || e.alloc || (Array.isArray(e.allocX) && e.allocX.length)) return; // 통합교부사업비는 기본운영비(일반재원)
+      const x = fm[fundKey(e.s, e.item)]; if (!x || !x.settle) return;
+      if (x.general) { const k = fundKey(e.s, e.item); if (!seenMixed[k]) { seenMixed[k] = 1; res.mixed.push((e.s || '') + ' › ' + (e.item || '')); } return; }
+      if ((e.fund || '일반재원') !== '일반재원') return; // 이미 정한 재원은 그대로
+      e.fund = settleFundOf(e); res.n++;
+    });
+    return res;
+  }
+  /** 정산재원 세출 합계만큼 세입 줄을 맞춘다(자동 줄: src 'fund'). 저장할 때마다 불러요 */
+  function syncFundRev() {
+    if (!state.fundMap) return;
+    const sums = {}; state.expense.forEach((e) => { const f = e.fund || '일반재원'; if (f === '일반재원' || !fundCode(f)) return; sums[f] = (sums[f] || 0) + expCur(e); });
+    // 사용자가 직접 넣은 같은 재원의 세입 줄이 있으면 자동 줄을 만들지 않아요(두 번 잡히지 않게)
+    const manual = {}; state.revenue.forEach((r) => { if (r.src !== 'fund' && r.code) manual[revFund(r)] = 1; });
+    state.revenue = state.revenue.filter((r) => r.src !== 'fund' || (sums[r.fundKey] && !manual[r.fundKey]));
+    Object.keys(sums).forEach((f) => {
+      if (manual[f] || !sums[f]) return;
+      let r = state.revenue.find((x) => x.src === 'fund' && x.fundKey === f);
+      if (!r) { r = { id: uid(), code: fundCode(f), dept: '', basis: '', formula: '', prev: 0, src: 'fund', fundKey: f }; state.revenue.push(r); }
+      r.code = fundCode(f); r.basis = '세출의 ' + f.replace(/^수익자부담:/, '') + ' 줄 합계(자동)'; r.formula = fmt(sums[f]) + '원';
+    });
+  }
+  async function loadFundFile(f) {
+    if (!needXLSX()) return;
+    try {
+      const list = PB.parseFunds(XLSX, XLSX.read(await f.arrayBuffer(), { type: 'array' }));
+      if (!list) { toast('이 파일에는 "정산재원" 칸이 없어요. 에듀파인 부서별 사업관리카드(현액) 엑셀을 올려 주세요.'); return; }
+      const fm = {}; list.forEach((x) => { if (x.settle) fm[fundKey(x.s, x.item)] = { settle: 1, general: x.general ? 1 : 0 }; });
+      state.fundMap = fm;
+      const res = applyFundMap(); state.fundInfo = { at: new Date().toISOString(), n: res.n, mixed: res.mixed };
+      save(); renderAll();
+      toast('재원 구분: 세출 ' + res.n + '줄을 목적사업비·수익자부담으로 바꾸고, 그 합계만큼 세입 줄을 만들었어요.' + (res.mixed.length ? ' 정산재원과 일반재원이 섞인 세부항목 ' + res.mixed.length + '개는 그대로 뒀어요.' : ''));
+    } catch (err) { toast(err && err.message ? err.message : f.name + ' 파일을 읽지 못했어요.'); }
   }
   const boResult = () => basicOp(state.school, guide, state.allocs);
   const janFeb = janFebOf;
@@ -739,7 +792,9 @@
       '<button class="btn" data-prev="fill"' + (emptyPrev ? '' : ' disabled') + '>전년도 예산 채우기 (' + emptyPrev + ')</button>' +
       '<button class="btn primary" data-prev="make"' + (miss ? '' : ' disabled') + '>작년 항목으로 세출 행 만들기 (' + miss + ')</button>' +
       (made ? '<button class="btn ghost" data-prev="undo">만든 빈 행 지우기 (' + made + ')</button>' : '') +
-      upload + '<button class="btn ghost" data-prev="clear">자료 지우기</button></div>';
+      upload + '<label class="btn" title="에듀파인 부서별 사업관리카드(현액)의 정산재원 칸으로 목적사업비·수익자부담 줄을 가려내요">' + (state.fundMap ? '재원 구분 다시 올리기' : '재원 구분 파일 올리기') + '<input type="file" id="file-fund" accept=".xlsx,.xls" hidden></label>' +
+      '<button class="btn ghost" data-prev="clear">자료 지우기</button></div>' +
+      (state.fundInfo ? '<p class="muted small">재원 구분: 세출 ' + state.expense.filter((e) => (e.fund || '일반재원') !== '일반재원').length + '줄이 목적사업비·수익자부담이에요. 세입 탭에 그 합계 줄이 자동으로 있어요.' + (state.fundInfo.mixed && state.fundInfo.mixed.length ? ' 정산재원과 일반재원이 섞여 직접 나눠야 하는 세부항목: ' + esc(state.fundInfo.mixed.join(', ')) : '') + '</p>' : '');
   }
   async function loadPrevFile(f) {
     if (!needXLSX()) return;
@@ -860,7 +915,7 @@
   }
   function bindRequests() {
     $('#prev-card').addEventListener('click', (e) => { const b = e.target.closest('[data-prev]'); if (b) prevAction(b.dataset.prev); });
-    $('#prev-card').addEventListener('change', (e) => { if (e.target.id === 'file-prev' && e.target.files[0]) { loadPrevFile(e.target.files[0]); e.target.value = ''; } });
+    $('#prev-card').addEventListener('change', (e) => { if (e.target.id === 'file-prev' && e.target.files[0]) { loadPrevFile(e.target.files[0]); e.target.value = ''; } if (e.target.id === 'file-fund' && e.target.files[0]) { loadFundFile(e.target.files[0]); e.target.value = ''; } });
     $('#req-cards').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-act]'); if (!b) return;
       const name = b.closest('[data-dept]').dataset.dept;
@@ -1304,7 +1359,7 @@
     const out = []; const rt = revTotal(); const et = expTotal(); const stageName = state.stage === 'adj' ? '조정액' : '요구액';
     if (!state.revenue.length) out.push({ lv: 'warn', msg: '세입이 비어 있어요.' });
     if (!state.expense.length) out.push({ lv: 'warn', msg: '세출이 비어 있어요.' });
-    if (rt !== et) out.push({ go: 'expense', lv: 'bad', msg: '세입(' + fmt(rt) + '원)과 세출 ' + stageName + '(' + fmt(et) + '원)이 달라요. 차액 ' + fmt(rt - et) + '원' + (rt > et ? '을 더 편성하거나 예비비로 두세요.' : '만큼 세출을 줄이세요.') });
+    if (rt !== et) out.push({ go: 'expense', lv: 'bad', msg: '세입(' + fmt(rt) + '원)과 세출 ' + stageName + '(' + fmt(et) + '원)이 달라요. 차액 ' + fmt(rt - et) + '원' + (rt > et ? '을 더 편성하거나 예비비로 두세요.' : '만큼 세출을 줄이거나, 빠진 세입(인건비 보조금·목적사업비·수익자부담금)이 없는지 보세요.') });
     else if (rt) out.push({ lv: 'ok', msg: '세입과 세출 ' + stageName + '이 ' + fmt(rt) + '원으로 같아요.' });
     const fr = {}; const fe = {};
     state.revenue.forEach((r) => { const f = revFund(r); fr[f] = (fr[f] || 0) + revAmount(r); });
@@ -1541,7 +1596,7 @@
       if (x.alloc) f.alloc = x.alloc;
       f.allocX = Array.isArray(x.allocX) ? x.allocX : [];
       if (x.price != null) Object.assign(f, { price: x.price, qty: x.qty, qtyU: x.qtyU || '', cnt: x.cnt, cntU: x.cntU || '회' });
-      if (cur) { Object.assign(cur, f); nu++; } else { if (isLocked(x.dept)) { nl++; return; } state.expense.push(newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' }))); na++; }
+      if (cur) { Object.assign(cur, f); nu++; } else { if (isLocked(x.dept)) { nl++; return; } const ne = newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' })); state.expense.push(ne); applyFundMap([ne]); na++; }
     });
     // 온라인 요구서에서 이미 부서 줄에 연결한 통합교부 사업: 세출 탭에 남아 있던 한 줄짜리는 뺀다(두면 이중으로 잡힘)
     const linkedAlloc = new Set(); h.rows.forEach((x) => { if (x.alloc) linkedAlloc.add(x.alloc); (Array.isArray(x.allocX) ? x.allocX : []).forEach((n) => linkedAlloc.add(n)); });

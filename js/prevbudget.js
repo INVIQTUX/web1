@@ -148,5 +148,27 @@
     return { type: 'spec', title: title || '세출예산명세서', kind: clean(kind), items, total: total != null ? Math.round(total * mult) : sum, loadedAt: new Date().toISOString() };
   }
 
-  root.PrevBudget = { parse, setBasis, key, stripNo };
+  /** 부서별 사업관리카드(현액)의 '정산재원'·'일반재원' 칸 읽기 → 세부항목마다 [{s, item, settle, general}]
+   *  정산재원에 금액이 있으면 목적사업비·수익자부담금처럼 따로 맞춰야 하는 돈이에요. 칸이 없는 파일이면 null */
+  function parseFunds(X, wb) {
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+    const found = cardHeader(rows); if (!found) return null;
+    const hd = rows[found.row].map((c) => clean(c).replace(/\s/g, ''));
+    const cs = hd.findIndex((c) => /^정산재원$/.test(c)); const cg = hd.findIndex((c) => /^일반재원$/.test(c));
+    if (cs < 0) return null;
+    const { h } = found; const out = []; let cur = null; let s = '';
+    rows.slice(found.row + 1).forEach((raw) => {
+      const r = raw.map(clean);
+      if (r.some((c) => SUBTOTAL.test(c))) return;
+      if (r[h.s]) s = stripNo(r[h.s]);
+      if (r[h.item]) { cur = { s, item: stripNo(r[h.item]), settle: 0, general: 0 }; out.push(cur); }
+      if (!cur || !r[h.cost]) return;
+      // 합친 칸이면 첫 줄에만, 아니면 줄마다 금액이 있어요. 어느 쪽이든 더하면 세부항목 합계
+      cur.settle += Math.round(num(raw[cs]) || 0); if (cg >= 0) cur.general += Math.round(num(raw[cg]) || 0);
+    });
+    return out.filter((x) => x.s && x.item);
+  }
+
+  root.PrevBudget = { parse, parseFunds, setBasis, key, stripNo };
 })(typeof window !== 'undefined' ? window : globalThis);
