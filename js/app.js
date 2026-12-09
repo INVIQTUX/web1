@@ -196,14 +196,36 @@
   const redo = () => travel(hist.redo, hist.undo, ['다시 실행했어요.', '다시 실행할 내용이 없어요.']);
 
   let saveTimer = null;
+  let dirty = false; // 아직 브라우저에 적지 않은 변경이 있는지
+  /** 지금 바로 브라우저에 적는다 */
+  function writeNow() {
+    state.savedAt = new Date().toISOString();
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    dirty = false;
+  }
+  /** 다른 탭(창)이 더 새로 저장했으면 그 값을 받아들인다. 이 탭의 예전 화면이 새 값을 덮어쓰지 않게 하려는 것 */
+  function adoptNewer(raw, quiet) {
+    if (dirty) return false; // 이 탭에서 방금 고친 내용이 있으면 그대로 둔다
+    let s; try { s = JSON.parse(raw); } catch (e) { return false; }
+    if (!s || s.v !== 1 || !s.savedAt || s.savedAt === state.savedAt) return false;
+    if (state.savedAt && s.savedAt < state.savedAt) return false;
+    if (pickGuide(s.year) !== guide) { location.reload(); return true; }
+    const keepSel = state.selStep;
+    state = migrate(s); if (!state.selStep) state.selStep = keepSel;
+    hist.last = snap(); hist.undo = []; hist.redo = []; updateUndoButtons();
+    renderAll();
+    if (!quiet) toast('다른 창에서 바꾼 내용을 불러왔어요.');
+    return true;
+  }
+  const checkNewer = () => { try { adoptNewer(localStorage.getItem(STORE_KEY)); } catch (e) { /* 무시 */ } };
   function save() {
     recordHistory();
+    dirty = true;
     $('#save-state').textContent = '저장 중…';
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      state.savedAt = new Date().toISOString();
       try {
-        localStorage.setItem(STORE_KEY, JSON.stringify(state));
+        writeNow();
         $('#save-state').textContent = '자동 저장됨 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
       } catch (e) { $('#save-state').textContent = '브라우저 저장 불가 · 작업파일로 저장하세요'; }
     }, 350);
@@ -734,7 +756,7 @@
       // 온라인 요구서(같은 탭 안)에도 바로 넣어요: 부서별 창이 비어 있지 않게
       const fr = document.getElementById('req-frame');
       const online = fr && fr.src && !document.getElementById('req-online').hidden;
-      if (online) { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); fr.contentWindow.postMessage({ rq: 'seed', made }, location.origin); } catch (er) { /* 무시 */ } }
+      if (online) { try { clearTimeout(saveTimer); writeNow(); fr.contentWindow.postMessage({ rq: 'seed', made }, location.origin); } catch (er) { /* 무시 */ } }
       if (!online) toast((state.prevBudget.type === 'card' ? '사업관리카드(' + state.prevBudget.kind + ')를' : state.prevBudget.type === 'detail' ? '예산내역(' + state.prevBudget.kind + ')을' : '작년 예산서를') + ' 읽어 세출 ' + made + '행을 만들었어요' + (filled ? ' · 전년도 ' + filled + '칸 채움' : '') + '. 작년 합계 ' + fmt(state.prevBudget.total) + '원', made || filled ? { label: '되돌리기', fn: undo } : null);
     } catch (err) { toast(err && err.message ? err.message : f.name + ' 파일을 읽지 못했어요.'); }
   }
@@ -1403,6 +1425,12 @@
       const el = e.target; const k = el.dataset.k; if (!k) return; let v = el.value;
       if (['classes', 'students', 'area', 'staff', 'committee', 'committeeQuota', 'secretary', 'priceFactor', 'roundUnit'].includes(k)) v = +v || 0;
       if (['wage', 'safety', 'utility'].includes(k)) { v = +String(v).replace(/[^\d]/g, '') || 0; el.value = fmt(v); }
+      // 교육청 현황표와 맞던 값을 바꾸면 한 번 물어봐요 (실수로 바뀌어 금액이 달라지는 일을 막으려는 것)
+      const ref = window.SCHOOL_DEFAULT['ref' + guide.year];
+      if (ref && ['classes', 'students', 'area', 'wage', 'safety', 'utility', 'priceFactor'].includes(k) && v !== state.school[k] && boResult().transfer === ref.transfer) {
+        const after = basicOp(Object.assign({}, state.school, { [k]: v }), guide, state.allocs).transfer; const d = after - ref.transfer;
+        if (d && !confirm('지금은 교육청 ' + guide.year + ' 현황표(' + fmt(ref.transfer) + '원)와 딱 맞아요.\n이 값을 바꾸면 학교기본운영비가 현황표보다 ' + fmt(Math.abs(d)) + '원 ' + (d > 0 ? '많아져요' : '적어져요') + '.\n\n그래도 바꿀까요?')) { renderSettings(); return; }
+      }
       state.school[k] = v; save(); renderHeader();
     });
   }
@@ -1615,7 +1643,7 @@
     $('#year-select').addEventListener('change', (e) => {
       state.year = +e.target.value;
       if (pickGuide(state.year) !== guide) { // 다른 학년도 지침으로 바꿔야 하면 저장 후 다시 연다
-        try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (err) { /* 무시 */ }
+        try { clearTimeout(saveTimer); writeNow(); } catch (err) { /* 무시 */ }
         location.reload(); return;
       }
       save(); renderAll();
@@ -1625,7 +1653,7 @@
       const f = e.target.files[0]; if (!f) return;
       try {
         const s = JSON.parse(await f.text()); if (s.v !== 1) throw new Error(); state = migrate(s);
-        if (pickGuide(state.year) !== guide) { localStorage.setItem(STORE_KEY, JSON.stringify(state)); location.reload(); return; }
+        if (pickGuide(state.year) !== guide) { clearTimeout(saveTimer); writeNow(); location.reload(); return; }
         save(); renderAll(); toast('작업파일을 불러왔어요.');
       } catch (err) { toast('이 도우미의 작업파일이 아니에요.'); }
       e.target.value = '';
@@ -1647,7 +1675,11 @@
     $('#doc-close').onclick = closeDoc; $('#doc-hwpx').onclick = downloadHwpx; $('#doc-print').onclick = printDoc;
     $('#doc-modal').addEventListener('click', (e) => { if (e.target.id === 'doc-modal') closeDoc(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#doc-modal').hidden) closeDoc(); });
-    window.addEventListener('beforeunload', () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* 무시 */ } });
+    // 고친 내용이 남아 있을 때만 적어요. (예전 화면을 닫으면서 다른 창의 새 값을 덮어쓰던 문제)
+    window.addEventListener('beforeunload', () => { if (!dirty) return; try { clearTimeout(saveTimer); writeNow(); } catch (e) { /* 무시 */ } });
+    window.addEventListener('storage', (e) => { if (e.key === STORE_KEY && e.newValue) adoptNewer(e.newValue); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewer(); });
+    window.addEventListener('focus', checkNewer);
     let t = location.hash.slice(1);
     if (!renders[t]) { try { t = sessionStorage.getItem('honam-tab') || 'progress'; } catch (e) { t = 'progress'; } }
     history.replaceState(null, '', '#' + t);
@@ -1663,7 +1695,7 @@
       if (e.data.rq === 'set-depts') {
         const map = {}; Object.entries(e.data.map || {}).forEach(([k, v]) => (map[pbKey(k)] = v)); let n = 0;
         state.expense.forEach((x) => { const d = map[pbKey(x.s || x.item)]; if (d && !x.dept && !isLocked(d)) { x.dept = d; n++; } });
-        save(); try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (er) { /* 무시 */ }
+        save(); try { clearTimeout(saveTimer); writeNow(); } catch (er) { /* 무시 */ }
         if (curTab === 'expense') renderExpense();
         reply({ rq: 'depts-set', n });
       }
