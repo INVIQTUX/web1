@@ -48,7 +48,7 @@
   const prevB = (r) => (deferred(r) ? 0 : +r.prev || 0);
   const live = (r) => !r.deleted;
   const deptRows = (id) => st.rows.filter((r) => r.dept === id && live(r)).sort((a, b) => (a.order || 0) - (b.order || 0));
-  const myRows = () => (st.user ? st.rows.filter((r) => live(r) && r.owner === st.user.email) : []);
+  const myRows = () => (st.user ? st.rows.filter((r) => live(r) && r.dept !== 'rev' && r.owner === st.user.email) : []); // 세입은 편성 도우미의 세입 탭에서만 넣어요
   const statusOf = (id) => (st.status[id] && st.status[id].state) || 'draft';
   const prevCosts = () => (st.config && st.config.prevCosts) || [];
   /* 통합교부사업비: 사업마다 교육청이 정해 준 돈(배부액). 줄에 alloc(사업 이름)을 달아 두면 소계 옆에서 배부액과 맞는지 보여요 */
@@ -224,6 +224,31 @@
       pushHist({ label: '표준 산출식(' + changes.length + '줄)', rows: changes });
       toast(changes.length + '줄의 산출식을 단가 × 수량 × 횟수로 나눴어요. 금액은 그대로예요.');
       renderStd();
+    } catch (e) { fail(e); }
+  }
+  /** 편성 도우미 세입 탭에서 고친 세입 줄을 저장해요(세입 자료는 요구서 저장소 한 곳에만 있어요) */
+  async function revFromAdmin(m) {
+    try {
+      if (m.rq === 'rev-add') {
+        const tab = C.REV_TABS.includes(m.tab) ? m.tab : '일반'; const ti = C.REV_TABS.indexOf(tab);
+        const last = deptRows(REV).filter((r) => (r.s || '') === tab).reduce((a, r) => Math.max(a, +r.order || 0), (ti + 1) * 1000000);
+        await store.addRows(st.year, [{ dept: REV, s: tab, g: null, owner: defaultOwner(REV, null), item: '', basis: '', price: 0, qty: 1, qtyU: '교', cnt: 1, cntU: '회', cost: '', costAuto: false, prev: 0, deleted: false, order: last + 1024 }]);
+      } else {
+        const r = st.rows.find((x) => x.id === m.id && x.dept === REV && live(x)); if (!r) return;
+        let q = {};
+        if (m.rq === 'rev-del') q = { deleted: true };
+        else {
+          const p = m.patch || {};
+          if ('item' in p) q.item = String(p.item || '');
+          if ('basis' in p) q.basis = String(p.basis || '');
+          if ('formula' in p) { const sp = C.splitFormula(p.formula); if (!sp) { toast('산출식을 읽지 못했어요. 500,000원×1교 처럼 단가×수량(×횟수)으로 적어 주세요.'); lastSync = ''; queueSync(); return; } Object.assign(q, { price: sp.price, qty: sp.qty, qtyU: sp.qtyU || '교', cnt: sp.cnt, cntU: sp.cntU || '회' }); }
+        }
+        const before = pick(r, Object.keys(q));
+        await store.updateRows(st.year, [[r.id, q]]); Object.assign(r, q);
+        pushHist({ label: m.rq === 'rev-del' ? '세입 줄 지움' : '세입 줄 고침', rows: [[r.id, before, q]] });
+        if (m.rq === 'rev-del') toast('세입 줄을 지웠어요.', { label: '되돌리기', fn: undoOp });
+      }
+      clearTimeout(syncT); syncT = setTimeout(() => sendToAdmin(true), 300);
     } catch (e) { fail(e); }
   }
   /** 편성 도우미의 '인건비 검산'에서 보낸 금액을 인건비 줄에 채워요(단가·수량·횟수만 바꿈, 되돌릴 수 있음) */
@@ -556,7 +581,7 @@
     const dot = (id) => { const s = statusOf(id); return s === 'confirmed' ? '<i class="dot ok"></i>' : s === 'submitted' ? '<i class="dot warn"></i>' : ''; };
     const unread = (id) => (st.unread[id] ? '<em class="badge">' + st.unread[id] + '</em>' : '');
     const nMe = myRows().length;
-    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') + tab(ALLR, '모든 줄') : '') + (st.mid || (st.admin && (cap().depts || []).length) ? tab('mid', '조정') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.filter((id) => !st.mid || id === st.view || !(cap().depts || []).includes(id)).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
+    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') + tab(ALLR, '모든 줄') : '') + (st.mid || (st.admin && (cap().depts || []).length) ? tab('mid', '조정') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.filter((id) => id !== REV && (!st.mid || id === st.view || !(cap().depts || []).includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
   }
   function renderView() {
     if (!st.config || !st.user) return;
@@ -1332,7 +1357,7 @@
     renderPeople(list); renderAllocs();
     const who2 = (ps) => ps.length ? '<span title="' + esc(ps.map((x) => (x.name || '') + ' ' + x.email).join('\n')) + '">' + esc(ps.slice(0, 2).map((x) => x.name || x.email.split('@')[0]).join(', ')) + (ps.length > 2 ? ' 외 ' + (ps.length - 2) : '') + '</span>' : '<a class="pill need" href="#admin" data-stop="1">미지정</a>';
     $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th>담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
-      list.concat(depts().filter((d) => d.id === REV).map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; })).map((x) => {
+      list.concat(depts().filter((d) => false && d.id === REV).map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; })).map((x) => {
         const last = x.rows.map((r) => r.updatedAt || '').sort().slice(-1)[0];
         const lastBy = last ? (x.rows.find((r) => r.updatedAt === last) || {}).updatedBy : '';
         const who = lastBy ? (st.allowList.find((a) => a.email === lastBy) || {}).name || lastBy : '';
@@ -1449,6 +1474,7 @@
     if (e.data.rq === 'seed' && st.admin) { const go = () => seedFromAdmin(false, true); if (st.ready) go(); else seedQueued = go; }
     if (e.data.rq === 'goto' && !st.ready) { gotoQueued = e.data; return; }
     if (e.data.rq === 'goto' && st.admin) { const ids = Array.isArray(e.data.ids) ? e.data.ids.filter((x) => st.rows.some((r) => r.id === x && live(r))) : []; st.focusIds = ids.length ? { ids: new Set(ids), label: String(e.data.label || '') } : null; if (e.data.dept) { const d = depts().find((x) => x.name === e.data.dept || x.id === e.data.dept); if (d) { go(d.id); return; } } if (e.data.view === 'all') { go('all'); return; } if (st.view === ALLR) renderView(); else go(ALLR); }
+    if (/^rev-(set|add|del)$/.test(e.data.rq || '') && st.admin && st.ready) revFromAdmin(e.data);
     if (e.data.rq === 'payfill' && st.admin && st.ready && Array.isArray(e.data.rows)) payFill(e.data.rows);
     if (e.data.rq === 'depts-set' && pendingDepts) { const f = pendingDepts; pendingDepts = null; f(); }
   });

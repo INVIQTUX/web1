@@ -1142,7 +1142,15 @@
   const revName = (r) => { const m = revByCode[r.code]; return m ? m.name : (r.name || ''); };
   /** 에듀파인 산출식 칸에 그대로 붙일 글자 (× 대신 *, 끝에 =) */
   const eduF = (r) => { const f = String(r.formula || '').replace(/\s/g, '').replace(/[×xX]/g, '*').replace(/=+$/, ''); return f ? f + '=' : ''; };
-  const revFixed = (r) => r.src === 'online' || r.src === 'fund';
+  const revFixed = (r) => r.src === 'fund';
+  /** 요구서(온라인)에 저장되는 세입 줄을 고치기: 세입 탭에서 고친 값을 그대로 보내요(자료는 한 곳에만) */
+  function revSend(msg) {
+    const fr = document.getElementById('req-frame');
+    if (window.ReqEmbed && fr && fr.dataset.ready !== '1') { try { window.ReqEmbed.show(state.year); } catch (er) { /* 무시 */ } }
+    const send = () => { try { fr.contentWindow.postMessage(msg, location.origin); } catch (er) { /* 무시 */ } };
+    if (!fr) { toast('온라인 요구서에 연결되지 않아 저장하지 못했어요.'); return; }
+    if (fr.dataset.ready === '1') send(); else { let n = 0; const t = setInterval(() => { if (fr.dataset.ready === '1' || ++n > 60) { clearInterval(t); if (fr.dataset.ready === '1') send(); else toast('온라인 요구서가 아직 열리지 않아 저장하지 못했어요. 잠시 뒤 다시 해 주세요.'); } }, 250); }
+  }
   function paintRevSum() {
     const rt = revTotal(); const et = expTotal(); const d = rt - et;
     $('#rev-sum').innerHTML = '<div><span>세입예산</span><b>' + fmt(rt) + '</b></div><div><span>세출예산</span><b>' + fmt(et) + '</b></div>' +
@@ -1155,6 +1163,8 @@
     renderBasicOp();
     const bo = boResult(); const synced = state.revenue.some((r) => r.src === 'basicop');
     $('#bo-fold-sum').innerHTML = '전출액 <b>' + fmt(bo.transfer) + '</b>원 · ' + (synced ? '세입에 반영됨' : '<span class="bad-text">아직 세입에 없음</span>');
+    const ae = document.activeElement; const keep = ae && ae.closest && ae.closest('#rev-table tr[data-id]') ? { id: ae.closest('tr').dataset.id, k: ae.dataset.k, a: ae.selectionStart, b: ae.selectionEnd } : null;
+    if (keep) setTimeout(() => { const el = $('#rev-table tr[data-id="' + keep.id + '"] [data-k="' + keep.k + '"]'); if (el && document.activeElement !== el) { el.focus(); try { el.setSelectionRange(keep.a, keep.b); } catch (er) { /* select 등 */ } } }, 0);
     if (!revTab) revTab = REV_TABS.find((t) => state.revenue.some((r) => revTabOf(r) === t)) || REV_TABS[0];
     $('#rev-tabs').innerHTML = REV_TABS.map((t) => '<button data-rt="' + t + '"' + (t === revTab ? ' class="on"' : '') + '>' + t + '<em></em></button>').join('');
     const rows = state.revenue.filter((r) => revTabOf(r) === revTab);
@@ -1183,7 +1193,7 @@
           '<td><div class="rev-txt"><input data-k="basis" value="' + esc(r.basis) + '" placeholder="산출내역" title="' + esc(r.basis) + '">' + cp('basis', 1) + '</div></td>' +
           '<td><div class="rev-txt"><input data-k="formula" class="' + (bad ? 'invalid' : '') + '" value="' + esc(r.formula) + '" placeholder="30,000원×339명"' + (lock ? ' readonly' : '') + '>' + cp('formula', 1) + '</div></td>') +
       '<td class="num"><div class="amt" data-c="amt">' + fmt(amt) + '</div>' + prev + stale + '</td>' +
-      '<td class="rev-act">' + (r.src === 'online' ? '<button class="link" data-act="edit" title="예산요구서의 세입 칸에서 고쳐요">고치기 ›</button>' : r.src === 'fund' ? '' : '<button class="icon" data-act="del" title="삭제">×</button>') + '</td></tr>';
+      '<td class="rev-act">' + (r.src === 'fund' ? '' : '<button class="icon" data-act="del" title="삭제">×</button>') + '</td></tr>';
   }
   function bindRevenue() {
     const tbl = $('#rev-table');
@@ -1191,7 +1201,7 @@
     tbl.addEventListener('input', (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr || e.target.tagName === 'SELECT') return;
       const r = state.revenue.find((x) => x.id === tr.dataset.id); const k = e.target.dataset.k; if (!r || !k) return;
-      r[k] = e.target.value;
+      r[k] = e.target.value; if (r.src === 'online') r.dirty = true;
       if (k === 'formula') e.target.classList.toggle('invalid', !!r.formula && evalFormula(r.formula) == null);
       $('[data-c=amt]', tr).textContent = fmt(revAmount(r));
       save(); paintRevSum();
@@ -1199,8 +1209,13 @@
     tbl.addEventListener('change', (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr) return;
       const r = state.revenue.find((x) => x.id === tr.dataset.id);
-      if (e.target.dataset.k === 'code') { r.code = e.target.value; r.tab = revTab; save(); renderRevenue(); }
-      else if (e.target.dataset.k === 'formula') renderRevenue();
+      const k = e.target.dataset.k;
+      if (r.src === 'online' && r.onlineId) {
+        if (k === 'code') { r.code = e.target.value; const m = revByCode[r.code]; r.name = m ? m.name : ''; revSend({ rq: 'rev-set', id: r.onlineId, patch: { item: r.name } }); save(); renderRevenue(); return; }
+        if (k === 'basis' || k === 'formula') { delete r.dirty; revSend({ rq: 'rev-set', id: r.onlineId, patch: k === 'basis' ? { basis: r.basis } : { formula: r.formula } }); if (k === 'formula') renderRevenue(); return; }
+      }
+      if (k === 'code') { r.code = e.target.value; r.tab = revTab; save(); renderRevenue(); }
+      else if (k === 'formula') renderRevenue();
     });
     tbl.addEventListener('click', (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr) return;
@@ -1211,15 +1226,15 @@
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, () => toast('복사하지 못했어요. 글자를 끌어서 복사해 주세요.')); else toast('복사하지 못했어요. 글자를 끌어서 복사해 주세요.');
         return;
       }
-      if (e.target.dataset.act === 'edit') { openRows({ dept: 'rev' }); return; }
       if (e.target.dataset.act === 'rebo') { reflectBasicOp(tr.dataset.id); renderRevenue(); return; }
       if (e.target.dataset.act !== 'del') return;
       const idx = state.revenue.indexOf(r);
       if (r.dept && isLocked(r.dept)) { toast('확정된 부서의 요구 내역이에요. 예산요구서 탭에서 확정을 취소한 뒤 지우세요.'); return; }
       const [removed] = state.revenue.splice(idx, 1); save(); renderRevenue();
+      if (removed.src === 'online' && removed.onlineId) { revSend({ rq: 'rev-del', id: removed.onlineId }); return; }
       toast('세입 행 삭제', { label: '되돌리기', fn: () => { state.revenue.splice(idx, 0, removed); save(); renderRevenue(); } });
     });
-    $('#btn-add-rev').onclick = () => { state.revenue.push({ id: uid(), code: '', basis: '', formula: '', prev: 0, dept: '', tab: revTab }); save(); renderRevenue(); };
+    $('#btn-add-rev').onclick = () => { revSend({ rq: 'rev-add', tab: revTab }); };
   }
 
   /* ================= ⑤ 세출 ================= */
@@ -1831,7 +1846,7 @@
       h.revenue.forEach((x) => {
         const f = { code: byName[String(x.name || '').replace(/\s/g, '')] || '', basis: [x.basis || x.name, x.sub ? '(' + x.sub + ')' : ''].filter(Boolean).join(' '), formula: x.formula || '', onlineId: x.id, tab: x.tab || '', name: x.name || '' };
         const cur = state.revenue.find((r) => r.onlineId === x.id);
-        if (cur) Object.assign(cur, f); else state.revenue.push(Object.assign({ id: uid(), prev: +x.prev || 0, dept: '', src: 'online' }, f));
+        if (cur) { if (!cur.dirty) Object.assign(cur, f); } else state.revenue.push(Object.assign({ id: uid(), prev: +x.prev || 0, dept: '', src: 'online' }, f));
         nr++;
       });
     }
