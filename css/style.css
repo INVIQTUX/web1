@@ -787,3 +787,6 @@ tr.deferred td { opacity: .55; }
 tr.deferred td.num { opacity: 1; }
 tr.deferred [data-c="req"] { color: var(--muted, #8e8e93); text-decoration: line-through; text-decoration-color: rgba(142,142,147,.5); }
 .defer-tag { display: inline-block; margin-top: 2px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #b36b00; background: rgba(255,159,10,.16); white-space: nowrap; }
+
+tr.defer-sep td { padding: 10px 12px; font-size: 12.5px; background: rgba(255,159,10,.10); border-top: 2px solid rgba(255,159,10,.45); }
+tr.defer-sep b { color: #b36b00; margin-right: 4px; }
