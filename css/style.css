@@ -790,3 +790,6 @@ tr.deferred [data-c="req"] { color: var(--muted, #8e8e93); text-decoration: line
 
 tr.defer-sep td { padding: 10px 12px; font-size: 12.5px; background: rgba(255,159,10,.10); border-top: 2px solid rgba(255,159,10,.45); }
 tr.defer-sep b { color: #b36b00; margin-right: 4px; }
+
+.alloc-go { color: inherit; font-weight: inherit; text-align: left; padding: 0; }
+.alloc-go:hover { text-decoration: underline; color: var(--blue); }

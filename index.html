@@ -10,7 +10,7 @@
 <script>/* 테마: 화면이 그려지기 전에 정해서 깜빡임 없이 */(function(){try{var t=localStorage.getItem('honam-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();</script>
 <script src="data/firebase-config.js?v=2"></script>
 <script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honam-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
-<link rel="stylesheet" href="css/style.css?v=30">
+<link rel="stylesheet" href="css/style.css?v=31">
 </head>
 <body>
 <div class="app">
@@ -226,9 +226,9 @@
 <script src="js/prevbudget.js?v=21"></script>
 <script src="js/reqform.js?v=19"></script>
 <script src="data/check-rules.js?v=3"></script>
-<script src="js/version.js?v=64"></script>
+<script src="js/version.js?v=65"></script>
 <script src="js/combo.js?v=1"></script>
-<script src="js/app.js?v=46"></script>
+<script src="js/app.js?v=48"></script>
 <script src="js/req/store.js?v=6"></script>
 <script src="js/gate.js?v=6"></script>
 </body>

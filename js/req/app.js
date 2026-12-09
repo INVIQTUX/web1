@@ -1359,7 +1359,7 @@
     if (e.data.rq === 'toast-act' && toastActs[e.data.id]) { toastActs[e.data.id](); delete toastActs[e.data.id]; }
     if (e.data.rq === 'seed' && st.admin) { const go = () => seedFromAdmin(false, true); if (st.ready) go(); else seedQueued = go; }
     if (e.data.rq === 'goto' && !st.ready) { gotoQueued = e.data; return; }
-    if (e.data.rq === 'goto' && st.admin) { const ids = Array.isArray(e.data.ids) ? e.data.ids.filter((x) => st.rows.some((r) => r.id === x && live(r))) : []; st.focusIds = ids.length ? { ids: new Set(ids), label: String(e.data.label || '') } : null; if (e.data.dept) { const d = depts().find((x) => x.name === e.data.dept); if (d) { go(d.id); return; } } if (st.view === ALLR) renderView(); else go(ALLR); }
+    if (e.data.rq === 'goto' && st.admin) { const ids = Array.isArray(e.data.ids) ? e.data.ids.filter((x) => st.rows.some((r) => r.id === x && live(r))) : []; st.focusIds = ids.length ? { ids: new Set(ids), label: String(e.data.label || '') } : null; if (e.data.dept) { const d = depts().find((x) => x.name === e.data.dept); if (d) { go(d.id); return; } } if (e.data.view === 'all') { go('all'); return; } if (st.view === ALLR) renderView(); else go(ALLR); }
     if (e.data.rq === 'depts-set' && pendingDepts) { const f = pendingDepts; pendingDepts = null; f(); }
   });
 

@@ -73,9 +73,10 @@
   }
   // 운영비재정결함보조금 세입 행(기본운영비 계산값)의 산출내역·산출식. 다음해 1~2월분 = (기본운영비 소계 - 공제) × 2/12, 천원 미만 올림
   const janFebOf = (r) => Math.ceil(((r.subtotal - r.safety) * 2) / 12 / 1000 - 1e-9) * 1000;
-  function basicOpRevText(r) {
-    const jf = janFebOf(r);
-    return { basis: '학교기본운영비(' + AN + ' 포함) 3~12월분 + 다음해 1~2월분', formula: fmt(r.transfer - jf) + '원+' + fmt(jf) + '원' };
+  // due: 법인이 내는 법정부담금만큼 교육청이 덜 보내는 돈(세입의 법인법정부담금 줄 합계). 총액은 같고 재원만 나뉘어요
+  function basicOpRevText(r, due) {
+    const jf = janFebOf(r); due = +due || 0;
+    return { basis: '학교기본운영비(' + AN + ' 포함) 3~12월분 + 다음해 1~2월분' + (due ? ' (법인법정부담금 ' + fmt(due) + '원만큼 덜 받음)' : ''), formula: fmt(r.transfer - jf - due) + '원+' + fmt(jf) + '원' };
   }
   function migrate(s) {
     const d = defaultState();
@@ -220,6 +221,7 @@
   const checkNewer = () => { try { adoptNewer(localStorage.getItem(STORE_KEY)); } catch (e) { /* 무시 */ } };
   function save() {
     try { syncFundRev(); } catch (e) { /* 무시 */ }
+    try { syncCorpDue(); } catch (e) { /* 무시 */ }
     recordHistory();
     dirty = true;
     $('#save-state').textContent = '저장 중…';
@@ -292,6 +294,13 @@
       e.fund = settleFundOf(e); res.n++;
     });
     return res;
+  }
+  /** 법인법정부담금 세입 줄 합계: 이만큼 운영비재정결함보조금(기본운영비)이 덜 와요 */
+  const corpDue = () => sum(state.revenue.filter((r) => r.code === 'A410101'), revAmount);
+  /** 법인법정부담금이 바뀌면 기본운영비 세입 줄도 따라 고쳐요(계산값 그대로 쓰던 줄만). 두 번 넣지 않게 */
+  function syncCorpDue() {
+    const due = corpDue(); const t = boResult().transfer;
+    state.revenue.forEach((row) => { if (row.src !== 'basicop' || (+row.due || 0) === due) return; if (revAmount(row) !== t - (+row.due || 0)) return; Object.assign(row, basicOpRevText(boResult(), due)); row.due = due; });
   }
   /** 정산재원 세출 합계만큼 세입 줄을 맞춘다(자동 줄: src 'fund'). 저장할 때마다 불러요 */
   function syncFundRev() {
@@ -1036,9 +1045,9 @@
     let row = state.revenue.find((x) => x.src === 'basicop' && (!id || x.id === id));
     if (!row) { row = { id: uid(), code: 'A310202', basis: '', formula: '', prev: 0, dept: '행정실', src: 'basicop' }; state.revenue.unshift(row); }
     row.code = 'A310202';
-    Object.assign(row, basicOpRevText(r));
+    const due = corpDue(); Object.assign(row, basicOpRevText(r, due)); row.due = due;
     save();
-    toast('운영비재정결함보조금 ' + fmt(r.transfer) + '원을 세입에 반영했어요.');
+    toast('운영비재정결함보조금 ' + fmt(r.transfer - due) + '원을 세입에 반영했어요.' + (due ? ' (법인법정부담금 ' + fmt(due) + '원을 뺀 금액)' : ''));
   }
 
   /* ================= ④ 세입 ================= */
@@ -1064,7 +1073,7 @@
   function revRowHtml(r, i) {
     const m = revByCode[r.code]; const amt = revAmount(r); const bad = r.formula && evalFormula(r.formula) == null;
     const lock = r.dept && isLocked(r.dept);
-    const boT = r.src === 'basicop' ? boResult().transfer : null;
+    const boT = r.src === 'basicop' ? boResult().transfer - corpDue() : null;
     const stale = boT != null && amt !== boT ? '<div class="stale">기본운영비 계산값 ' + fmt(boT) + '원과 달라요 <button class="link" data-act="rebo">다시 반영</button></div>' : '';
     return '<tr data-id="' + r.id + '"' + (lock ? ' class="locked"' : '') + '><td class="muted">' + (i + 1) + '</td>' +
       '<td><select data-k="code">' + revOptions(r.code) + '</select>' + (m ? '<div class="crumb">' + esc([m.gwan, m.hang].map((x) => x.replace(/^\w+\s*/, '')).join(' › ')) + ' · ' + r.code + '</div>' : '') + '</td>' +
@@ -1517,7 +1526,7 @@
       '</tbody><tfoot><tr><td>합계</td><td class="num">' + fmt(sum(state.revenue, (r) => +r.prev)) + '</td><td class="num">' + fmt(rt) + '</td><td></td></tr></tfoot>';
     const linked = allocLinkedSums();
     $('#sum-alloc').innerHTML = '<thead><tr><th>' + AS + '</th><th class="num">교부(예정)액</th><th class="num">세출 편성액</th><th>상태</th></tr></thead><tbody>' +
-      state.allocs.map((a) => { const l = linked[a.name] || 0; const st = !l ? '<span class="pill warn">미편성</span>' : l < a.amount ? '<span class="pill warn">' + fmt(a.amount - l) + '원 증액 필요</span>' : l > a.amount ? '<span class="pill">자체재원 추가</span>' : '<span class="pill ok">일치</span>'; return '<tr><td>' + esc(a.name) + '</td><td class="num">' + fmt(a.amount) + '</td><td class="num">' + fmt(l) + '</td><td>' + st + '</td></tr>'; }).join('') + '</tbody>' +
+      state.allocs.map((a) => { const l = linked[a.name] || 0; const st = !l ? '<span class="pill warn">미편성</span>' : l < a.amount ? '<span class="pill warn">' + fmt(a.amount - l) + '원 증액 필요</span>' : l > a.amount ? '<span class="pill">자체재원 추가</span>' : '<span class="pill ok">일치</span>'; return '<tr><td><button class="link alloc-go" data-alloc-go="' + esc(a.name) + '" title="예산요구서에서 이 사업의 줄을 고쳐요">' + esc(a.name) + '</button></td><td class="num">' + fmt(a.amount) + '</td><td class="num">' + fmt(l) + '</td><td>' + st + ' <button class="btn small ghost" data-alloc-go="' + esc(a.name) + '">고치러 가기 ›</button></td></tr>'; }).join('') + '</tbody>' +
       (() => {
         if (!state.allocs.length) return '';
         const tA = sum(state.allocs, (x) => +x.amount || 0); const tL = sum(state.allocs, (x) => linked[x.name] || 0);
@@ -1834,6 +1843,11 @@
     $('#btn-rollover').onclick = rollover;
     $('#check-list').addEventListener('click', (e) => { const li = e.target.closest('[data-check]'); if (li) goCheck(+li.dataset.check); });
     $('#check-list').addEventListener('keydown', (e) => { const li = e.target.closest('[data-check]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); goCheck(+li.dataset.check); } });
+    $('#sum-alloc').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-alloc-go]'); if (!b) return; const n = b.dataset.allocGo;
+      const ids = state.expense.filter((x) => x.onlineId && (x.alloc === n || (Array.isArray(x.allocX) && x.allocX.includes(n)))).map((x) => x.onlineId);
+      if (ids.length) openRows({ ids, label: n }); else { openRows({ view: 'all' }); toast('"' + n + '"은(는) 아직 연결된 줄이 없어요. 전체 화면 아래 통합교부사업 표에서 부서 줄에 연결해 주세요.'); }
+    });
     $('#btn-print').onclick = () => { showTab('review'); setTimeout(() => window.print(), 100); };
     $('#btn-reset').onclick = () => { if (confirm('이 브라우저의 작업을 지우고 처음부터 시작할까요?')) { state = defaultState(); save(); renderAll(); toast('초기화했어요.'); } };
     $('#doc-close').onclick = closeDoc; $('#doc-hwpx').onclick = downloadHwpx; $('#doc-print').onclick = printDoc;
