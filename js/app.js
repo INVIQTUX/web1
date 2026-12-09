@@ -1517,7 +1517,7 @@
       '</tbody><tfoot><tr><td>합계</td><td class="num">' + fmt(sum(state.revenue, (r) => +r.prev)) + '</td><td class="num">' + fmt(rt) + '</td><td></td></tr></tfoot>';
     const linked = allocLinkedSums();
     $('#sum-alloc').innerHTML = '<thead><tr><th>' + AS + '</th><th class="num">교부(예정)액</th><th class="num">세출 편성액</th><th>상태</th></tr></thead><tbody>' +
-      state.allocs.map((a) => { const l = linked[a.name] || 0; const st = !l ? '<span class="pill warn">미편성</span>' : l < a.amount ? '<span class="pill warn">' + fmt(a.amount - l) + '원 증액 필요</span>' : l > a.amount ? '<span class="pill">자체재원 추가</span>' : '<span class="pill ok">일치</span>'; return '<tr><td>' + esc(a.name) + '</td><td class="num">' + fmt(a.amount) + '</td><td class="num">' + fmt(l) + '</td><td>' + st + '</td></tr>'; }).join('') + '</tbody>' +
+      state.allocs.map((a) => { const l = linked[a.name] || 0; const st = !l ? '<span class="pill warn">미편성</span>' : l < a.amount ? '<span class="pill warn">' + fmt(a.amount - l) + '원 증액 필요</span>' : l > a.amount ? '<span class="pill">자체재원 추가</span>' : '<span class="pill ok">일치</span>'; return '<tr><td><button class="link alloc-go" data-alloc-go="' + esc(a.name) + '" title="예산요구서에서 이 사업의 줄을 고쳐요">' + esc(a.name) + '</button></td><td class="num">' + fmt(a.amount) + '</td><td class="num">' + fmt(l) + '</td><td>' + st + ' <button class="btn small ghost" data-alloc-go="' + esc(a.name) + '">고치러 가기 ›</button></td></tr>'; }).join('') + '</tbody>' +
       (() => {
         if (!state.allocs.length) return '';
         const tA = sum(state.allocs, (x) => +x.amount || 0); const tL = sum(state.allocs, (x) => linked[x.name] || 0);
@@ -1834,6 +1834,11 @@
     $('#btn-rollover').onclick = rollover;
     $('#check-list').addEventListener('click', (e) => { const li = e.target.closest('[data-check]'); if (li) goCheck(+li.dataset.check); });
     $('#check-list').addEventListener('keydown', (e) => { const li = e.target.closest('[data-check]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); goCheck(+li.dataset.check); } });
+    $('#sum-alloc').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-alloc-go]'); if (!b) return; const n = b.dataset.allocGo;
+      const ids = state.expense.filter((x) => x.onlineId && (x.alloc === n || (Array.isArray(x.allocX) && x.allocX.includes(n)))).map((x) => x.onlineId);
+      if (ids.length) openRows({ ids, label: n }); else { openRows({ view: 'all' }); toast('"' + n + '"은(는) 아직 연결된 줄이 없어요. 전체 화면 아래 통합교부사업 표에서 부서 줄에 연결해 주세요.'); }
+    });
     $('#btn-print').onclick = () => { showTab('review'); setTimeout(() => window.print(), 100); };
     $('#btn-reset').onclick = () => { if (confirm('이 브라우저의 작업을 지우고 처음부터 시작할까요?')) { state = defaultState(); save(); renderAll(); toast('초기화했어요.'); } };
     $('#doc-close').onclick = closeDoc; $('#doc-hwpx').onclick = downloadHwpx; $('#doc-print').onclick = printDoc;
