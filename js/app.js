@@ -1491,12 +1491,25 @@
     const slots = []; state.expense.forEach((e, i) => { if (e.onlineId && seq[e.onlineId] != null) slots.push(i); });
     const sorted = slots.map((i) => state.expense[i]).sort((a, b) => seq[a.onlineId] - seq[b.onlineId]);
     slots.forEach((i, k) => (state.expense[i] = sorted[k]));
+    // 온라인 세입 칸 → 세입 탭 (같은 줄은 고치고, 온라인에서 없어진 줄은 뺀다)
+    let nr = 0;
+    if (Array.isArray(h.revenue)) {
+      const byName = {}; guide.revenue.forEach((g) => { byName[String(g.name).replace(/\s/g, '')] = g.code; });
+      const ids = new Set(h.revenue.map((x) => x.id));
+      state.revenue = state.revenue.filter((r) => !r.onlineId || ids.has(r.onlineId));
+      h.revenue.forEach((x) => {
+        const f = { code: byName[String(x.name || '').replace(/\s/g, '')] || '', basis: [x.basis || x.name, x.sub ? '(' + x.sub + ')' : ''].filter(Boolean).join(' '), formula: x.formula || '', onlineId: x.id, tab: x.tab || '' };
+        const cur = state.revenue.find((r) => r.onlineId === x.id);
+        if (cur) Object.assign(cur, f); else state.revenue.push(Object.assign({ id: uid(), prev: +x.prev || 0, dept: '', src: 'online' }, f));
+        nr++;
+      });
+    }
     (h.deleted || []).forEach((id) => { const e = state.expense.find((x) => x.id === id); if (e && !isLocked(e.dept)) { e.reqF = '0원'; e.memo = (e.memo ? e.memo + ' / ' : '') + '온라인 요구서에서 삭제'; } });
     const at = new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     Object.entries(h.status || {}).forEach(([name, s]) => { if (s === 'submitted' && statusOf(name) === 'draft') state.reqStatus[name] = { status: 'submitted', by: name, at }; if (s === 'confirmed' && statusOf(name) !== 'confirmed') state.reqStatus[name] = { status: 'confirmed', by: state.setup.officer || '행정실', at }; });
     (h.heads || []).forEach((x) => { const d = state.depts.find((y) => y.name === x.name); if (d && x.head) d.head = x.head; else if (!d && x.name) state.depts.push({ id: uid(), name: x.name, head: x.head || '' }); });
     save(); renderAll();
-    toast('온라인 요구서 반영: 수정 ' + nu + '행, 새 행 ' + na + '행' + (nl ? ', 확정 부서라 건너뜀 ' + nl + '행' : ''));
+    toast('온라인 요구서 반영: 수정 ' + nu + '행, 새 행 ' + na + '행' + (nr ? ', 세입 ' + nr + '행' : '') + (nl ? ', 확정 부서라 건너뜀 ' + nl + '행' : ''));
   }
 
   function saveFile(s, name) {

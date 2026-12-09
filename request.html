@@ -9,7 +9,7 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css?v=28">
-<link rel="stylesheet" href="css/request.css?v=33">
+<link rel="stylesheet" href="css/request.css?v=34">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -73,6 +73,8 @@
         <button class="btn" id="dv-mine" title="내가 담당자인 줄만 봐요">내 줄만</button>
         <button class="btn" id="dv-add" title="세부사업 박스를 하나 더 만들어요">+ 세부사업 추가</button>
         <button class="btn" id="dv-chat-btn" title="부서원끼리 의견을 나누는 대화방을 열고 닫아요">부서 대화방<em class="badge" id="dv-chat-badge" hidden></em></button>
+        <button class="btn" id="dv-rev-up" hidden title="에듀파인 세입예산관리에서 탭마다 [파일]로 내려받은 엑셀을 올리면 줄이 작년 값으로 채워져요 (여러 개 한꺼번에 가능)">에듀파인 목록 올리기</button><input type="file" id="dv-rev-file" accept=".xlsx,.xls" multiple hidden>
+        <button class="btn" id="dv-edu" hidden title="에듀파인 세입예산관리 화면의 줄 순서대로 산출식을 복사해요">에듀파인에 옮기기</button>
         <button class="btn" id="dv-print">인쇄</button>
         <button class="btn primary" id="dv-submit">제출하기</button>
         <button class="btn" id="dv-close" title="전체 현황으로 돌아가요 (Esc)">닫기 ×</button>
@@ -143,6 +145,14 @@
     <div class="rq-pv-body"><div id="pv-paper"></div></div>
   </div>
 </div>
+<div class="modal" id="edu-modal" hidden>
+  <div class="modal-card rq-edu-card">
+    <header><b>에듀파인에 옮기기</b> <span class="muted small" id="edu-count"></span><button class="btn ghost" id="edu-close">닫기</button></header>
+    <p class="muted small edu-how">K-에듀파인 › 예산관리 › 예산편성 › <b>세입예산관리</b>에서 같은 탭을 열고, 줄마다 <b>복사</b>를 눌러 그 줄의 <b>산출식</b> 칸에 붙여 넣으세요(Ctrl+V). 요구액은 에듀파인이 계산해요. 여기 금액과 같은지만 보면 돼요.</p>
+    <div class="rq-edu-body" id="edu-body"></div>
+  </div>
+</div>
+
 <div class="modal" id="dp-modal" hidden>
   <div class="modal-card rq-dp-card">
     <header><b>세부사업마다 부서 정하기</b> <span class="muted small" id="dp-count"></span>
@@ -155,6 +165,8 @@
 <div class="toast" id="toast" role="status"></div>
 
 <datalist id="dl-subs"></datalist>
+<datalist id="dl-revtabs"></datalist>
+<datalist id="dl-revcost"></datalist>
 <datalist id="dl-qty"></datalist>
 <datalist id="dl-cnt"></datalist>
 
@@ -162,9 +174,9 @@
 <script src="data/guide-jb-private-2027.js?v=16"></script>
 <script src="data/school-honam.js?v=16"></script>
 <script src="data/firebase-config.js?v=2"></script>
-<script src="js/req/core.js?v=7"></script>
+<script src="js/req/core.js?v=8"></script>
 <script src="js/req/store.js?v=6"></script>
-<script src="js/version.js?v=40"></script>
-<script src="js/req/app.js?v=26"></script>
+<script src="js/version.js?v=41"></script>
+<script src="js/req/app.js?v=27"></script>
 </body>
 </html>

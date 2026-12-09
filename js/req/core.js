@@ -53,6 +53,7 @@
   function splitFormula(text) {
     let s = String(text || '').trim();
     if (!s) return null;
+    s = s.replace(/\s*=\s*[\d,]*\s*원?\s*$/, ''); // 에듀파인 산출식 끝의 '=' (예: 30,000원*10명=)
     s = s.replace(/[＊xX✕]/g, '×').replace(/\*/g, '×');
     if (/[+＋()（）\[\]{}÷/]|[^\d]-|^-/.test(s)) return null;
     const parts = s.split('×').map((x) => x.trim()).filter(Boolean);
@@ -220,6 +221,37 @@
     return { rows: out, bad };
   }
 
+  /* ---------- 세입: 에듀파인 세입예산관리 화면의 탭과 산출식 ---------- */
+  const REV_TABS = ['교특전입금', '수익자부담금', '보조금및지원금', '일반', '법인/타학교전입금', '발전기금전입금', '기금전입금'];
+  // 세부사업까지 적는 탭(수익자부담금은 줄마다, 보조금및지원금은 아래 '세부사업 상세내용'에)
+  const REV_SUB_TABS = ['수익자부담금', '보조금및지원금'];
+  /** 에듀파인 산출식 칸에 그대로 붙일 글자: 5,000원*10명*100일=  (에듀파인이 쓰는 모양 그대로, 끝에 '=') */
+  function eduFormula(row) {
+    const p = num(row.price); const q = num(row.qty); const c = num(row.cnt);
+    if (p == null || q == null || c == null) return '';
+    const third = c === 1 && (!row.cntU || row.cntU === '회') ? '' : '*' + fmt(c) + (row.cntU || '');
+    return fmt(p) + '원*' + fmt(q) + (row.qtyU || '') + third + '=';
+  }
+  /** 에듀파인 세입예산관리에서 [파일]로 내려받은 목록(예: 일반예산목록.xlsx)을 읽어요.
+   *  aoa: 시트의 줄 배열. 돌려주는 값: { tab, rows: [{ sub, item, basis, prevF, prev }] } 또는 null */
+  function parseEduRevenue(aoa) {
+    const txt = (v) => String(v == null ? '' : v).replace(/^\*\s*/, '').trim();
+    const hi = (aoa || []).findIndex((r) => (r || []).some((v) => txt(v) === '원가통계비목'));
+    if (hi < 0) return null;
+    const title = txt(((aoa.find((r) => (r || []).some((v) => txt(v))) || []).find((v) => txt(v))) || '').replace(/\s/g, '').replace(/목록$/, '');
+    const tab = REV_TABS.find((t) => title.indexOf(t.replace(/\s/g, '')) === 0) || REV_TABS.find((t) => title.replace(/예산$/, '') === t) || title.replace(/예산$/, '');
+    const h = aoa[hi].map(txt); const col = (name) => h.findIndex((x) => x === name);
+    const cItem = col('원가통계비목'); const cBasis = col('산출내역'); const cSub = h.findIndex((x) => x === '세부사업');
+    let cPrev = col('전년 최종예산'); if (cPrev < 0) cPrev = col('전년 본예산');
+    const rows = [];
+    for (let i = hi + 1; i < aoa.length; i++) {
+      const r = aoa[i] || []; const item = txt(r[cItem]); if (!item || item === '원가통계비목') continue;
+      const prev = cPrev >= 0 ? Math.round(+String(r[cPrev + 1] == null ? 0 : r[cPrev + 1]).replace(/,/g, '') || 0) : 0;
+      rows.push({ sub: cSub >= 0 ? txt(r[cSub]) : '', item, basis: cBasis >= 0 ? txt(r[cBasis]) : '', prevF: cPrev >= 0 ? txt(r[cPrev]) : '', prev });
+    }
+    return { tab, rows };
+  }
+
   /* ---------- 인건비 종류(내 담당 화면의 묶음) ---------- */
   const PAY_KINDS = ['교원보수', '직원보수', '대체인건비', '교육공무직'];
   /** 세부사업·세부항목 이름으로 인건비 종류를 가려요. 인건비가 아니면 '' */
@@ -342,7 +374,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS };
+  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
