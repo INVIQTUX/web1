@@ -58,7 +58,7 @@
   function allocNote(name) {
     const a = allocOf(name); if (!a) return '';
     const u = allocUsed(name); const d = a.a - u;
-    return '<span class="alloc-note ' + (d === 0 ? 'ok' : d > 0 ? 'short' : 'over') + '" title="통합교부사업비 「' + esc(name) + '」: 교육청이 정해 준 돈과 여기 적은 금액을 견줘요">통합교부 ' + fmt(a.a) + ' · ' + (d === 0 ? '딱 맞아요 ✓' : d > 0 ? '<b>' + fmt(d) + '</b> 더 적어야 해요' : '<b>' + fmt(-d) + '</b> 넘쳐요') + '</span>';
+    return '<span class="alloc-note ' + (d === 0 ? 'ok' : d > 0 ? 'short' : 'over') + '" title="통합교부사업비 「' + esc(name) + '」: 교육청이 정해 준 돈과 여기 적은 금액을 견줘요">통합교부 ' + fmt(a.a) + ' · ' + (d === 0 ? '배부액과 딱 맞아요 ✓' : d > 0 ? '<b>' + fmt(d) + '원</b>을 더 증액하세요' : '<b>' + fmt(-d) + '원</b>을 감액하세요') + '</span>';
   }
   /** 통합교부 줄 그대로 한 줄로 들어온 것(세출 탭에서 온 뭉뚱그린 줄) */
   const isLump = (r, name) => live(r) && !r.s && !r.g && r.basis === name && C.num(r.qty) === 1 && C.num(r.cnt) === 1;
@@ -178,25 +178,25 @@
   function limitNote(id, t) {
     const l = limitOf(id); if (l == null) return '';
     const d = l - t;
-    return '<span class="limit-note ' + (d < 0 ? 'over' : 'ok') + '" title="교감선생님이 정한 이 부서의 한도예요">한도 ' + fmt(l) + '원 · ' + (d < 0 ? '<b>' + fmt(-d) + '원 넘어요</b>' : d === 0 ? '딱 맞아요 ✓' : fmt(d) + '원 남아요') + '</span>';
+    return '<span class="limit-note ' + (d < 0 ? 'over' : 'ok') + '" title="교감선생님이 정한 이 부서의 한도예요">한도 ' + fmt(l) + '원 · ' + (d < 0 ? '<b>' + fmt(-d) + '원을 감액하세요</b>' : d === 0 ? '한도와 딱 맞아요 ✓' : fmt(d) + '원 더 쓸 수 있어요') + '</span>';
   }
   function renderMid() {
     const c = cap(); const A0 = +c.amount || 0;
     const list = midDepts().map((d) => { const rows = deptRows(d.id); return { d, t: rows.reduce((a, r) => a + amt(r), 0), p: rows.reduce((a, r) => a + (+r.prev || 0), 0), l: limitOf(d.id), s: statusOf(d.id), adj: rows.filter((r) => r.adjBy).length }; });
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0); const L = list.reduce((a, x) => a + (x.l || 0), 0);
     const left = A0 - T;
-    $('#mv-stats').innerHTML = stat(A0 ? fmt(A0) : '—', '가용 예산(원)') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (left < 0 ? 'up' : 'down') + '">' + (A0 ? (left < 0 ? fmt(-left) + ' 넘어요' : fmt(left) + ' 남아요') : '—') + '</span>', '가용 예산과 견주면');
+    $('#mv-stats').innerHTML = stat(A0 ? fmt(A0) : '—', '가용 예산(원)') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (left < 0 ? 'up' : 'down') + '">' + (A0 ? (left < 0 ? fmt(-left) + ' 감액 필요' : left === 0 ? '딱 맞아요 ✓' : fmt(left) + ' 여유') : '—') + '</span>', '가용 예산과 견주면');
     $('#mv-note').innerHTML = !A0 || !list.length ? (st.admin ? '아직 가용 예산이나 조정할 부서를 정하지 않았어요. <a href="#admin">관리</a>의 <b>교감선생님 조정</b>에서 정해 주세요.' : '행정실에서 가용 예산을 아직 정하지 않았어요. 정해지면 여기에 보여요.')
-      : '부서마다 <b>한도</b>를 적으면 그 부서 화면 위에 한도와 넘는 금액이 보여서 부서가 스스로 맞춰요. 부서 이름을 누르면 요구서를 열어 줄 금액을 바로 고칠 수 있어요(확정 전까지).' + (A0 - L !== 0 && L ? ' 지금 한도 합계는 <b>' + fmt(L) + '원</b>, ' + (A0 - L > 0 ? '아직 <b>' + fmt(A0 - L) + '원</b>을 더 나눌 수 있어요.' : '가용 예산보다 <b class="bad-text">' + fmt(L - A0) + '원</b> 많아요.') : '');
+      : '부서마다 <b>한도</b>를 적으면 그 부서 화면 위에 한도와 감액할 금액이 보여서 부서가 스스로 맞춰요. 부서 이름을 누르면 요구서를 열어 줄 금액을 바로 고칠 수 있어요(확정 전까지).' + (A0 - L !== 0 && L ? ' 지금 한도 합계는 <b>' + fmt(L) + '원</b>, ' + (A0 - L > 0 ? '아직 <b>' + fmt(A0 - L) + '원</b>을 더 나눌 수 있어요.' : '가용 예산보다 <b class="bad-text">' + fmt(L - A0) + '원</b> 많아요.') : '');
     const active = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.limit;
     if (active) return; // 한도를 적는 중에는 표를 다시 그리지 않아요
     $('#mv-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th class="num">요구액</th><th class="num">작년</th><th class="num">한도</th><th class="num">한도와 견주면</th><th>상태</th><th></th></tr></thead><tbody>' +
       list.map((x) => { const d = x.l == null ? null : x.l - x.t; const lock = x.s === 'confirmed' && !st.admin;
         return '<tr><td><a href="#' + x.d.id + '"><b>' + esc(x.d.name) + '</b></a>' + (x.adj ? ' <span class="tag adj" title="조정한 줄 수">조정 ' + x.adj + '</span>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td>' +
           '<td class="num"><input class="num lim" data-limit="' + x.d.id + '" inputmode="numeric" placeholder="한도 적기" value="' + (x.l == null ? '' : fmt(x.l)) + '"' + (lock ? ' disabled' : '') + '></td>' +
-          '<td class="num">' + (d == null ? '<span class="muted">—</span>' : d < 0 ? '<b class="bad-text">' + fmt(-d) + ' 넘어요</b>' : d === 0 ? '딱 맞아요 ✓' : fmt(d) + ' 남아요') + '</td>' +
+          '<td class="num">' + (d == null ? '<span class="muted">—</span>' : d < 0 ? '<b class="bad-text">' + fmt(-d) + '원을 감액하세요</b>' : d === 0 ? '한도와 딱 맞아요 ✓' : fmt(d) + '원 더 쓸 수 있어요') + '</td>' +
           '<td><span class="pill ' + STATUS[x.s][1] + '">' + STATUS[x.s][0] + '</span></td><td><a class="btn small" href="#' + x.d.id + '">열기</a></td></tr>'; }).join('') +
-      '</tbody><tfoot><tr><td colspan="2">합계</td><td class="num"><b>' + fmt(T) + '</b></td><td class="num">' + fmt(P) + '</td><td class="num">' + (L ? fmt(L) : '') + '</td><td class="num">' + (L && list.every((x) => x.l != null) ? (L - T < 0 ? fmt(T - L) + ' 넘어요' : fmt(L - T) + ' 남아요') : '') + '</td><td colspan="2"></td></tr></tfoot>';
+      '</tbody><tfoot><tr><td colspan="2">합계</td><td class="num"><b>' + fmt(T) + '</b></td><td class="num">' + fmt(P) + '</td><td class="num">' + (L ? fmt(L) : '') + '</td><td class="num">' + (L && list.every((x) => x.l != null) ? (L - T < 0 ? fmt(T - L) + '원을 감액하세요' : L === T ? '딱 맞아요 ✓' : fmt(L - T) + '원 더 쓸 수 있어요') : '') + '</td><td colspan="2"></td></tr></tfoot>';
   }
   function bindMid() {
     const tb = $('#mv-table'); if (!tb) return;
