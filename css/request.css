@@ -601,3 +601,20 @@ body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns
 .rq-subs .subs-hint { margin: 6px 4px 2px; padding-top: 7px; border-top: 1px solid var(--line); font-size: 11px; color: var(--text-3); text-align: center; }
 .rq-subs .subs-hint i { font-style: normal; letter-spacing: -3px; margin-right: 4px; }
 @media (max-width: 760px) { .me-grid col:first-child { width: 64px !important; } .me-grid col:nth-child(3) { width: 0 !important; } .me-grid th:nth-child(3), .me-grid tr.me-r td:nth-child(3), .me-grid tr.me-g td:nth-child(2) { display: none; } .me-grid col:last-child { width: 108px !important; } }
+
+/* ---- 세입: 에듀파인에 옮기기 (v41) ---- */
+.rq-edu-card { background: var(--card); border-radius: 18px; box-shadow: var(--shadow-lg); width: min(1080px, 100%); max-height: min(90vh, 100%); display: flex; flex-direction: column; padding: 18px 20px 16px; overflow: hidden; }
+.rq-edu-card header { display: flex; align-items: center; gap: 10px; } .rq-edu-card header .btn { margin-left: auto; }
+.rq-edu-card .edu-how { margin: 6px 0 10px; line-height: 1.5; }
+.rq-edu-body { overflow: auto; }
+.edu-tab h4 { margin: 14px 0 6px; font-size: 14px; }
+.edu-tabname { display: inline-block; padding: 3px 10px; border-radius: 7px 7px 0 0; background: var(--text); color: var(--card); font-weight: 700; }
+.edu-grid { width: 100%; border-collapse: collapse; font-size: 13px; }
+.edu-grid th { text-align: left; font-size: 11.5px; color: var(--text-2); padding: 6px 8px; border-bottom: 1px solid var(--line-2, var(--line)); white-space: nowrap; }
+.edu-grid td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.edu-grid .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .edu-grid .c { text-align: center; white-space: nowrap; }
+.edu-grid code { font: inherit; font-variant-numeric: tabular-nums; background: var(--fill); padding: 3px 7px; border-radius: 6px; user-select: all; }
+.edu-grid tr.done td { color: var(--text-3); } .edu-grid tr.done code { background: transparent; }
+.edu-grid .warn { color: var(--orange, #f5a524); font-size: 12px; }
+.rq-grid td.c-cost > input { width: 100%; }
+.rq-table tr.rev-row td, #av-table tr.rev-row td { border-top: 2px solid var(--line-2, var(--line)); background: color-mix(in srgb, var(--green, #30a46c) 6%, transparent); }

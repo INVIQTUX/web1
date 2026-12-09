@@ -32,17 +32,20 @@
   let guide = guideOf(st.year);
   let subs = C.subList(guide);
   let store = null; let unsubs = [];
+  const REV = 'rev'; // 세입 칸(부서처럼 다루지만 세출 합계에는 넣지 않아요)
   const depts = () => ((st.config && st.config.depts) || []);
+  const expDepts = () => depts().filter((d) => d.id !== REV);
   const deptName = (id) => { const d = depts().find((x) => x.id === id); return d ? d.name : id; };
   const myDepts = () => (st.admin ? depts().map((d) => d.id) : ((st.allow && st.allow.depts) || []).filter((id) => depts().some((d) => d.id === id)));
   const roundUnit = () => (st.config && st.config.roundUnit) || 1000;
-  const amt = (r) => C.amount(r, roundUnit());
+  // 세입은 올림 없이 산출식 그대로(에듀파인이 산출식으로 요구액을 계산하니 두 곳 숫자가 같아야 해요)
+  const amt = (r) => C.amount(r, r && r.dept === REV ? 1 : roundUnit());
   const live = (r) => !r.deleted;
   const deptRows = (id) => st.rows.filter((r) => r.dept === id && live(r)).sort((a, b) => (a.order || 0) - (b.order || 0));
   const myRows = () => (st.user ? st.rows.filter((r) => live(r) && r.owner === st.user.email) : []);
   const statusOf = (id) => (st.status[id] && st.status[id].state) || 'draft';
   const prevCosts = () => (st.config && st.config.prevCosts) || [];
-  const suggest = (r) => C.suggestCost(r, guide, prevCosts());
+  const suggest = (r) => (r && r.dept === REV ? { cost: '', check: false, why: '' } : C.suggestCost(r, guide, prevCosts()));
   const editable = (id) => st.admin || statusOf(id) === 'draft';
 
   /* ---------------- 공통 ---------------- */
@@ -99,6 +102,8 @@
     $('#rq-year').onchange = (e) => { params.set('y', e.target.value); location.search = params.toString(); };
     $('#dl-qty').innerHTML = [...new Set([...C.QTY_UNITS, ...C.EDU_UNITS])].map((u) => '<option value="' + u + '">').join('');
     $('#dl-cnt').innerHTML = C.CNT_UNITS.map((u) => '<option value="' + u + '">').join('');
+    $('#dl-revtabs').innerHTML = C.REV_TABS.map((t) => '<option value="' + t + '">').join('');
+    $('#dl-revcost').innerHTML = (guide.revenue || []).filter((r) => r.pri !== false).map((r) => '<option value="' + esc(r.name) + '">' + esc(String(r.hang || '').replace(/^\w+\s*/, '')) + '</option>').join('');
     $('#dl-subs').innerHTML = subs.map((s) => '<option value="' + esc(s.s) + '">' + esc(s.u) + '</option>').join('');
     bind();
     const cfg = params.get('demo') ? null : firebaseConfig(); // ?demo=1 이면 체험 모드
@@ -141,6 +146,8 @@
       st.config = c;
       if (!c && st.admin) { setTimeout(initConfig, 0); return; }
       if (st.admin) publishPrevCosts();
+      // 세입 칸이 없으면 한 번 만들어 둬요
+      if (st.admin && c && Array.isArray(c.depts) && !c.depts.some((d) => d.id === REV)) store.saveConfig(y, { depts: c.depts.concat([{ id: REV, name: '세입', head: '' }]) }).catch(() => {});
       route(); renderTabs();
     }, fail));
     if (st.admin) {
@@ -192,7 +199,7 @@
 
   /* ---------------- 탭 ---------------- */
   function route() {
-    const h = (location.hash.match(/^#(d\w+|all|admin|me)$/) || [])[1];
+    const h = (location.hash.match(/^#(d\w+|rev|all|admin|me)$/) || [])[1];
     const mine = myDepts();
     let v = h && (h === 'all' || h === 'admin' ? st.admin : h === 'me' || mine.includes(h)) ? h : st.view;
     if (!v || (v !== 'all' && v !== 'admin' && v !== 'me' && !mine.includes(v))) v = st.admin ? 'all' : mine[0] || (myRows().length ? 'me' : null);
@@ -318,6 +325,46 @@
       edit(tr.dataset.id, t.dataset.k, t.value); meNumbers();
     });
     grid.addEventListener('focusout', (e) => { const t = e.target; if (t.classList && t.classList.contains('num') && t.value !== '') t.value = fmt(C.num(t.value)); });
+  }
+
+  /* ================= 세입: 에듀파인에 옮기기 ================= */
+  async function revStart() {
+    if (!editable(REV)) return;
+    const own = defaultOwner(REV, null);
+    const list = ['수익자부담금', '보조금및지원금', '일반'].map((t, i) => ({ dept: REV, s: t, g: null, owner: own, item: '', basis: '', price: null, qty: null, qtyU: '교', cnt: 1, cntU: '회', cost: '', costAuto: false, prev: 0, deleted: false, order: (i + 1) * 1024 }));
+    try { await store.addRows(st.year, list); saving(false); } catch (e) { fail(e); }
+  }
+  const eduDoneKey = () => 'honam-req-edu-done-' + st.year;
+  const eduDone = () => { try { return JSON.parse(localStorage.getItem(eduDoneKey())) || {}; } catch (e) { return {}; } };
+  function renderEdu() {
+    const boxes = deptBoxes(REV).filter((b) => b.rows.some((r) => r.item || r.basis || C.num(r.price) != null));
+    const done = eduDone(); let n = 0; let nd = 0;
+    // 에듀파인 탭 순서대로
+    const ti = (b) => { const i = C.REV_TABS.indexOf(b.name); return i < 0 ? 99 : i; };
+    boxes.sort((a, b) => ti(a) - ti(b));
+    $('#edu-body').innerHTML = boxes.length ? boxes.map((b) => {
+      const sub = C.REV_SUB_TABS.includes(b.name); const sum = b.rows.reduce((a, r) => a + amt(r), 0);
+      return '<section class="edu-tab"><h4><span class="edu-tabname">' + esc(b.name || '미분류') + '</span> 탭 <span class="muted small">' + b.rows.length + '줄 · 합계 ' + fmt(sum) + '원</span>' + (C.REV_TABS.includes(b.name) ? '' : ' <span class="tag need">에듀파인 탭 이름이 아니에요</span>') + '</h4>' +
+        '<table class="edu-grid"><thead><tr><th>순번</th>' + (sub ? '<th>세부사업</th>' : '') + '<th>원가통계비목</th><th>산출내역</th><th>산출식 (이 글자를 붙여요)</th><th class="num">요구액</th><th></th></tr></thead><tbody>' +
+        b.rows.map((r, i) => { const f = C.eduFormula(r); const sig = f + '|' + amt(r); const ok = done[r.id] === sig; n++; if (ok) nd++;
+          return '<tr data-id="' + r.id + '" class="' + (ok ? 'done' : '') + '"><td class="c">' + (i + 1) + '</td>' + (sub ? '<td>' + esc(r.sub || '') + '</td>' : '') + '<td>' + esc(r.item || '') + '</td><td>' + esc(r.basis || '') + '</td><td class="f">' + (f ? '<code>' + esc(f) + '</code>' : '<span class="warn">단가·수량·횟수가 비었어요</span>') + '</td><td class="num"><b>' + fmt(amt(r)) + '</b></td>' +
+            '<td class="c">' + (f ? '<button class="btn small ' + (ok ? '' : 'primary') + '" data-edu-copy="' + esc(f) + '" data-sig="' + esc(sig) + '">' + (ok ? '✓ 옮김 · 다시 복사' : '복사') + '</button>' : '') + '</td></tr>'; }).join('') +
+        '</tbody></table></section>';
+    }).join('') : '<p class="empty-note">세입 줄이 아직 없어요.</p>';
+    $('#edu-count').textContent = n ? nd + ' / ' + n + '줄 옮김' : '';
+  }
+  function openEdu() { flushAll(); renderEdu(); $('#edu-modal').hidden = false; }
+  function bindEdu() {
+    $('#dv-edu').onclick = openEdu;
+    $('#edu-close').onclick = () => ($('#edu-modal').hidden = true);
+    $('#edu-modal').addEventListener('click', (e) => { if (e.target.id === 'edu-modal') e.currentTarget.hidden = true; });
+    $('#edu-body').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-edu-copy]'); if (!b) return;
+      const tr = b.closest('tr'); const d = eduDone(); d[tr.dataset.id] = b.dataset.sig; localStorage.setItem(eduDoneKey(), JSON.stringify(d));
+      copy(b.dataset.eduCopy, '산출식을 복사했어요. 에듀파인 ' + (tr.rowIndex) + '번 줄 산출식 칸에 붙여 넣으세요.');
+      renderEdu();
+      const next = $('#edu-body tr:not(.done) [data-edu-copy]'); if (next) next.focus();
+    });
   }
 
   /* ================= 부서 요구서 ================= */
@@ -480,7 +527,11 @@
     $('#dv-status').textContent = STATUS[s][0]; $('#dv-status').className = 'pill ' + STATUS[s][1];
     $('#dv-stats').innerHTML = stat(fmt(total), '요구액(원)') + stat(fmt(prev), '작년(원)') + stat('<span class="' + (total - prev > 0 ? 'up' : total - prev < 0 ? 'down' : '') + '">' + (total - prev > 0 ? '+' : '') + fmt(total - prev) + '</span>', '작년보다') + stat(rows.length, '줄');
     $('#dv-add').disabled = !can;
-    $('#dv-add').textContent = '+ 세부사업 추가';
+    const isRev = id === REV;
+    $('#dv-add').textContent = isRev ? '+ 세입 구분 추가' : '+ 세부사업 추가';
+    $('#dv-edu').hidden = !(isRev && rows.length);
+    $('#dv-guide').hidden = st.admin || isRev;
+    const ft = $('#view-dept .rq-foot'); if (ft) { if (!ft.dataset.exp) ft.dataset.exp = ft.innerHTML; const h = isRev ? '세입은 에듀파인 <b>세입예산관리</b> 화면과 같은 모양이에요. 박스 = 에듀파인 탭, 줄 = 원가통계비목·산출내역. <b>단가 × 수량 × 횟수</b>만 넣으면 금액이 계산되고(올림 없이 그대로), <b>에듀파인에 옮기기</b>에서 산출식을 줄 순서대로 복사할 수 있어요. 교특전입금은 교육청 교부계획이 에듀파인에 바로 들어오니 적지 않아도 돼요.' : ft.dataset.exp; if (ft.innerHTML !== h) ft.innerHTML = h; }
     $('#dv-submit').textContent = s === 'draft' ? '제출하기' : s === 'submitted' ? '제출 취소' : '확정됨';
     $('#dv-submit').disabled = s === 'confirmed' && !st.admin;
     $('#dv-submit').className = 'btn ' + (s === 'draft' ? 'primary' : '');
@@ -509,15 +560,16 @@
     const people = deptPeople(id);
     const ownSelect = (r, cls) => { const has = !r.owner || people.some((x) => x.e === r.owner);
       return '<select data-k="owner" class="own' + (r.owner ? '' : ' empty') + (cls ? ' ' + cls : '') + '"' + (can ? '' : ' disabled') + ' title="이 줄을 맡은 사람(에듀파인 사업담당 권한 기준)"><option value="">담당자 없음</option>' + people.map((x) => '<option value="' + esc(x.e) + '"' + (x.e === r.owner ? ' selected' : '') + '>' + esc(x.n || x.e.split('@')[0]) + '</option>').join('') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
-    const colsRow = '<tr class="box-cols"><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요">#</th>' + COLS.map((c) => '<th class="' + c.cls + '" title="' + esc(c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : c.h) + '</th>').join('') + '<th class="c-amt" title="단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요">요구금액</th><th class="c-cost" title="회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요">원가통계비목</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev">작년</th><th class="c-x"></th></tr>';
+    const colsRow = '<tr class="box-cols"><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요">#</th>' + COLS.map((c) => '<th class="' + c.cls + '" title="' + esc(isRev && c.k === 'item' ? '에듀파인 세입예산관리의 원가통계비목 이름 그대로 (예: 이자수입)' : c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : isRev && c.k === 'item' ? '원가통계비목' : c.h) + '</th>').join('') + '<th class="c-amt" title="' + (isRev ? '단가×수량×횟수 그대로(올림 없음). 저절로 계산돼요' : '단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요') + '">요구금액</th><th class="c-cost" title="' + (isRev ? '수익자부담금·보조금및지원금은 어느 세부사업에 쓰는 돈인지 적어요' : '회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요') + '">' + (isRev ? '세부사업' : '원가통계비목') + '</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev">작년</th><th class="c-x"></th></tr>';
     // 칸 폭은 colgroup으로(첫 줄이 세부사업 책갈피라 칸이 합쳐져 있어서)
     const head = '<colgroup><col class="c-no">' + COLS.map((c) => '<col class="' + c.cls + '">').join('') + '<col class="c-amt"><col class="c-cost"><col class="c-own"><col class="c-prev"><col class="c-x"></colgroup><thead>' + colsRow.replace(' class="box-cols"', '') + '</thead>';
     const rowHtml = (r, i) => {
       const bad = C.problems(r); const a = amt(r); const diff = a - (+r.prev || 0);
       const cell = (c) => {
         const v = val(r, c.k); const dis = can ? '' : ' disabled';
-        const inp = c.area ? '<textarea data-k="' + c.k + '" rows="1"' + dis + '>' + esc(v) + '</textarea>'
-          : '<input data-k="' + c.k + '" value="' + esc(c.num ? (v === '' || v == null ? '' : fmt(C.num(v))) : v) + '"' + (c.list && !c.unit ? ' list="' + c.list + '"' : '') + (c.num ? ' inputmode="decimal" class="num"' : '') + (c.k === 's' && v ? ' title="' + esc(v) + '"' : '') + dis + '>';
+        const revItem = isRev && c.k === 'item';
+        const inp = c.area && !revItem ? '<textarea data-k="' + c.k + '" rows="1"' + dis + '>' + esc(v) + '</textarea>'
+          : '<input data-k="' + c.k + '" value="' + esc(c.num ? (v === '' || v == null ? '' : fmt(C.num(v))) : v) + '"' + (revItem ? ' list="dl-revcost" placeholder="세입 과목"' : c.list && !c.unit ? ' list="' + c.list + '"' : '') + (c.num ? ' inputmode="decimal" class="num"' : '') + (c.k === 's' && v ? ' title="' + esc(v) + '"' : '') + dis + '>';
         const uv = c.unit ? val(r, c.unit) : ''; const uok = C.unitOk(uv);
         const u = c.unit ? '<input data-k="' + c.unit + '" class="unit' + (uok ? '' : ' unk') + '" lang="ko" autocomplete="off" value="' + esc(uv) + '" list="' + c.list + '" title="' + (uok ? '단위: 직접 치거나 목록에서 골라요 (영문 자판으로 쳐도 한글로 바뀌어요)' : '에듀파인 단위 목록에 없는 단위예요. 목록에서 골라 주세요') + '"' + dis + '>' : '';
         const won = c.k === 'price' ? '<div class="won-wrap">' + inp + '<span class="won" aria-hidden="true">원</span></div>' : '';
@@ -526,7 +578,7 @@
       const chip = !r.cost ? (r.s || r.item || r.basis ? '<span class="tag need" title="작년 예산과 표준안에서 비목을 찾지 못했어요. 골라 주세요.">확인 필요</span>' : '') : r.cost ? (r.costCheck ? '<span class="tag check" title="' + esc(r.costWhy || '') + '">확인</span>' : r.costAuto !== false ? '<span class="tag auto" title="' + esc(r.costWhy || '') + '">자동</span>' : '') : '';
       return '<tr data-id="' + r.id + '" class="' + (r.need ? 'need' : '') + '"><td class="c-no">' + (can ? '<span class="grip" data-grip="row" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>' : '') + '<span class="no">' + (i + 1) + '</span></td>' + COLS.map(cell).join('') +
         '<td class="c-amt num"><b>' + fmt(a) + '</b>' + (r.prev && diff ? '<small class="' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '+' : '') + fmt(diff) + '</small>' : '') + '</td>' +
-        '<td class="c-cost"><div class="pair">' + costSelect(r) + chip + '</div></td>' +
+        '<td class="c-cost">' + (isRev ? (C.REV_SUB_TABS.includes(r.s || '') ? '<input data-k="sub" list="dl-subs" value="' + esc(val(r, 'sub') || '') + '" placeholder="세부사업"' + (can ? '' : ' disabled') + '>' : '') : '<div class="pair">' + costSelect(r) + chip + '</div>') + '</td>' +
         '<td class="c-own">' + ownSelect(r) + '</td>' +
         '<td class="c-prev num"' + (r.prevF ? ' title="' + esc('작년 산출식: ' + r.prevF) + '"' : '') + '>' + (r.prev ? fmt(r.prev) : '') + (r.need ? '<small class="bad-text">다시 입력</small>' : '') + '</td>' +
         '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="바로 아래에 줄 추가 (마지막 줄에서 Enter도 돼요)">+</button><button class="icon" data-act="del" title="이 줄 지우기">×</button>' : '') + '</td></tr>';
@@ -535,15 +587,15 @@
     const boxHead = (b) => { const t = bSum(b); const p0 = bPrev(b); const f = st.fold.has(b.key);
       return '<tr class="box-head" data-box="' + esc(b.key) + '"><td class="c-no">' + (can && b.key !== '' ? '<span class="grip" data-grip="box" tabindex="0" title="끌어서 세부사업 순서 바꾸기 (Alt+↑↓)" aria-label="세부사업 순서 바꾸기">⋮⋮</span>' : '') + '</td>' +
         '<td colspan="2" class="tab"><div class="box-title"><button class="fold-btn" data-act="fold" title="' + (f ? '펼치기' : '접기') + '" aria-expanded="' + !f + '">' + (f ? '▸' : '▾') + '</button>' +
-        (b.key === '' ? '<span class="box-label">미분류</span><input class="box-name" data-box-name value="" placeholder="세부사업을 정하면 이 줄들이 그 박스로 옮겨져요" list="dl-subs"' + (can ? '' : ' disabled') + '>'
-          : '<span class="box-label">세부사업</span><input class="box-name" data-box-name value="' + esc(b.name) + '" placeholder="세부사업 이름을 고르거나 적어요" list="dl-subs"' + (can ? '' : ' disabled') + '>') +
-        '<span class="muted small">' + b.rows.length + '줄</span></div></td><td colspan="3" class="shelf">' + (can ? '<button class="box-plus" data-act="add-item" title="이 세부사업에 세부항목 줄을 하나 더해요 (마지막 줄에서 Enter도 돼요)">+ 세부항목</button>' : '') + '</td>' +
+        (b.key === '' ? '<span class="box-label">미분류</span><input class="box-name" data-box-name value="" placeholder="' + (isRev ? '세입 구분을 정하면 이 줄들이 그 박스로 옮겨져요' : '세부사업을 정하면 이 줄들이 그 박스로 옮겨져요') + '" list="' + (isRev ? 'dl-revtabs' : 'dl-subs') + '"' + (can ? '' : ' disabled') + '>'
+          : '<span class="box-label">' + (isRev ? '세입 구분' : '세부사업') + '</span><input class="box-name" data-box-name value="' + esc(b.name) + '" placeholder="' + (isRev ? '에듀파인 탭 이름을 골라요 (예: 일반)' : '세부사업 이름을 고르거나 적어요') + '" list="' + (isRev ? 'dl-revtabs' : 'dl-subs') + '"' + (can ? '' : ' disabled') + '>') +
+        '<span class="muted small">' + b.rows.length + '줄</span></div></td><td colspan="3" class="shelf">' + (can ? '<button class="box-plus" data-act="add-item" title="줄을 하나 더해요 (마지막 줄에서 Enter도 돼요)">' + (isRev ? '+ 줄 추가' : '+ 세부항목') + '</button>' : '') + '</td>' +
         '<td class="c-amt num"><b>' + fmt(t) + '</b>' + (p0 && t !== p0 ? '<small class="' + (t > p0 ? 'up' : t < p0 ? 'down' : '') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</td><td></td>' +
         '<td class="c-own"><label class="box-own" title="사업담당: 고르면 이 세부사업의 빈 줄(과 예전 사업담당 줄)이 이 사람으로 채워져요">' + ownSelect({ owner: boxOwner(b) }, 'box-owner').replace('data-k="owner"', 'data-box-owner') + '</label></td>' +
         '<td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td class="c-x">' + (can ? '<button class="icon" data-act="del-box" title="이 세부사업과 줄을 모두 지우기">×</button>' : '') + '</td></tr>'; };
     const boxAdd = (b) => (false ? '<tr class="box-add" data-box="' + esc(b.key) + '"><td></td><td colspan="10"><button class="btn small ghost" data-act="add-item">+ 세부항목 추가</button></td></tr>' : '');
     const body = () => boxes.map((b) => '<tbody class="box' + (st.fold.has(b.key) ? ' folded' : '') + (b.key === '' ? ' unk' : '') + '" data-box="' + esc(b.key) + '">' + boxHead(b) + (st.fold.has(b.key) ? '' : b.rows.map((r, i) => rowHtml(r, i)).join('')) + boxAdd(b) + '</tbody>').join('<tbody class="box-gap" aria-hidden="true"><tr><td colspan="11"></td></tr></tbody>') +
-      (can ? '<tbody class="box-new"><tr><td></td><td colspan="10"><button class="btn primary" data-act="add-box">+ 세부사업 추가</button><span class="muted small"> 세부사업마다 박스가 생기고, 그 안에서 세부항목 줄을 늘려요</span></td></tr></tbody>' : '');
+      (can ? '<tbody class="box-new"><tr><td></td><td colspan="10"><button class="btn primary" data-act="add-box">' + (isRev ? '+ 세입 구분 추가' : '+ 세부사업 추가') + '</button><span class="muted small"> ' + (isRev ? '에듀파인 탭(교특전입금, 수익자부담금, 일반 …)마다 박스를 만들고, 그 안에 원가통계비목 줄을 늘려요' : '세부사업마다 박스가 생기고, 그 안에서 세부항목 줄을 늘려요') + '</span></td></tr></tbody>' : '');
     const grid = $('#dv-grid');
     const sig = id + '|' + can + '|' + (st.mine ? 'm' : '') + people.map((x) => x.e).join(',') + '|' + boxes.map((b) => b.key + (st.fold.has(b.key) ? '~' : '') + ':' + b.rows.map((r) => r.id).join(',')).join('|');
     const active = document.activeElement && document.activeElement.closest && document.activeElement.closest('#dv-grid tr[data-id]') ? document.activeElement : null;
@@ -581,7 +633,7 @@
       $('tfoot', grid).innerHTML = foot;
     } else {
       const focus = active ? { id: active.closest('tr').dataset.id, k: active.dataset.k, s: active.selectionStart } : null;
-      grid.innerHTML = head + (boxes.length ? body() : '<tbody><tr><td colspan="11" class="empty-note">' + (can ? '<button class="btn primary big" data-act="add-box">+ 세부사업 추가</button><p>먼저 세부사업을 하나 만들고, 그 안에서 <b>+ 세부항목 추가</b>로 줄을 늘려요.</p>' : '요구 내역이 없어요.') + '</td></tr></tbody>') + '<tfoot>' + foot + '</tfoot>';
+      grid.innerHTML = head + (boxes.length ? body() : '<tbody><tr><td colspan="11" class="empty-note">' + (can ? (isRev ? '<button class="btn primary big" data-act="rev-start">에듀파인 탭대로 시작하기</button><p>수익자부담금·보조금및지원금·일반 박스를 만들어 줘요. 그 안에 에듀파인에 있는 원가통계비목 줄을 넣으면 돼요.<br>교특전입금은 교육청 교부계획이 에듀파인에 바로 들어오니 여기에 적지 않아도 돼요.</p>' : '') + '<button class="btn primary big" data-act="add-box"' + (isRev ? ' hidden' : '') + '>+ 세부사업 추가</button><p' + (isRev ? ' hidden' : '') + '>먼저 세부사업을 하나 만들고, 그 안에서 <b>+ 세부항목 추가</b>로 줄을 늘려요.</p>' : '요구 내역이 없어요.') + '</td></tr></tbody>') + '<tfoot>' + foot + '</tfoot>';
       const idx2 = {}; boxes.forEach((b) => b.rows.forEach((r, i) => (idx2[r.id] = [r, i])));
       $$('tr[data-id]', grid).forEach((tr) => { const x = idx2[tr.dataset.id]; if (x) tr._html = rowHtml(x[0], x[1]); });
       grid.dataset.sig = sig;
@@ -860,7 +912,7 @@
   function seedPending() {
     const a = adminState(); const expense = (a && a.expense) || [];
     if (!expense.length) return { n: 0, loose: 0, total: 0 };
-    const byName = {}; depts().forEach((d) => (byName[C.key(d.name)] = d.id));
+    const byName = {}; expDepts().forEach((d) => (byName[C.key(d.name)] = d.id));
     const src = new Set(st.rows.map((r) => r.srcId).filter(Boolean));
     let n = 0; let loose = 0;
     expense.forEach((e) => {
@@ -886,17 +938,17 @@
   }
   function renderAll() {
     renderSeedBar();
-    const list = depts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amt(r), 0), p: rows.reduce((a, r) => a + (+r.prev || 0), 0), s: statusOf(d.id), people: peopleOf(d.id) }; });
+    const list = expDepts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amt(r), 0), p: rows.reduce((a, r) => a + (+r.prev || 0), 0), s: statusOf(d.id), people: peopleOf(d.id) }; });
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0);
     $('#av-stats').innerHTML = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (T - P > 0 ? 'up' : T - P < 0 ? 'down' : '') + '">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</span>', '작년보다');
     renderPeople(list);
     const who2 = (ps) => ps.length ? '<span title="' + esc(ps.map((x) => (x.name || '') + ' ' + x.email).join('\n')) + '">' + esc(ps.slice(0, 2).map((x) => x.name || x.email.split('@')[0]).join(', ')) + (ps.length > 2 ? ' 외 ' + (ps.length - 2) : '') + '</span>' : '<a class="pill need" href="#admin" data-stop="1">미지정</a>';
     $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th>담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
-      list.map((x) => {
+      list.concat(depts().filter((d) => d.id === REV).map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amt(r), 0), p: rows.reduce((a, r) => a + (+r.prev || 0), 0), s: statusOf(d.id), people: peopleOf(d.id) }; })).map((x) => {
         const last = x.rows.map((r) => r.updatedAt || '').sort().slice(-1)[0];
         const lastBy = last ? (x.rows.find((r) => r.updatedAt === last) || {}).updatedBy : '';
         const who = lastBy ? (st.allowList.find((a) => a.email === lastBy) || {}).name || lastBy : '';
-        return '<tr data-d="' + x.d.id + '"><td><a href="#' + x.d.id + '"><b>' + esc(x.d.name) + '</b></a>' + (st.unread[x.d.id] ? ' <em class="badge" title="안 읽은 대화 ' + st.unread[x.d.id] + '개">💬 ' + st.unread[x.d.id] + '</em>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="who">' + who2(x.people) + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
+        return '<tr data-d="' + x.d.id + '"' + (x.d.id === REV ? ' class="rev-row" title="세입은 위 요구 합계(세출)에 들어가지 않아요"' : '') + '><td><a href="#' + x.d.id + '"><b>' + esc(x.d.name) + '</b></a>' + (x.d.id === REV ? ' <span class="tag auto">세입</span>' : '') + (st.unread[x.d.id] ? ' <em class="badge" title="안 읽은 대화 ' + st.unread[x.d.id] + '개">💬 ' + st.unread[x.d.id] + '</em>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="who">' + who2(x.people) + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
           '<td><span class="pill ' + STATUS[x.s][1] + '">' + STATUS[x.s][0] + '</span></td><td class="muted small">' + (last ? esc(who) + ' · ' + new Date(last).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</td>' +
           '<td class="' + (x.s === 'draft' ? 'td-empty' : 'actions') + '">' + (x.s === 'submitted' ? '<button class="btn small primary" data-act="confirm">확정</button><button class="btn small ghost" data-act="draft">돌려보내기</button>' : x.s === 'confirmed' ? '<button class="btn small ghost" data-act="draft">확정 취소</button>' : '') + '</td></tr>';
       }).join('') + '</tbody><tfoot><tr><td colspan="4">합계</td><td class="num"><b>' + fmt(T) + '</b></td><td class="num">' + fmt(P) + '</td><td class="num">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</td><td colspan="3"></td></tr></tfoot>';
@@ -912,12 +964,12 @@
       return;
     }
     if (!skipAsk) {
-      const byName0 = new Set(depts().map((d) => C.key(d.name)));
+      const byName0 = new Set(expDepts().map((d) => C.key(d.name)));
       const loose = expense.filter((e) => !byName0.has(C.key(e.dept)) && (e.s || e.item));
       if (loose.length) { openDeptPicker(loose, expense); return; }
     }
     publishPrevCosts();
-    const byName = {}; depts().forEach((d) => (byName[C.key(d.name)] = d.id));
+    const byName = {}; expDepts().forEach((d) => (byName[C.key(d.name)] = d.id));
     const bySrc = {}; st.rows.forEach((r) => { if (r.srcId) bySrc[r.srcId] = r; });
     const list = []; const fills = []; let noDept = 0; let need = 0;
     // 작년 행 하나를 요구서 한 줄로: 세부사업·세부항목·산출내역·단가·수량·횟수·단위·원가통계비목까지
@@ -978,7 +1030,7 @@
     const groups = new Map();
     loose.forEach((e) => { const k = C.key(e.s || e.item); const g = groups.get(k) || { name: e.s || e.item, n: 0, sum: 0 }; g.n++; g.sum += +e.prev || 0; groups.set(k, g); });
     // 짐작: 같은 세부사업에 이미 부서가 있는 줄(세출 탭·온라인 요구서)
-    const guess = {}; const names = depts().map((d) => d.name);
+    const guess = {}; const names = expDepts().map((d) => d.name);
     expense.forEach((e) => { if (e.dept && names.includes(e.dept)) guess[C.key(e.s)] = guess[C.key(e.s)] || e.dept; });
     st.rows.forEach((r) => { if (live(r) && r.s) guess[C.key(r.s)] = guess[C.key(r.s)] || deptName(r.dept); });
     const opts = (k) => '<option value="">(나중에)</option>' + names.map((n) => '<option' + (guess[k] === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
@@ -1011,19 +1063,22 @@
   // 편성 도우미(index.html)로 보내기: 같은 사이트 브라우저 저장소를 통해 넘기고, 편성 도우미가 열릴 때 반영
   function sendToAdmin() {
     flushAll();
-    const rows = depts().flatMap((d) => orderedRows(d.id)).concat(st.rows.filter((r) => live(r) && !depts().some((d) => d.id === r.dept))).map((r, i) => ({ seq: i, id: r.id, srcId: r.srcId || '', dept: deptName(r.dept), owner: personName(r.owner), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), price: C.num(r.price), qty: C.num(r.qty), qtyU: r.qtyU || '', cnt: C.num(r.cnt), cntU: r.cntU || '', amount: amt(r), prev: +r.prev || 0 }));
+    const rows = expDepts().flatMap((d) => orderedRows(d.id)).concat(st.rows.filter((r) => live(r) && !depts().some((d) => d.id === r.dept))).map((r, i) => ({ seq: i, id: r.id, srcId: r.srcId || '', dept: deptName(r.dept), owner: personName(r.owner), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), price: C.num(r.price), qty: C.num(r.qty), qtyU: r.qtyU || '', cnt: C.num(r.cnt), cntU: r.cntU || '', amount: amt(r), prev: +r.prev || 0 }));
+    // 세입 칸은 세입 탭으로
+    const revenue = orderedRows(REV).filter((r) => r.item || r.basis || C.num(r.price) != null).map((r) => ({ id: r.id, tab: r.s || '', name: r.item || '', sub: r.sub || '', basis: r.basis || '', formula: C.formula(r), amount: amt(r), prev: +r.prev || 0 }));
     const deleted = st.rows.filter((r) => r.deleted && r.srcId).map((r) => r.srcId);
-    const status = {}; depts().forEach((d) => (status[d.name] = statusOf(d.id)));
-    localStorage.setItem(HANDOFF_KEY, JSON.stringify({ year: st.year, at: new Date().toISOString(), rows, deleted, status, heads: depts().map((d) => ({ name: d.name, head: d.head || '' })) }));
-    if (EMBED) toast(rows.length + '줄을 세출 탭에 넣었어요.', { label: '세출 탭 보기', fn: () => tellParent({ rq: 'tab', tab: 'expense' }) });
-    else toast(rows.length + '줄을 세출 탭으로 보냈어요. 편성 도우미를 열면 들어가 있어요.', { label: '편성 도우미 열기', fn: () => window.open('index.html', 'honam-budget') });
+    const status = {}; expDepts().forEach((d) => (status[d.name] = statusOf(d.id)));
+    localStorage.setItem(HANDOFF_KEY, JSON.stringify({ year: st.year, at: new Date().toISOString(), rows, deleted, status, revenue, heads: expDepts().map((d) => ({ name: d.name, head: d.head || '' })) }));
+    const rvN = revenue.length ? ', 세입 ' + revenue.length + '줄을 세입 탭에' : '';
+    if (EMBED) toast(rows.length + '줄을 세출 탭에' + rvN + ' 넣었어요.', { label: '세출 탭 보기', fn: () => tellParent({ rq: 'tab', tab: 'expense' }) });
+    else toast(rows.length + '줄을 세출 탭으로' + (revenue.length ? ', 세입 ' + revenue.length + '줄을 세입 탭으로' : '') + ' 보냈어요. 편성 도우미를 열면 들어가 있어요.', { label: '편성 도우미 열기', fn: () => window.open('index.html', 'honam-budget') });
   }
 
   /* ================= 관리 ================= */
   function renderAdmin() {
     const ds = depts();
     const ap = $('#ad-approval'); if (document.activeElement !== ap) ap.value = (st.config && st.config.approval) || '';
-    $('#ad-depts').innerHTML = ds.map((d) => '<div class="dept-row" data-id="' + d.id + '"><input data-k="name" value="' + esc(d.name) + '" placeholder="부서명"><input data-k="head" value="' + esc(d.head || '') + '" placeholder="부서장"><button class="icon" data-act="del-dept" title="부서 삭제">×</button></div>').join('');
+    $('#ad-depts').innerHTML = ds.map((d) => '<div class="dept-row" data-id="' + d.id + '"><input data-k="name" value="' + esc(d.name) + '" placeholder="부서명"><input data-k="head" value="' + esc(d.head || '') + '" placeholder="' + (d.id === REV ? '세입 담당' : '부서장') + '">' + (d.id === REV ? '<span class="muted small" title="세입 입력 칸이에요. 세출 합계에는 들어가지 않아요">세입 칸</span>' : '<button class="icon" data-act="del-dept" title="부서 삭제">×</button>') + '</div>').join('');
     const L = st.allowList;
     $('#ad-count').textContent = L.length + '명';
     const R = st.requests;
@@ -1266,12 +1321,14 @@
       if (act === 'del') delRow(b.closest('tr').dataset.id);
       else if (act === 'add-below') { const tr = b.closest('tr'); flush(tr.dataset.id); addRows([{}], 'item', key, tr.dataset.id); }
       else if (act === 'add-box') addBox();
+      else if (act === 'rev-start') revStart();
       else if (act === 'add-item') addRows([{}], 'item', key);
       else if (act === 'fold') { if (st.fold.has(key)) st.fold.delete(key); else st.fold.add(key); renderView(); }
       else if (act === 'del-box') { const bx = deptBoxes(st.view).find((x) => x.key === key); if (bx && confirm((bx.name || '이 세부사업') + '의 줄 ' + bx.rows.length + '개를 모두 지울까요? (되돌리기로 살릴 수 있어요)')) delBox(key); }
     });
     bindDrag(grid);
     bindMe();
+    bindEdu();
     $('#dv-subs').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-sub]'); if (!b || e.currentTarget.dataset.dragged) return;
       const k = b.dataset.sub; if (st.fold.has(k)) { st.fold.delete(k); renderView(); }

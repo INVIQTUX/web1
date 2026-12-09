@@ -220,6 +220,17 @@
     return { rows: out, bad };
   }
 
+  /* ---------- 세입: 에듀파인 세입예산관리 화면의 탭과 산출식 ---------- */
+  const REV_TABS = ['교특전입금', '수익자부담금', '보조금및지원금', '일반', '법인/타학교전입금', '발전기금전입금', '기금전입금'];
+  // 세부사업까지 적는 탭(수익자부담금은 줄마다, 보조금및지원금은 아래 '세부사업 상세내용'에)
+  const REV_SUB_TABS = ['수익자부담금', '보조금및지원금'];
+  /** 에듀파인 산출식 칸에 그대로 붙일 글자: 5,000원*10명*100일 */
+  function eduFormula(row) {
+    const p = num(row.price); const q = num(row.qty); const c = num(row.cnt);
+    if (p == null || q == null || c == null) return '';
+    return fmt(p) + '원*' + fmt(q) + (row.qtyU || '') + '*' + fmt(c) + (row.cntU || '');
+  }
+
   /* ---------- 인건비 종류(내 담당 화면의 묶음) ---------- */
   const PAY_KINDS = ['교원보수', '직원보수', '대체인건비', '교육공무직'];
   /** 세부사업·세부항목 이름으로 인건비 종류를 가려요. 인건비가 아니면 '' */
@@ -342,7 +353,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS };
+  const api = { fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
