@@ -30,3 +30,16 @@ assert.deepStrictEqual(C.parseConfig('const firebaseConfig = {\n apiKey: "AIza1"
 assert.deepStrictEqual(['qnsrl', 'aud', 'ghl', 'gkrrl', 'rodnjf', '명', '1식'].map(C.toHangul), ['분기', '명', '회', '학기', '개월', '명', '1식']);
 assert.strictEqual(C.toHangul('ㅂㅜㄴr'), '분ㄱ');
 console.log('req-core: 모든 점검 통과');
+
+// 세부사업별 세출사업코드 목록(지어낸 예시)
+(function () {
+  const C = require('../js/req/core.js'); const assert = require('assert');
+  const aoa = [['세부사업별 세출사업코드 목록'], [], ['정책사업', '단위사업', '세부사업', null, null, '관리주체', '세부항목', null, null], [null, null, '명', '담당자ID', '담당자명', null, '명', '담당자', '사용여부'],
+    ['가 정책', '가 단위', '가사업', 'id1', '홍길동', '교육청', '항목1', '홍길동', 'Y'], [null, null, null, null, null, null, '항목2', '홍길동', 'N'], [null, null, null, null, null, '학교자율', '항목3', '홍길동', 'Y'],
+    [null, null, '나사업', 'id2', '김철수', null, null, null, 'Y'], [null, '다 단위', '다사업', 'id2', '김철수', '교육청', '항목1', '김철수', 'Y']];
+  const l = C.parseSubCatalog(aoa);
+  assert.deepStrictEqual(l, [{ s: '가사업', items: ['항목1', '항목3'] }, { s: '다사업', items: ['항목1'] }]);
+  assert.strictEqual(JSON.stringify(l).includes('홍길동'), false);
+  assert.strictEqual(C.parseSubCatalog([['아무 표']]), null);
+  console.log('parseSubCatalog ok');
+})();

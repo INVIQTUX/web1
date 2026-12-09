@@ -9,7 +9,7 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css?v=28">
-<link rel="stylesheet" href="css/request.css?v=35">
+<link rel="stylesheet" href="css/request.css?v=36">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -124,6 +124,10 @@
         <div class="table-wrap flat"><table class="grid rq-matrix" id="ad-allow"></table></div>
         <form class="rq-add-person" id="ad-add-person"><input id="ad-new-name" placeholder="이름"><input id="ad-new-email" type="email" placeholder="이메일" required><button class="btn small">+ 추가</button></form>
       </div>
+      <div class="card">
+        <div class="card-head"><h3>작년 세부사업 목록 <small id="ad-cat-count"></small></h3><label class="btn small">목록 파일 올리기<input type="file" id="ad-cat" accept=".xlsx,.xls" hidden></label></div>
+        <p class="hint small">에듀파인에서 내려받은 <b>세부사업별 세출사업코드 목록</b> 엑셀을 올리면, 선생님들이 세부사업·세부항목 이름을 치지 않고 골라 넣어요(에듀파인 이름과 똑같이 맞춰져요). 이름만 쓰고 담당자 칸은 저장하지 않아요.</p>
+      </div>
       <div class="card" id="ad-conn"></div>
     </div>
   </section>
@@ -166,9 +170,9 @@
 <script src="data/guide-jb-private-2027.js?v=16"></script>
 <script src="data/school-honam.js?v=16"></script>
 <script src="data/firebase-config.js?v=2"></script>
-<script src="js/req/core.js?v=8"></script>
+<script src="js/req/core.js?v=9"></script>
 <script src="js/req/store.js?v=6"></script>
-<script src="js/version.js?v=42"></script>
-<script src="js/req/app.js?v=28"></script>
+<script src="js/version.js?v=43"></script>
+<script src="js/req/app.js?v=29"></script>
 </body>
 </html>
