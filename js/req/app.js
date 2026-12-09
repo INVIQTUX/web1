@@ -81,6 +81,20 @@
     const pl = allocPool(name); const d = pl.budget - pl.used; const many = pl.names.length > 1;
     return '<span class="alloc-note ' + (d === 0 ? 'ok' : d > 0 ? 'short' : 'over') + '" title="통합교부사업비 ' + esc(pl.names.map((n) => '「' + n + '」 ' + fmt((allocOf(n) || {}).a || 0) + '원').join(' + ')) + ': 교육청이 정해 준 돈' + (many ? '을 합쳐서' : '과') + ' 여기 적은 금액을 견줘요">통합교부 ' + (many ? pl.names.length + '개 사업 ' : '') + fmt(pl.budget) + ' · ' + (d === 0 ? '배부액과 딱 맞아요 ✓' : d > 0 ? '<b>' + fmt(d) + '원</b>을 더 증액하세요' : '<b>' + fmt(-d) + '원</b>을 감액하세요') + '</span>';
   }
+  /** 비목 칸 아래 주의 문구: 목적사업업무추진비는 사업별 한도 확인, 한도를 아는 사업(점검 규칙의 ratioMax)은 '최대 ○원'까지 */
+  function costTip(r) {
+    if (!r || !/업무추진비/.test(r.cost || '')) return '';
+    const names = rowAllocs(r);
+    const R = (window.BUDGET_CHECK_RULES || []).find((x) => { try { return x.ratioMax != null && x.match && x.match.alloc && (!x.match.cost || new RegExp(x.match.cost).test(r.cost)) && names.some((n) => new RegExp(x.match.alloc).test(n)); } catch (e) { return false; } });
+    if (R) {
+      const re = new RegExp(R.match.alloc); const cre = R.match.cost ? new RegExp(R.match.cost) : null;
+      const same = st.rows.filter((x) => live(x) && x.dept === r.dept && (x.s || '') === (r.s || '') && rowAllocs(x).some((n) => re.test(n)));
+      const all = same.reduce((a, x) => a + amt(x), 0); const used = same.filter((x) => !cre || cre.test(x.cost || '')).reduce((a, x) => a + amt(x), 0); const cap = Math.floor(all * R.ratioMax);
+      return '<div class="cost-tip' + (used > cap ? ' over' : '') + '" title="' + esc(R.msg + (R.src ? ' (' + R.src + ')' : '')) + '">' + Math.round(R.ratioMax * 100) + '% 이내 · 최대 ' + fmt(cap) + '원' + (used > cap ? ' · <b>' + fmt(used - cap) + '원을 감액하세요</b>' : '') + '</div>';
+    }
+    if (!/목적사업업무추진비/.test(r.cost)) return '';
+    return '<div class="cost-tip" title="사업마다 한도가 따로 있어요. 교부 공문·사업 운영계획서의 한도를 확인하고 그 이상은 편성하지 마세요. 업무추진비는 나중에 다른 과목에서 옮겨 올 수도 없어요.">⚠ 사업별 한도까지만 넣으세요</div>';
+  }
   /** 통합교부 줄 그대로 한 줄로 들어온 것(세출 탭에서 온 뭉뚱그린 줄) */
   const isLump = (r, name) => live(r) && !r.s && !r.g && r.basis === name && C.num(r.qty) === 1 && C.num(r.cnt) === 1;
   /** 세부항목 묶음 목록(부서·세부사업·세부항목) */
@@ -905,7 +919,7 @@
         return '<td class="' + c.cls + (bad.includes(c.k) && r.touched ? ' bad' : '') + (c.k === 'item' && gf.rep ? ' rep' : '') + '"' + (c.k === 'item' && gf.rep ? ' title="위 줄과 같은 세부항목이에요 (누르면 이 줄만 바꿀 수 있어요)"' : c.k === 'item' && gf.head && gf.n > 1 && !isMe && !st.mine ? ' title="이름을 고치면 이 묶음 ' + gf.n + '줄이 함께 바뀌어요"' : '') + '>' + (u ? '<div class="pair">' + inp + u + '</div>' : won || inp) + '</td>';
       };
       const chip = !r.cost ? (r.s || r.item || r.basis ? '<span class="tag need" title="작년 예산과 표준안에서 비목을 찾지 못했어요. 골라 주세요.">확인 필요</span>' : '') : r.cost ? (r.costCheck ? '<span class="tag check" title="' + esc(r.costWhy || '') + '">확인</span>' : r.costAuto !== false ? '<span class="tag auto" title="' + esc(r.costWhy || '') + '">자동</span>' : '') : '';
-      const cells = COLS.map(cell); cells.splice(1, 0, '<td class="c-cost' + (gf.crep ? ' rep' : '') + '"' + (gf.crep ? ' title="위 줄과 같은 비목이에요"' : '') + '>' + (isRev ? (C.REV_SUB_TABS.includes(r.s || '') ? '<input data-k="sub" list="dl-subs" value="' + esc(val(r, 'sub') || '') + '" placeholder="세부사업"' + (rowCan ? '' : ' disabled') + '>' : '') : '<div class="pair">' + costSelect(r) + chip + '</div>') + '</td>');
+      const cells = COLS.map(cell); cells.splice(1, 0, '<td class="c-cost' + (gf.crep ? ' rep' : '') + '"' + (gf.crep ? ' title="위 줄과 같은 비목이에요"' : '') + '>' + (isRev ? (C.REV_SUB_TABS.includes(r.s || '') ? '<input data-k="sub" list="dl-subs" value="' + esc(val(r, 'sub') || '') + '" placeholder="세부사업"' + (rowCan ? '' : ' disabled') + '>' : '') : '<div class="pair">' + costSelect(r) + chip + '</div>' + costTip(r)) + '</td>');
       return '<tr data-id="' + r.id + '" class="' + (r.need ? 'need' : '') + (gf.head && i ? ' g-start' : '') + (gf.head && gf.n > 1 ? ' g-head' : '') + (gf.hide ? ' g-hide' : '') + (deferred(r) ? ' deferred' : '') + (isMe && !rowCan ? ' row-locked' : '') + '"' + (isMe && !rowCan ? ' title="이 부서는 ' + (statusOf(r.dept) === 'confirmed' ? '확정돼서' : '제출해서') + ' 잠겨 있어요"' : '') + '><td class="c-no">' + (can ? '<span class="grip" data-grip="row" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>' : '') + '<span class="no">' + (i + 1) + '</span></td>' + cells.join('') +
         '<td class="c-amt num">' + amtCell(r, a) + '</td>' +
         '<td class="c-own">' + ownSelect(r) + '</td>' +

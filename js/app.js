@@ -1591,6 +1591,13 @@
         const hit = state.expense.filter((e) => expCur(e) && (!M.s || M.s.test(e.s || '')) && (!M.item || M.item.test(e.item || '')) && (!M.basis || M.basis.test(e.basis || '')) && (!M.cost || M.cost.test(e.cost || '')) && (!M.any || M.any.test([e.s, e.item, e.basis].join(' '))) && (!M.alloc || [e.alloc].concat(Array.isArray(e.allocX) ? e.allocX : []).some((n) => n && M.alloc.test(n))));
         const lv = R.lv === 'info' ? 'info' : 'warn'; // 낱말로 찾은 것이라 '오류'로 막지는 않아요
         if (R.need) { if (!hit.length) out.push({ go: 'requests', lv, msg: R.msg + (R.src ? ' (' + R.src + ')' : '') }); return; }
+        if (R.ratioMax != null) {
+          // 같은 세부사업 안에서: 비목 조건만 뺀 줄 합계(사업 전체) 대비 맞는 줄 합계
+          const base = state.expense.filter((e) => expCur(e) && (!M.s || M.s.test(e.s || '')) && (!M.item || M.item.test(e.item || '')) && (!M.any || M.any.test([e.s, e.item, e.basis].join(' '))) && (!M.alloc || [e.alloc].concat(Array.isArray(e.allocX) ? e.allocX : []).some((n) => n && M.alloc.test(n))));
+          const gs = {}; base.forEach((e) => { const g = gs[e.s || ''] = gs[e.s || ''] || { all: 0, rows: [] }; g.all += expCur(e); }); hit.forEach((e) => { const g = gs[e.s || '']; if (g) g.rows.push(e); });
+          Object.keys(gs).forEach((k) => { const g = gs[k]; const used = sum(g.rows, expCur); const cap = Math.floor(g.all * R.ratioMax); if (used > cap) out.push({ ids: g.rows.map((e) => e.id), lv, msg: R.msg + ' — ' + (k || '세부사업 없음') + ': 최대 ' + fmt(cap) + '원인데 ' + fmt(used) + '원이에요. ' + fmt(used - cap) + '원을 감액하세요' + (R.src ? ' (' + R.src + ')' : '') }); });
+          return;
+        }
         const bad = hit.filter((e) => (R.fund && (e.fund || '일반재원').split(':')[0] !== R.fund) || (R.noAlloc && e.alloc) || (R.max != null && expCur(e) > R.max) || (R.unitMax != null && (+e.price || 0) > R.unitMax) || R.tip);
         if (bad.length) out.push({ ids: bad.map((e) => e.id), lv, msg: R.msg + ' — ' + bad.length + '줄' + (R.src ? ' (' + R.src + ')' : '') });
       } catch (er) { /* 규칙 하나가 잘못돼도 나머지는 계속 */ }
