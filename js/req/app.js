@@ -850,10 +850,13 @@
     if (!isAll) st.focusIds = null;
     const s = isMe ? 'draft' : statusOf(id); const can = editable(id);
     const allRows = isAll ? st.rows.filter((r) => live(r) && r.dept !== REV) : null;
-    const rows = (isAll ? (st.focusIds ? allRows.filter((r) => st.focusIds.ids.has(r.id)) : allRows) : isMe ? myRows() : deptRows(id)).map(merged);
+    const qEl = $('#dv-q'); if (qEl) { qEl.hidden = !isAll; if (!isAll) { st.q = ''; qEl.value = ''; } }
+    const qs = isAll ? String(st.q || '').trim().toLowerCase().split(/\s+/).filter(Boolean) : [];
+    const qHit = (r) => { const t = [personName(r.owner), deptName(r.dept), r.s, r.item, r.cost, r.basis].join(' ').toLowerCase(); return qs.every((w) => t.indexOf(w) >= 0); };
+    const rows = (isAll ? (st.focusIds ? allRows.filter((r) => st.focusIds.ids.has(r.id)) : allRows).filter((r) => !qs.length || qHit(r)) : isMe ? myRows() : deptRows(id)).map(merged);
     const total = rows.reduce((a, r) => a + amtB(r), 0); const prev = rows.reduce((a, r) => a + prevB(r), 0);
     $('#dv-title').textContent = isAll ? '모든 줄' : isMe ? '내 담당' : d.name;
-    $('#dv-head').innerHTML = isAll ? (st.focusIds ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · 이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 줄 보기</a>' : '모든 부서의 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요') : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, total);
+    $('#dv-head').innerHTML = isAll ? (st.focusIds ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · 이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 줄 보기</a>' : (qs.length ? '찾은 줄 ' + rows.length + '개 · 합계는 찾은 줄만 더한 값이에요' : '모든 부서의 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요')) : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, total);
     $('#dv-status').style.display = isMe ? 'none' : ''; ['dv-mine', 'dv-chat-btn', 'dv-print', 'dv-submit'].forEach((x) => { $('#' + x).style.display = isMe ? 'none' : ''; }); $('#dv-add').style.display = 'none';
     $('#dv-status').textContent = STATUS[s][0]; $('#dv-status').className = 'pill ' + STATUS[s][1];
     $('#dv-stats').innerHTML = stat(fmt(total), '요구액(원)') + stat(fmt(prev), '작년(원)') + stat('<span class="' + (total - prev > 0 ? 'up' : total - prev < 0 ? 'down' : '') + '">' + (total - prev > 0 ? '+' : '') + fmt(total - prev) + '</span>', '작년보다') + stat(rows.length, '줄');
@@ -1466,8 +1469,8 @@
     try { localStorage.setItem(HANDOFF_KEY, JSON.stringify(Object.assign({ year: st.year, at: new Date().toISOString(), auto: true, full: true }, JSON.parse(body)))); } catch (e) { if (auto !== true) fail(e); return; }
     if (auto === true) return;
     const rvN = revenue.length ? ', 세입 ' + revenue.length + '줄을 세입 탭에' : '';
-    if (EMBED) toast(rows.length + '줄을 세출 탭에' + rvN + ' 넣었어요.', { label: '세출 탭 보기', fn: () => tellParent({ rq: 'tab', tab: 'expense' }) });
-    else toast(rows.length + '줄을 세출 탭으로' + (revenue.length ? ', 세입 ' + revenue.length + '줄을 세입 탭으로' : '') + ' 보냈어요. 편성 도우미를 열면 들어가 있어요.', { label: '편성 도우미 열기', fn: () => window.open('index.html', 'honam-budget') });
+    if (EMBED) toast(rows.length + '줄을 검토 화면에' + rvN + ' 반영했어요.');
+    else toast(rows.length + '줄을 편성 도우미로' + (revenue.length ? ', 세입 ' + revenue.length + '줄을 세입 탭으로' : '') + ' 보냈어요. 편성 도우미를 열면 들어가 있어요.', { label: '편성 도우미 열기', fn: () => window.open('index.html', 'honam-budget') });
   }
 
   /* ================= 관리 ================= */
@@ -1690,6 +1693,7 @@
     const grid = $('#dv-grid');
     // 비목 목록은 누를 때 채워요(줄마다 미리 넣으면 줄이 많을 때 화면이 느려져요)
     ['pointerdown', 'mousedown', 'focusin', 'keydown'].forEach((t) => grid.addEventListener(t, (e) => { const el = e.target; if (el && el.tagName === 'SELECT' && el.dataset.lazy && el.dataset.k === 'cost' && st.costFull) { el.innerHTML = st.costFull(el.value); el.removeAttribute('data-lazy'); } }, true));
+    { let qT = null; const q = $('#dv-q'); if (q) q.addEventListener('input', () => { st.q = q.value; clearTimeout(qT); qT = setTimeout(() => { if (st.view === ALLR) renderView(); }, 200); }); }
     $('#dv-head').addEventListener('click', (e) => { if (e.target.closest('[data-focus-clear]')) { e.preventDefault(); st.focusIds = null; renderView(); } });
     grid.addEventListener('input', (e) => {
       const t = e.target; const tr = t.closest('tr[data-id]'); if (!tr || !t.dataset.k || t.dataset.k === 'cost') return;
