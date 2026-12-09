@@ -219,8 +219,7 @@
 
   /* ---------------- 금액 ---------------- */
   const ru = () => +state.school.roundUnit || 1;
-  // 온라인 세입 칸에서 온 줄은 올림 없이 그대로(에듀파인이 산출식으로 계산한 요구액과 같아야 해요)
-  const revAmount = (r) => { const v = evalFormula(r.formula); return v == null ? 0 : r.onlineId ? Math.round(v) : roundUnit(v, ru()); };
+  const revAmount = (r) => { const v = evalFormula(r.formula); return v == null ? 0 : roundUnit(v, ru()); };
   const expReq = (e) => { const v = evalFormula(e.reqF); return v == null ? 0 : roundUnit(v, ru()); };
   const expAdj = (e) => { if (e.adjF == null || String(e.adjF).trim() === '') return expReq(e); const v = evalFormula(e.adjF); return v == null ? 0 : roundUnit(v, ru()); };
   const expCur = (e) => (state.stage === 'adj' ? expAdj(e) : expReq(e));

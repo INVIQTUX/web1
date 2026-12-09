@@ -38,8 +38,8 @@
   const deptName = (id) => { const d = depts().find((x) => x.id === id); return d ? d.name : id; };
   const myDepts = () => (st.admin ? depts().map((d) => d.id) : ((st.allow && st.allow.depts) || []).filter((id) => depts().some((d) => d.id === id)));
   const roundUnit = () => (st.config && st.config.roundUnit) || 1000;
-  // 세입은 올림 없이 산출식 그대로(에듀파인이 산출식으로 요구액을 계산하니 두 곳 숫자가 같아야 해요)
-  const amt = (r) => C.amount(r, r && r.dept === REV ? 1 : roundUnit());
+  // 세입도 1,000원 미만 올림(에듀파인 세입 요구액도 그렇게 계산돼요: 1,234,200원*1교= → 1,235,000)
+  const amt = (r) => C.amount(r, roundUnit());
   const live = (r) => !r.deleted;
   const deptRows = (id) => st.rows.filter((r) => r.dept === id && live(r)).sort((a, b) => (a.order || 0) - (b.order || 0));
   const myRows = () => (st.user ? st.rows.filter((r) => live(r) && r.owner === st.user.email) : []);
@@ -334,6 +334,35 @@
     const list = ['수익자부담금', '보조금및지원금', '일반'].map((t, i) => ({ dept: REV, s: t, g: null, owner: own, item: '', basis: '', price: null, qty: null, qtyU: '교', cnt: 1, cntU: '회', cost: '', costAuto: false, prev: 0, deleted: false, order: (i + 1) * 1024 }));
     try { await store.addRows(st.year, list); saving(false); } catch (e) { fail(e); }
   }
+  /* 에듀파인 세입예산관리에서 내려받은 목록 파일 → 세입 줄(작년 값으로 미리 채움) */
+  const loadScript = (src) => new Promise((ok, no) => { if (window.XLSX) return ok(); const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = () => no(new Error('엑셀 읽기 도구를 불러오지 못했어요.')); document.head.appendChild(el); });
+  async function revUpload(files) {
+    if (!editable(REV) || !files.length) return;
+    try {
+      await loadScript('js/vendor/xlsx-js-style.min.js?v=18');
+      const own = defaultOwner(REV, null); const adds = []; const ups = []; const dels = []; const msgs = [];
+      for (const f of files) {
+        const wb = window.XLSX.read(await f.arrayBuffer(), { type: 'array' });
+        const p = C.parseEduRevenue(window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null }));
+        if (!p || !p.rows.length) { msgs.push(f.name + ': 세입 목록을 찾지 못했어요'); continue; }
+        const cur = deptRows(REV).filter((r) => (r.s || '') === p.tab); const ti = Math.max(0, C.REV_TABS.indexOf(p.tab));
+        const k = (r) => [r.sub || '', r.item || '', r.basis || ''].join('|').replace(/\s/g, '');
+        let na = 0; let nu = 0;
+        p.rows.forEach((x, i) => {
+          const hit = cur.find((r) => k(r) === k(x));
+          if (hit) { ups.push([hit.id, { prev: x.prev, prevF: x.prevF }]); nu++; return; }
+          const sp = C.splitFormula(x.prevF) || {};
+          adds.push({ dept: REV, s: p.tab, g: null, sub: x.sub, owner: own, item: x.item, basis: x.basis, price: sp.price == null ? null : sp.price, qty: sp.qty == null ? null : sp.qty, qtyU: sp.qtyU || '교', cnt: sp.cnt == null ? 1 : sp.cnt, cntU: sp.cntU || '회', cost: '', costAuto: false, prev: x.prev, prevF: x.prevF, deleted: false, order: (ti + 1) * 1000000 + (i + 1) * 1024, src: 'edufine' }); na++;
+        });
+        cur.filter((r) => !r.item && !r.basis && C.num(r.price) == null).forEach((r) => dels.push([r.id, { deleted: true }])); // 빈 줄 정리
+        msgs.push(p.tab + ' ' + (na ? na + '줄 넣음' : '') + (na && nu ? ', ' : '') + (nu ? nu + '줄은 이미 있어 작년 값만 맞춤' : ''));
+      }
+      if (adds.length) await store.addRows(st.year, adds);
+      if (ups.length || dels.length) await store.updateRows(st.year, ups.concat(dels));
+      saving(false); toast(msgs.join(' · ') || '넣을 줄이 없어요.');
+    } catch (e) { fail(e); }
+  }
+
   const eduDoneKey = () => 'honam-req-edu-done-' + st.year;
   const eduDone = () => { try { return JSON.parse(localStorage.getItem(eduDoneKey())) || {}; } catch (e) { return {}; } };
   function renderEdu() {
@@ -356,6 +385,8 @@
   function openEdu() { flushAll(); renderEdu(); $('#edu-modal').hidden = false; }
   function bindEdu() {
     $('#dv-edu').onclick = openEdu;
+    $('#dv-rev-up').onclick = () => $('#dv-rev-file').click();
+    $('#dv-rev-file').onchange = (e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; revUpload(fs); };
     $('#edu-close').onclick = () => ($('#edu-modal').hidden = true);
     $('#edu-modal').addEventListener('click', (e) => { if (e.target.id === 'edu-modal') e.currentTarget.hidden = true; });
     $('#edu-body').addEventListener('click', (e) => {
@@ -530,8 +561,9 @@
     const isRev = id === REV;
     $('#dv-add').textContent = isRev ? '+ 세입 구분 추가' : '+ 세부사업 추가';
     $('#dv-edu').hidden = !(isRev && rows.length);
+    $('#dv-rev-up').hidden = !(isRev && can);
     $('#dv-guide').hidden = st.admin || isRev;
-    const ft = $('#view-dept .rq-foot'); if (ft) { if (!ft.dataset.exp) ft.dataset.exp = ft.innerHTML; const h = isRev ? '세입은 에듀파인 <b>세입예산관리</b> 화면과 같은 모양이에요. 박스 = 에듀파인 탭, 줄 = 원가통계비목·산출내역. <b>단가 × 수량 × 횟수</b>만 넣으면 금액이 계산되고(올림 없이 그대로), <b>에듀파인에 옮기기</b>에서 산출식을 줄 순서대로 복사할 수 있어요. 교특전입금은 교육청 교부계획이 에듀파인에 바로 들어오니 적지 않아도 돼요.' : ft.dataset.exp; if (ft.innerHTML !== h) ft.innerHTML = h; }
+    const ft = $('#view-dept .rq-foot'); if (ft) { if (!ft.dataset.exp) ft.dataset.exp = ft.innerHTML; const h = isRev ? '세입은 에듀파인 <b>세입예산관리</b> 화면과 같은 모양이에요. 박스 = 에듀파인 탭, 줄 = 원가통계비목·산출내역. <b>에듀파인 목록 올리기</b>로 에듀파인에서 내려받은 목록 파일을 올리면 줄이 작년 값으로 채워져요. 바뀐 <b>단가 × 수량 × 횟수</b>만 고치면 금액이 계산되고(에듀파인처럼 1,000원 미만 올림), <b>에듀파인에 옮기기</b>에서 산출식을 줄 순서대로 복사할 수 있어요. 교특전입금은 교육청 교부계획이 에듀파인에 바로 들어오니 적지 않아도 돼요.' : ft.dataset.exp; if (ft.innerHTML !== h) ft.innerHTML = h; }
     $('#dv-submit').textContent = s === 'draft' ? '제출하기' : s === 'submitted' ? '제출 취소' : '확정됨';
     $('#dv-submit').disabled = s === 'confirmed' && !st.admin;
     $('#dv-submit').className = 'btn ' + (s === 'draft' ? 'primary' : '');
@@ -560,7 +592,7 @@
     const people = deptPeople(id);
     const ownSelect = (r, cls) => { const has = !r.owner || people.some((x) => x.e === r.owner);
       return '<select data-k="owner" class="own' + (r.owner ? '' : ' empty') + (cls ? ' ' + cls : '') + '"' + (can ? '' : ' disabled') + ' title="이 줄을 맡은 사람(에듀파인 사업담당 권한 기준)"><option value="">담당자 없음</option>' + people.map((x) => '<option value="' + esc(x.e) + '"' + (x.e === r.owner ? ' selected' : '') + '>' + esc(x.n || x.e.split('@')[0]) + '</option>').join('') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
-    const colsRow = '<tr class="box-cols"><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요">#</th>' + COLS.map((c) => '<th class="' + c.cls + '" title="' + esc(isRev && c.k === 'item' ? '에듀파인 세입예산관리의 원가통계비목 이름 그대로 (예: 이자수입)' : c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : isRev && c.k === 'item' ? '원가통계비목' : c.h) + '</th>').join('') + '<th class="c-amt" title="' + (isRev ? '단가×수량×횟수 그대로(올림 없음). 저절로 계산돼요' : '단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요') + '">요구금액</th><th class="c-cost" title="' + (isRev ? '수익자부담금·보조금및지원금은 어느 세부사업에 쓰는 돈인지 적어요' : '회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요') + '">' + (isRev ? '세부사업' : '원가통계비목') + '</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev">작년</th><th class="c-x"></th></tr>';
+    const colsRow = '<tr class="box-cols"><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요">#</th>' + COLS.map((c) => '<th class="' + c.cls + '" title="' + esc(isRev && c.k === 'item' ? '에듀파인 세입예산관리의 원가통계비목 이름 그대로 (예: 이자수입)' : c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : isRev && c.k === 'item' ? '원가통계비목' : c.h) + '</th>').join('') + '<th class="c-amt" title="' + '단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요' + '">요구금액</th><th class="c-cost" title="' + (isRev ? '수익자부담금·보조금및지원금은 어느 세부사업에 쓰는 돈인지 적어요' : '회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요') + '">' + (isRev ? '세부사업' : '원가통계비목') + '</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev">작년</th><th class="c-x"></th></tr>';
     // 칸 폭은 colgroup으로(첫 줄이 세부사업 책갈피라 칸이 합쳐져 있어서)
     const head = '<colgroup><col class="c-no">' + COLS.map((c) => '<col class="' + c.cls + '">').join('') + '<col class="c-amt"><col class="c-cost"><col class="c-own"><col class="c-prev"><col class="c-x"></colgroup><thead>' + colsRow.replace(' class="box-cols"', '') + '</thead>';
     const rowHtml = (r, i) => {
@@ -633,7 +665,7 @@
       $('tfoot', grid).innerHTML = foot;
     } else {
       const focus = active ? { id: active.closest('tr').dataset.id, k: active.dataset.k, s: active.selectionStart } : null;
-      grid.innerHTML = head + (boxes.length ? body() : '<tbody><tr><td colspan="11" class="empty-note">' + (can ? (isRev ? '<button class="btn primary big" data-act="rev-start">에듀파인 탭대로 시작하기</button><p>수익자부담금·보조금및지원금·일반 박스를 만들어 줘요. 그 안에 에듀파인에 있는 원가통계비목 줄을 넣으면 돼요.<br>교특전입금은 교육청 교부계획이 에듀파인에 바로 들어오니 여기에 적지 않아도 돼요.</p>' : '') + '<button class="btn primary big" data-act="add-box"' + (isRev ? ' hidden' : '') + '>+ 세부사업 추가</button><p' + (isRev ? ' hidden' : '') + '>먼저 세부사업을 하나 만들고, 그 안에서 <b>+ 세부항목 추가</b>로 줄을 늘려요.</p>' : '요구 내역이 없어요.') + '</td></tr></tbody>') + '<tfoot>' + foot + '</tfoot>';
+      grid.innerHTML = head + (boxes.length ? body() : '<tbody><tr><td colspan="11" class="empty-note">' + (can ? (isRev ? '<button class="btn primary big" data-act="rev-start">에듀파인 탭대로 시작하기</button><p><b>가장 쉬운 방법:</b> 에듀파인 세입예산관리의 탭마다 표 오른쪽 위 <b>파일</b>을 눌러 받은 엑셀을, 위 <b>에듀파인 목록 올리기</b>로 올리면 줄이 작년 값으로 채워져요.<br>직접 넣으려면 이 버튼이 수익자부담금·보조금및지원금·일반 박스를 만들어 줘요.<br>교특전입금은 교육청 교부계획이 에듀파인에 바로 들어오니 여기에 적지 않아도 돼요.</p>' : '') + '<button class="btn primary big" data-act="add-box"' + (isRev ? ' hidden' : '') + '>+ 세부사업 추가</button><p' + (isRev ? ' hidden' : '') + '>먼저 세부사업을 하나 만들고, 그 안에서 <b>+ 세부항목 추가</b>로 줄을 늘려요.</p>' : '요구 내역이 없어요.') + '</td></tr></tbody>') + '<tfoot>' + foot + '</tfoot>';
       const idx2 = {}; boxes.forEach((b) => b.rows.forEach((r, i) => (idx2[r.id] = [r, i])));
       $$('tr[data-id]', grid).forEach((tr) => { const x = idx2[tr.dataset.id]; if (x) tr._html = rowHtml(x[0], x[1]); });
       grid.dataset.sig = sig;
