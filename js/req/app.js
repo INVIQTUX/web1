@@ -48,7 +48,7 @@
   const prevB = (r) => (deferred(r) ? 0 : +r.prev || 0);
   const live = (r) => !r.deleted;
   const deptRows = (id) => st.rows.filter((r) => r.dept === id && live(r)).sort((a, b) => (a.order || 0) - (b.order || 0));
-  const myRows = () => (st.user ? st.rows.filter((r) => live(r) && r.owner === st.user.email) : []);
+  const myRows = () => (st.user ? st.rows.filter((r) => live(r) && r.dept !== 'rev' && r.owner === st.user.email) : []); // 세입은 편성 도우미의 세입 탭에서만 넣어요
   const statusOf = (id) => (st.status[id] && st.status[id].state) || 'draft';
   const prevCosts = () => (st.config && st.config.prevCosts) || [];
   /* 통합교부사업비: 사업마다 교육청이 정해 준 돈(배부액). 줄에 alloc(사업 이름)을 달아 두면 소계 옆에서 배부액과 맞는지 보여요 */
@@ -581,7 +581,7 @@
     const dot = (id) => { const s = statusOf(id); return s === 'confirmed' ? '<i class="dot ok"></i>' : s === 'submitted' ? '<i class="dot warn"></i>' : ''; };
     const unread = (id) => (st.unread[id] ? '<em class="badge">' + st.unread[id] + '</em>' : '');
     const nMe = myRows().length;
-    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') + tab(ALLR, '모든 줄') : '') + (st.mid || (st.admin && (cap().depts || []).length) ? tab('mid', '조정') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.filter((id) => !(st.admin && id === REV) && (!st.mid || id === st.view || !(cap().depts || []).includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
+    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') + tab(ALLR, '모든 줄') : '') + (st.mid || (st.admin && (cap().depts || []).length) ? tab('mid', '조정') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.filter((id) => id !== REV && (!st.mid || id === st.view || !(cap().depts || []).includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
   }
   function renderView() {
     if (!st.config || !st.user) return;
@@ -1357,7 +1357,7 @@
     renderPeople(list); renderAllocs();
     const who2 = (ps) => ps.length ? '<span title="' + esc(ps.map((x) => (x.name || '') + ' ' + x.email).join('\n')) + '">' + esc(ps.slice(0, 2).map((x) => x.name || x.email.split('@')[0]).join(', ')) + (ps.length > 2 ? ' 외 ' + (ps.length - 2) : '') + '</span>' : '<a class="pill need" href="#admin" data-stop="1">미지정</a>';
     $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th>담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
-      list.concat(depts().filter((d) => d.id === REV && !st.admin).map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; })).map((x) => {
+      list.concat(depts().filter((d) => false && d.id === REV).map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; })).map((x) => {
         const last = x.rows.map((r) => r.updatedAt || '').sort().slice(-1)[0];
         const lastBy = last ? (x.rows.find((r) => r.updatedAt === last) || {}).updatedBy : '';
         const who = lastBy ? (st.allowList.find((a) => a.email === lastBy) || {}).name || lastBy : '';
