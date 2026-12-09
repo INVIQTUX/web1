@@ -352,10 +352,22 @@
   // 일정 막대의 날짜 ↔ 위치(%)
   function tlScale() {
     const Y = +state.year;
-    const start = new Date(Y - 1, 10, 15); const end = new Date(Y, 2, 8);
-    const span = end - start;
-    const pos = (ds) => Math.max(0, Math.min(100, ((new Date(ds + 'T00:00:00') - start) / span) * 100));
-    return { Y, start, end, span, pos };
+    // 첫 단계 바로 앞에서 시작해 폭을 넓게 쓰고, 단계가 드문 달(1월 등)은 좁게 그려요.
+    // 일정 조정 중에는 조정을 시작할 때의 날짜로 눈금을 고정해요(끄는 동안 눈금이 흔들리지 않게).
+    const dates = S.STEPS.map((st) => (tlEdit ? tlEdit.orig[st.id] : planDate(st.id))).filter(Boolean).sort();
+    const first = dates[0] && dates[0] < (Y - 1) + '-12-01' ? dates[0] : (Y - 1) + '-12-01';
+    const start = new Date(first + 'T00:00:00'); start.setDate(start.getDate() - 5);
+    const end = new Date(Y, 2, 6);
+    const span = end - start; const n = Math.round(span / 86400000);
+    const cnt = {}; dates.forEach((d) => { const k = d.slice(0, 7); cnt[k] = (cnt[k] || 0) + 1; });
+    const cum = [0];
+    for (let i = 0; i < n; i++) { const d = new Date(start); d.setDate(d.getDate() + i); const k = S.iso(d).slice(0, 7); cum.push(cum[i] + 0.35 + 0.65 * Math.min(1, (cnt[k] || 0) / 4)); }
+    const total = cum[n] || 1;
+    const idx = (ds) => Math.max(0, Math.min(n, Math.round((new Date(ds + 'T00:00:00') - start) / 86400000)));
+    const pos = (ds) => (cum[idx(ds)] / total) * 100;
+    /** 위치(%) → 가장 가까운 날짜 */
+    const dateAt = (pct) => { const t = (Math.max(0, Math.min(100, pct)) / 100) * total; let i = 0; while (i < n && cum[i + 1] <= t) i++; if (i < n && t - cum[i] > cum[i + 1] - t) i++; const d = new Date(start); d.setDate(d.getDate() + i); return S.iso(d); };
+    return { Y, start, end, span, pos, dateAt };
   }
   function renderTimeline() {
     const { Y, start, end, span, pos } = tlScale();
@@ -384,7 +396,7 @@
     $('#timeline').classList.toggle('editing', !!tlEdit);
     const changed = tlEdit ? Object.keys(tlEdit.draft).filter((k) => tlEdit.draft[k] !== tlEdit.orig[k]).length : 0;
     $('#timeline').innerHTML = '<div class="tl-head"><b>전체 편성 일정</b>' +
-      (tlEdit ? '<span class="tl-edit-hint">점을 좌우로 끌면 하루씩 옮겨져요' + (changed ? ' · <b>' + changed + '개 바뀜</b>' : '') + '</span>' +
+      (tlEdit ? '<span class="tl-edit-hint">점을 좌우로 끌면 하루씩 옮겨져요. 뒤로 밀면 뒤 단계도 같이 밀려요' + (changed ? ' · <b>' + changed + '개 바뀜</b>' : '') + '</span>' +
         '<span class="tl-actions"><button class="icon-btn" data-act="tl-sound" title="딸깍 소리 ' + (tlSound() ? '끄기' : '켜기') + '" aria-label="소리">' + (tlSound() ? '🔊' : '🔇') + '</button><button class="btn small ghost" data-act="tl-reset"' + (movedCount() ? '' : ' disabled') + ' title="모든 단계를 처음 정해진 날짜로">처음 일정으로</button><button class="btn small ghost" data-act="tl-cancel">취소</button><button class="btn small primary" data-act="tl-done">일정 수정 완료</button></span>'
         : '<span class="muted small">점을 누르면 그 단계가 아래에 열려요</span><span class="tl-legend"><i class="dot done"></i>완료 <i class="dot cur"></i>진행 <i class="dot"></i>예정 <i class="dot legal"></i>법정기한</span>' + (movedCount() ? '<button class="btn small ghost" data-act="tl-reset" title="조정한 날짜를 모두 처음 일정으로">처음 일정으로</button>' : '') + '<button class="btn small" data-act="tl-edit" title="점을 끌어서 단계 날짜를 바꿔요">일정 조정</button>') + '</div>' +
       '<div class="tl-track">' + months.map((m) => '<div class="tl-month' + (m.getMonth() === 2 ? ' fy' : '') + '" style="left:' + pos(S.iso(m)) + '%"><span>' + (m.getMonth() === 2 ? '3. 1. 회계연도 시작' : (m.getMonth() + 1) + '월') + '</span></div>').join('') +
@@ -458,15 +470,19 @@
       e.preventDefault();
       const id = b.dataset.step; const i = S.STEPS.findIndex((s) => s.id === id); const st = S.STEPS[i];
       const Y = +state.year; const d0 = planDate(id);
-      // 앞 단계보다 앞으로, 뒤 단계보다 뒤로는 못 가요. 법정기한도 못 넘어요.
+      // 앞 단계보다 앞으로는 못 가요. 뒤로 밀면 뒤 단계들도 같이 밀리고, 어느 단계든 법정기한(과 3월 1일)에 닿으면 거기서 멈춰요.
       const lo = i > 0 ? planDate(S.STEPS[i - 1].id) : null;
-      let hi = i < S.STEPS.length - 1 ? planDate(S.STEPS[i + 1].id) : null;
-      const dl = st.deadline ? st.deadline(Y) : null;
-      if (dl && (!hi || dl < hi)) hi = dl;
-      if (hi && hi < d0) hi = d0; // 이미 넘어가 있던 날짜는 앞으로만
+      const snap = S.STEPS.map((s) => planDate(s.id));
+      const dls = S.STEPS.map((s) => (s.deadline ? s.deadline(Y) : null));
+      const lastOk = addDays(Y + '-03-01', -1);
+      /** 이 단계를 nd로 옮겼을 때 뒤 단계 날짜(밀린 것만 바뀜). 기한을 넘으면 null */
+      const chain = (nd) => { const d = snap.slice(); d[i] = nd; for (let j = i + 1; j < d.length; j++) { const g = Math.min(1, Math.max(0, dayDiff(snap[j - 1], snap[j]))); let need = addDays(d[j - 1], g); if (d[j] < need) { while ([0, 6].includes(new Date(need + 'T00:00:00').getDay())) need = addDays(need, 1); d[j] = need; } } for (let j = i; j < d.length; j++) { if (d[j] === snap[j]) continue; if ((dls[j] && d[j] > dls[j]) || d[j] > lastOk) return null; } return d; };
+      let hi = d0; for (let k = 1; k <= 120; k++) { const nd = addDays(d0, k); if (!chain(nd)) break; hi = nd; }
+      const dl = dls[i];
       const lo2 = lo && lo > d0 ? d0 : lo;
       const track = $('.tl-track', tl);
-      drag = { b, id, d0, cur: d0, lo: lo2, hi, dl, track, rect: track.getBoundingClientRect(), x0: e.clientX, left0: parseFloat(b.style.left) };
+      const pts = S.STEPS.map((s) => $('.tl-pt[data-step="' + s.id + '"]', tl));
+      drag = { b, id, i, d0, cur: d0, lo: lo2, hi, dl, snap, chain, pts, lefts: pts.map((x) => (x ? parseFloat(x.style.left) : 0)), moved: snap.slice(), track, rect: track.getBoundingClientRect(), x0: e.clientX, left0: parseFloat(b.style.left) };
       b.setPointerCapture(e.pointerId); b.classList.add('dragging'); tl.classList.add('dragging');
       showBubble();
     });
@@ -475,16 +491,18 @@
       const diff = dayDiff(drag.d0, drag.cur);
       const w = new Date(drag.cur + 'T00:00:00').getDay();
       const atHi = drag.hi && drag.cur === drag.hi; const atLo = drag.lo && drag.cur === drag.lo;
+      const pushed = drag.moved.filter((d, j) => j > drag.i && d !== drag.snap[j]).length;
       bub.hidden = false;
       bub.style.left = drag.b.style.left;
       bub.innerHTML = '<b>' + md(drag.cur) + '</b><span class="' + (diff > 0 ? 'plus' : diff < 0 ? 'minus' : '') + '">' + (diff === 0 ? '그대로' : (diff > 0 ? '+' : '−') + Math.abs(diff) + '일') + '</span>' +
-        (atHi && drag.dl && drag.hi === drag.dl ? '<em class="bad">법정기한까지만</em>' : atHi ? '<em>다음 단계까지만</em>' : atLo ? '<em>앞 단계까지만</em>' : (w === 0 || w === 6) ? '<em class="warn">주말이에요</em>' : '');
+        (atHi && diff > 0 ? '<em class="bad">' + (drag.dl && drag.hi === drag.dl ? '법정기한까지만' : '뒤 단계가 기한에 닿아요') + '</em>' : atLo ? '<em>앞 단계까지만</em>' : (w === 0 || w === 6) ? '<em class="warn">주말이에요</em>' : '') +
+        (pushed ? '<em>뒤 단계 ' + pushed + '개도 같이 밀려요</em>' : '');
     };
     tl.addEventListener('pointermove', (e) => {
       if (!drag) return;
       // 처음 자리를 기준으로 끈 거리만큼 하루씩 딱딱 붙어요
-      const days = Math.round(((e.clientX - drag.x0) / drag.rect.width) * (tlScale().span / 86400000));
-      let nd = addDays(drag.d0, days);
+      const sc = tlScale();
+      let nd = sc.dateAt(sc.pos(drag.d0) + ((e.clientX - drag.x0) / drag.rect.width) * 100);
       if (drag.lo && nd < drag.lo) nd = drag.lo;
       if (drag.hi && nd > drag.hi) nd = drag.hi;
       if (nd !== drag.cur) {
@@ -492,7 +510,10 @@
         drag.cur = nd; tick(hitWall);
         drag.b.classList.remove('click'); void drag.b.offsetWidth; drag.b.classList.add('click');
       }
-      drag.b.style.left = (drag.left0 + (dayDiff(drag.d0, drag.cur) * 86400000 / tlScale().span) * 100) + '%';
+      // 뒤 단계가 밀리면 그 점도 같이 움직여요(점끼리 겹치지 않게 최소 간격 유지)
+      drag.moved = drag.chain(drag.cur) || drag.snap.slice();
+      const gapPct = Math.min(6, 96 / S.STEPS.length); let prevLeft = null;
+      drag.pts.forEach((x, j) => { if (!x || j < drag.i) return; let l = drag.lefts[j] + (sc.pos(drag.moved[j]) - sc.pos(drag.snap[j])); if (j > drag.i && prevLeft != null && l < prevLeft + gapPct) l = prevLeft + gapPct; x.style.left = l + '%'; x.classList.toggle('pushed', j > drag.i && drag.moved[j] !== drag.snap[j]); prevLeft = l; });
       showBubble();
     });
     const end = () => {
@@ -500,7 +521,7 @@
       const d = drag; drag = null;
       d.b.classList.remove('dragging'); tl.classList.remove('dragging');
       const bub = $('#tl-bubble'); if (bub) bub.hidden = true;
-      if (d.cur !== d.d0) { tlEdit.draft[d.id] = d.cur; }
+      if (d.cur !== d.d0) { const m = d.chain(d.cur) || d.snap; S.STEPS.forEach((s, j) => { if (j >= d.i && m[j] !== d.snap[j]) tlEdit.draft[s.id] = m[j]; }); const n = m.filter((x, j) => j > d.i && x !== d.snap[j]).length; if (n) toast('뒤 단계 ' + n + '개도 같이 밀었어요.'); }
       renderTimeline();
     };
     tl.addEventListener('pointerup', end);
