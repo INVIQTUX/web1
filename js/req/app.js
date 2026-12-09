@@ -45,6 +45,7 @@
   let deferSet = null; let deferSig = '';
   const deferred = (r) => { const d = (st.config && st.config.defer) || []; if (!d.length || !r || r.dept === REV || r.alloc || (Array.isArray(r.allocX) && r.allocX.length)) return false; const sig = d.length + ':' + d[0]; if (sig !== deferSig || !deferSet) { deferSet = new Set(d); deferSig = sig; } return deferSet.has(dKey(r.s) + '|' + dKey(r.item)); };
   const amtB = (r) => (deferred(r) ? 0 : amt(r)); // 본예산 합계용
+  const prevB = (r) => (deferred(r) ? 0 : +r.prev || 0);
   const live = (r) => !r.deleted;
   const deptRows = (id) => st.rows.filter((r) => r.dept === id && live(r)).sort((a, b) => (a.order || 0) - (b.order || 0));
   const myRows = () => (st.user ? st.rows.filter((r) => live(r) && r.owner === st.user.email) : []);
@@ -225,7 +226,7 @@
   }
   function renderMid() {
     const c = cap(); const A0 = +c.amount || 0;
-    const list = midDepts().map((d) => { const rows = deptRows(d.id); return { d, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + (+r.prev || 0), 0), l: limitOf(d.id), s: statusOf(d.id), adj: rows.filter((r) => r.adjBy).length }; });
+    const list = midDepts().map((d) => { const rows = deptRows(d.id); return { d, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), l: limitOf(d.id), s: statusOf(d.id), adj: rows.filter((r) => r.adjBy).length }; });
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0); const L = list.reduce((a, x) => a + (x.l || 0), 0);
     const left = A0 - T;
     $('#mv-stats').innerHTML = stat(A0 ? fmt(A0) : '—', '가용 예산(원)') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (left < 0 ? 'up' : 'down') + '">' + (A0 ? (left < 0 ? fmt(-left) + ' 감액 필요' : left === 0 ? '딱 맞아요 ✓' : fmt(left) + ' 여유') : '—') + '</span>', '가용 예산과 견주면');
@@ -569,8 +570,10 @@
   function boxesOf(rows) {
     const m = new Map();
     rows.forEach((r) => { const k = boxKey(r); let b = m.get(k); if (!b) m.set(k, (b = { key: k, name: '', rows: [], min: Infinity })); b.rows.push(r); b.min = Math.min(b.min, r.order || 0); if (!b.name && r.s) b.name = r.s; });
-    const list = [...m.values()]; list.forEach((b) => { b.rows.sort(byOrd); b.rows = groupSort(b.rows); });
-    return list.sort((a, b) => (a.key === '' ? 1 : 0) - (b.key === '' ? 1 : 0) || a.min - b.min || a.key.localeCompare(b.key));
+    const list = [...m.values()]; list.forEach((b) => { b.rows.sort(byOrd); b.rows = groupSort(b.rows); b.defer = b.rows.length > 0 && b.rows.every(deferred); });
+    // 추경 예정(목적사업비) 줄은 아래로: 줄이 모두 추경 예정인 세부사업은 맨 아래, 섞인 세부사업 안에서는 그 줄들이 아래
+    list.forEach((b) => { if (!b.defer && b.rows.some(deferred)) b.rows = b.rows.filter((r) => !deferred(r)).concat(b.rows.filter(deferred)); });
+    return list.sort((a, b) => (a.defer ? 1 : 0) - (b.defer ? 1 : 0) || (a.key === '' ? 1 : 0) - (b.key === '' ? 1 : 0) || a.min - b.min || a.key.localeCompare(b.key));
   }
   const deptBoxes = (id) => boxesOf(deptRows(id).map(merged));
   const orderedRows = (id) => deptBoxes(id).flatMap((b) => b.rows);
@@ -709,7 +712,7 @@
     const isMe = id === ME; if (isMe) st.mine = false;
     const s = isMe ? 'draft' : statusOf(id); const can = editable(id);
     const rows = (isMe ? myRows() : deptRows(id)).map(merged);
-    const total = rows.reduce((a, r) => a + amtB(r), 0); const prev = rows.reduce((a, r) => a + (+r.prev || 0), 0);
+    const total = rows.reduce((a, r) => a + amtB(r), 0); const prev = rows.reduce((a, r) => a + prevB(r), 0);
     $('#dv-title').textContent = isMe ? '내 담당' : d.name;
     $('#dv-head').innerHTML = isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, total);
     $('#dv-status').style.display = isMe ? 'none' : ''; ['dv-mine', 'dv-chat-btn', 'dv-print', 'dv-submit'].forEach((x) => { $('#' + x).style.display = isMe ? 'none' : ''; }); $('#dv-add').style.display = 'none';
@@ -733,7 +736,7 @@
     // 내 담당: 부서별로 박스를 만들고(부서 순서 → 박스 순서) 어느 부서 것인지 달아 둬요
     const boxes = isMe ? depts().concat([{ id: '', name: '' }]).flatMap((dd) => { const rs = rows.filter((r) => (dd.id ? r.dept === dd.id : !depts().some((x) => x.id === r.dept))); return rs.length ? boxesOf(rs).map((b) => Object.assign(b, { raw: b.key, key: (dd.id || '-') + '|' + b.key, dept: dd.id, deptName: dd.id ? dd.name : '(부서 없음)' })) : []; }) : boxesOf(rows);
     const bName = (b) => (b.key === '' ? '미분류' : b.name || '(이름 없음)');
-    const bSum = (b) => b.rows.reduce((a, r) => a + amtB(r), 0); const bPrev = (b) => b.rows.reduce((a, r) => a + (+r.prev || 0), 0);
+    const bSum = (b) => b.rows.reduce((a, r) => a + amtB(r), 0); const bPrev = (b) => b.rows.reduce((a, r) => a + prevB(r), 0);
     $('#dv-subs').innerHTML = '<button data-sub=""><span>전체</span><b>' + fmt(total) + '</b></button>' +
       boxes.map((b) => { const t = bSum(b); const p0 = bPrev(b); return '<button data-sub="' + esc(b.key) + '"' + (can && b.key !== '' && !st.mine ? ' class="mv" title="누르면 바로 가기 · 끌면 순서 바꾸기"' : '') + '><span>' + (isMe ? '<em class="sd">' + esc(b.deptName) + '</em>' : '') + esc(bName(b)) + '</span><b>' + fmt(t) + '</b>' + (p0 !== t ? '<small class="' + (t > p0 ? 'up' : 'down') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</button>'; }).join('') +
       (can && !st.mine && boxes.filter((b) => b.key !== '').length > 1 ? '<p class="subs-hint"><i>⋮⋮</i> 끌어서 순서를 바꿔요</p>' : '');
@@ -758,7 +761,7 @@
     const flags = {}; boxes.forEach((b) => { const f = groupFlags(b.rows); b.rows.forEach((r, i) => (flags[r.id] = f[i])); });
     // 소계가 있는 묶음(같은 세부항목 2줄 이상)은 소계 줄의 화살표로 접고 펴요. 접으면 소계 한 줄만 남아요
     boxes.forEach((b) => { for (let i = b.rows.length - 1, on = false; i >= 0; i--) { const f = flags[b.rows[i].id]; if (f.last) on = true; if (on) { let j = i; while (!flags[b.rows[j].id].head) j--; f.gid = b.rows[j].id; f.hide = st.gfold.has(f.gid); } if (f.head) on = false; } });
-    const sumRow = (b, i) => { let j = i; while (j > 0 && !flags[b.rows[j].id].head) j--; const rs = b.rows.slice(j, i + 1); const t = rs.reduce((x, r) => x + amtB(r), 0); const p0 = rs.reduce((x, r) => x + (+r.prev || 0), 0);
+    const sumRow = (b, i) => { let j = i; while (j > 0 && !flags[b.rows[j].id].head) j--; const rs = b.rows.slice(j, i + 1); const t = rs.reduce((x, r) => x + amtB(r), 0); const p0 = rs.reduce((x, r) => x + prevB(r), 0);
       const seen = []; const notes = rs.map((r) => rowAllocs(r)[0]).filter(Boolean).filter((n) => { if (seen.some((k) => allocPool(k).names.includes(n))) return false; seen.push(n); return true; }).map(allocNote).join('');
       if (st.gfold.has(rs[0].id)) { return '<tr class="item-sum fold" data-g="' + rs[0].id + '" title="누르면 이 세부항목의 줄을 펼쳐요"><td class="c-no"><button class="g-arrow" aria-expanded="false" aria-label="펼치기">▸</button></td><td colspan="6" class="lbl"><span>' + esc(rs[0].item) + '</span> <em>' + rs.length + '줄</em>' + notes + '</td><td class="c-amt num"><b>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) : t ? '<span class="newrow">새로</span>' : '') + (p0 ? diffHtml(t, p0) : '') + '</td><td></td></tr>'; }
       return '<tr class="item-sum" data-g="' + rs[0].id + '"><td class="c-no"><button class="g-arrow" aria-expanded="true" title="이 세부항목의 줄을 접고 소계만 봐요" aria-label="접기">▾</button></td><td colspan="6" class="lbl">' + notes + '<span>' + esc(rs[0].item) + '</span> 소계 <em>' + rs.length + '줄</em></td><td class="c-amt num"><b>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td></td></tr>'; };
@@ -1075,7 +1078,7 @@
     const d = depts().find((x) => x.id === id) || { name: id };
     const rows = orderedRows(id); const s = statusOf(id);
     const boxes = String(approval || '').split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
-    const total = rows.reduce((a, r) => a + amtB(r), 0); const prev = rows.reduce((a, r) => a + (+r.prev || 0), 0);
+    const total = rows.reduce((a, r) => a + amtB(r), 0); const prev = rows.reduce((a, r) => a + prevB(r), 0);
     const bySub = deptBoxes(id).map((b) => ({ s: b.key === '' ? '(미분류)' : b.name, rows: b.rows }));
     const sign = (v) => (v > 0 ? '+' : '') + fmt(v);
     return '<div class="pp' + (s === 'draft' ? ' draft' : '') + '">' +
@@ -1083,7 +1086,7 @@
       (boxes.length ? '<table class="pp-sign"><tr><th rowspan="2">결<br>재</th>' + boxes.map((b) => '<td class="h">' + esc(b) + '</td>').join('') + '</tr><tr>' + boxes.map(() => '<td class="s"></td>').join('') + '</tr></table>' : '') + '</div>' +
       '<table class="pp-grid"><thead><tr><th>세부사업</th><th>세부항목</th><th>원가통계비목</th><th>산출내역</th><th>산출식</th><th>요구액</th><th>작년</th><th>증감</th><th>담당</th></tr></thead><tbody>' +
       bySub.map((g) => g.rows.map((r, i) => '<tr>' + (i ? '' : '<td rowspan="' + (g.rows.length + 1) + '" class="sub">' + esc(g.s) + '</td>') + '<td' + (i && C.key(r.item) && C.key(r.item) === C.key(g.rows[i - 1].item) ? ' class="same">' : '>' + esc(r.item)) + '</td><td' + (i && r.cost && r.cost === g.rows[i - 1].cost && C.key(r.item) === C.key(g.rows[i - 1].item) ? ' class="same">' : '>' + esc(r.cost)) + '</td><td>' + esc(r.basis) + '</td><td>' + esc(C.formula(r)) + '</td><td class="n">' + fmt(amt(r)) + '</td><td class="n">' + fmt(+r.prev || 0) + '</td><td class="n">' + sign(amt(r) - (+r.prev || 0)) + '</td><td>' + esc(personName(r.owner)) + '</td></tr>').join('') +
-        '<tr class="subt"><td colspan="4">소계</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + amtB(r), 0)) + '</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + (+r.prev || 0), 0)) + '</td><td class="n">' + sign(g.rows.reduce((a, r) => a + amt(r) - (+r.prev || 0), 0)) + '</td><td></td></tr>').join('') +
+        '<tr class="subt"><td colspan="4">소계</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + amtB(r), 0)) + '</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + prevB(r), 0)) + '</td><td class="n">' + sign(g.rows.reduce((a, r) => a + amt(r) - (+r.prev || 0), 0)) + '</td><td></td></tr>').join('') +
       '</tbody><tfoot><tr><td colspan="5">합계</td><td class="n">' + fmt(total) + '</td><td class="n">' + fmt(prev) + '</td><td class="n">' + sign(total - prev) + '</td><td></td></tr></tfoot></table>' +
       (s === 'draft' ? '<p class="pp-mark">작성 중 · 제출 전 검토용</p>' : '') + '</div>';
   }
@@ -1180,13 +1183,13 @@
   }
   function renderAll() {
     renderSeedBar();
-    const list = expDepts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + (+r.prev || 0), 0), s: statusOf(d.id), people: peopleOf(d.id) }; });
+    const list = expDepts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; });
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0);
     $('#av-stats').innerHTML = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (T - P > 0 ? 'up' : T - P < 0 ? 'down' : '') + '">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</span>', '작년보다');
     renderPeople(list); renderAllocs();
     const who2 = (ps) => ps.length ? '<span title="' + esc(ps.map((x) => (x.name || '') + ' ' + x.email).join('\n')) + '">' + esc(ps.slice(0, 2).map((x) => x.name || x.email.split('@')[0]).join(', ')) + (ps.length > 2 ? ' 외 ' + (ps.length - 2) : '') + '</span>' : '<a class="pill need" href="#admin" data-stop="1">미지정</a>';
     $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th>담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
-      list.concat(depts().filter((d) => d.id === REV).map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + (+r.prev || 0), 0), s: statusOf(d.id), people: peopleOf(d.id) }; })).map((x) => {
+      list.concat(depts().filter((d) => d.id === REV).map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; })).map((x) => {
         const last = x.rows.map((r) => r.updatedAt || '').sort().slice(-1)[0];
         const lastBy = last ? (x.rows.find((r) => r.updatedAt === last) || {}).updatedBy : '';
         const who = lastBy ? (st.allowList.find((a) => a.email === lastBy) || {}).name || lastBy : '';

@@ -247,6 +247,7 @@
   const isDeferred = (e) => !!(state.fundMap && state.deferPurpose !== false && e && e.fund === '목적사업비');
   const expReqRaw = (e) => { const v = evalFormula(e.reqF); return v == null ? 0 : roundUnit(v, ru()); };
   const expAdjRaw = (e) => { if (e.adjF == null || String(e.adjF).trim() === '') return expReqRaw(e); const v = evalFormula(e.adjF); return v == null ? 0 : roundUnit(v, ru()); };
+  const prevB = (e) => (isDeferred(e) ? 0 : +e.prev || 0); // 합계용 전년도 금액(추경 예정 줄은 뺌)
   const expReq = (e) => (isDeferred(e) ? 0 : expReqRaw(e));
   const expAdj = (e) => (isDeferred(e) ? 0 : expAdjRaw(e));
   const expCur = (e) => (state.stage === 'adj' ? expAdj(e) : expReq(e));
@@ -353,7 +354,7 @@
       const ex = state.expense.filter((e) => (e.dept || '') === d.name);
       const rv = state.revenue.filter((r) => (r.dept || '') === d.name);
       const st = statusOf(d.name);
-      return Object.assign(d, { rows: ex, revRows: rv, req: sum(ex, expReq), prev: sum(ex, (e) => +e.prev), rev: sum(rv, revAmount), status: st, statusLabel: STATUS.find((s) => s.k === st).label, info: state.reqStatus[d.name] || {} });
+      return Object.assign(d, { rows: ex, revRows: rv, req: sum(ex, expReq), prev: sum(ex, prevB), rev: sum(rv, revAmount), status: st, statusLabel: STATUS.find((s) => s.k === st).label, info: state.reqStatus[d.name] || {} });
     }).filter((d) => !d.extra || d.rows.length || d.revRows.length);
   }
 
@@ -716,13 +717,13 @@
   /* ---------------- 문서 보기 ---------------- */
   function docContext() {
     const bo = boResult();
-    const policy = guide.programs.map((p) => { const rows = state.expense.filter((e) => (subMeta(e.s) || {}).p === p.name); return { name: p.name, prev: sum(rows, (e) => +e.prev), req: sum(rows, expReq), adj: sum(rows, expAdj) }; });
+    const policy = guide.programs.map((p) => { const rows = state.expense.filter((e) => (subMeta(e.s) || {}).p === p.name); return { name: p.name, prev: sum(rows, prevB), req: sum(rows, expReq), adj: sum(rows, expAdj) }; });
     const g = {};
     state.revenue.forEach((r) => { const m = revByCode[r.code]; const k = m ? m.gwan.replace(/^\w+\s*/, '') : '(과목 미지정)'; g[k] = (g[k] || 0) + revAmount(r); });
     const basic = state.revenue.find((r) => r.src === 'basicop');
     return {
       S, guide, state, fmt, v: vars(), planDate, bo, allocs: state.allocs, bizLimit: bizLimit(state.school, guide), bizUsed: bizUsed(),
-      revTotal: revTotal(), revPrev: sum(state.revenue, (r) => +r.prev), expReqTotal: sum(state.expense, expReq), expAdjTotal: sum(state.expense, expAdj), expPrev: sum(state.expense, (e) => +e.prev),
+      revTotal: revTotal(), revPrev: sum(state.revenue, (r) => +r.prev), expReqTotal: sum(state.expense, expReq), expAdjTotal: sum(state.expense, expAdj), expPrev: sum(state.expense, prevB),
       expReq, expAdj, policy, revGroups: Object.entries(g).map(([name, amt]) => ({ name, amt })), basicRev: basic ? revAmount(basic) : 0,
       depts: state.depts, deptStats: deptStats()
     };
@@ -1138,13 +1139,16 @@
     renderExpenseFilters();
     const adj = state.stage === 'adj';
     $$('#stage-seg button').forEach((b) => b.classList.toggle('on', b.dataset.stage === state.stage));
-    const rows = filteredExpense();
+    const all = filteredExpense();
+    // 추경 예정(목적사업비) 줄은 맨 아래로 모아요
+    const dfr = all.filter(isDeferred); const rows = all.filter((e) => !isDeferred(e)).concat(dfr);
     const cols = adj ? ['30px', '11%', '13%', '12%', '17%', '14%', '11%', '10%', '12%', '68px'] : ['30px', '12%', '16%', '15%', '23%', '11%', '11%', '12%', '68px'];
     const head = '<colgroup>' + cols.map((w) => '<col style="width:' + w + '">').join('') + '</colgroup>' +
       '<thead><tr><th>#</th><th>부서 · 담당</th><th>세부사업</th><th>세부항목 · 비목</th><th>산출내역 · 요구 산출식</th>' + (adj ? '<th>조정 산출식 · 사유</th>' : '') +
       '<th class="num">' + (adj ? '요구액 → 조정액' : '요구액') + '</th><th class="num">전년도 · 증감</th><th>재원 · ' + (guide.year >= 2027 ? '통합교부' : '총액배분') + '</th><th></th></tr></thead>';
     const fopts = fundOptions();
-    const body = rows.length ? rows.map((e) => expRowHtml(e, adj, fopts)).join('') :
+    const dfrHead = dfr.length ? '<tr class="defer-sep"><td colspan="' + (adj ? 10 : 9) + '"><b>추경 예정</b> ' + dfr.length + '줄 · ' + fmt(sum(dfr, (e) => (adj ? expAdjRaw(e) : expReqRaw(e)))) + '원 <span class="muted">목적사업비라서 본예산 세입·세출 합계에 넣지 않았어요. 교부되면 성립전예산·추경에 이 줄을 그대로 써요.</span></td></tr>' : '';
+    const body = rows.length ? rows.map((e, i) => (dfr.length && i === rows.length - dfr.length ? dfrHead : '') + expRowHtml(e, adj, fopts)).join('') :
       '<tr><td colspan="' + (adj ? 10 : 9) + '" class="empty">' + (state.expense.length ? '조건에 맞는 행이 없어요.' : '<div class="empty-start"><b>세출이 비어 있어요. 어떻게 시작할까요?</b><div><label class="btn primary">작년 세출예산명세서 올려서 시작 (추천)<input type="file" id="file-prev-exp" accept=".xlsx,.xls" hidden></label>' +
         '<button class="btn" id="btn-seed-alloc">' + AS + ' ' + state.allocs.length + '개로 시작</button></div><p class="muted small">K-에듀파인 › 예산서현황 › 세출예산명세서를 엑셀로 받아 올리면, 작년 산출식이 그대로 들어와요. 바뀐 단가·수량만 고치면 돼요.</p></div>') + '</td></tr>';
     $('#exp-table').innerHTML = head + '<tbody>' + body + '</tbody>';
@@ -1414,7 +1418,7 @@
     if (state.revenue.some((r) => !r.code)) out.push({ go: 'revenue', lv: 'bad', msg: '과목이 빈 세입 행이 있어요.' });
     const ds = deptStats().filter((d) => d.rows.length || d.revRows.length); const unconf = ds.filter((d) => d.status !== 'confirmed');
     if (unconf.length) out.push({ go: 'requests', lv: 'info', msg: '확정되지 않은 부서 요구서 ' + unconf.length + '개: ' + unconf.map((d) => d.name + '(' + d.statusLabel + ')').join(', ') });
-    const hasPrev = state.expense.some((e) => +e.prev);
+    const hasPrev = state.expense.some(prevB);
     const fresh = state.expense.filter((e) => !(+e.prev) && expCur(e) && e.item && e.s);
     if (hasPrev && fresh.length) out.push({ ids: fresh.map((e) => e.id), lv: 'info', msg: '전년도 예산이 없는 세부항목 ' + fresh.length + '개 — K-에듀파인에 먼저 만들어야 할 수 있어요.' });
     const big = state.expense.filter((e) => +e.prev && Math.abs(expCur(e) - e.prev) >= 1000000 && Math.abs(expCur(e) - e.prev) / e.prev >= 0.5);
@@ -1436,7 +1440,7 @@
     } else if (c.go) showTab(c.go);
   }
   function renderReview() {
-    const rt = revTotal(); const et = expTotal(); const prevT = sum(state.expense, (e) => +e.prev);
+    const rt = revTotal(); const et = expTotal(); const prevT = sum(state.expense, prevB);
     const lim = bizLimit(state.school, guide); const checks = runChecks(); const nBad = checks.filter((c) => c.lv === 'bad').length;
     $('#kpis').innerHTML = [['세입 합계', fmt(rt)], ['세출 합계 · ' + (state.stage === 'adj' ? '조정' : '요구'), fmt(et)], ['차액', fmt(rt - et), rt === et ? 'ok' : 'bad'], ['전년 대비', prevT ? (((et - prevT) / prevT) * 100).toFixed(1) + '%' : '—'], ['확인 필요', nBad ? '오류 ' + nBad + '건' : '오류 없음', nBad ? 'bad' : 'ok']]
       .map(([l, v, c]) => '<div class="stat ' + (c || '') + '"><b>' + v + '</b><span>' + l + '</span></div>').join('');
@@ -1444,9 +1448,9 @@
     lastChecks = checks;
     $('#check-list').innerHTML = checks.map((c, i) => { const go = (c.ids && c.ids.length) || c.go;
       return '<li class="' + c.lv + (go ? ' go' : '') + '"' + (go ? ' data-check="' + i + '" role="button" tabindex="0" title="눌러서 고칠 곳으로 가기"' : '') + '><span class="ci">' + icon[c.lv] + '</span><span class="cm">' + esc(c.msg) + '</span>' + (go ? '<span class="go-arrow">' + (c.ids && c.ids.length ? c.ids.length + '행 보기 ' : '고치러 가기 ') + '›</span>' : '') + '</li>'; }).join('');
-    const pol = guide.programs.map((p) => { const rows = state.expense.filter((e) => (subMeta(e.s) || {}).p === p.name); return { name: p.name, prev: sum(rows, (e) => +e.prev), req: sum(rows, expReq), adj: sum(rows, expAdj) }; });
+    const pol = guide.programs.map((p) => { const rows = state.expense.filter((e) => (subMeta(e.s) || {}).p === p.name); return { name: p.name, prev: sum(rows, prevB), req: sum(rows, expReq), adj: sum(rows, expAdj) }; });
     const unknown = state.expense.filter((e) => !subMeta(e.s));
-    if (unknown.length) pol.push({ name: '(세부사업 미지정)', prev: sum(unknown, (e) => +e.prev), req: sum(unknown, expReq), adj: sum(unknown, expAdj) });
+    if (unknown.length) pol.push({ name: '(세부사업 미지정)', prev: sum(unknown, prevB), req: sum(unknown, expReq), adj: sum(unknown, expAdj) });
     const totAdj = sum(pol, (p) => p.adj) || 1;
     $('#sum-policy').innerHTML = '<thead><tr><th>정책사업</th><th class="num">전년도</th><th class="num">요구액</th><th class="num">조정액</th><th class="num">증감</th><th>구성비</th></tr></thead><tbody>' +
       pol.map((p) => '<tr><td>' + esc(p.name) + '</td><td class="num">' + fmt(p.prev) + '</td><td class="num">' + fmt(p.req) + '</td><td class="num">' + fmt(p.adj) + '</td><td class="num">' + diffHtml(p.adj - p.prev) + '</td><td><div class="bar"><i style="width:' + ((p.adj / totAdj) * 100).toFixed(1) + '%"></i></div><small>' + ((p.adj / totAdj) * 100).toFixed(1) + '%</small></td></tr>').join('') +
@@ -1514,14 +1518,14 @@
     const rev = [['장', '관', '항', '목', '원가코드', '원가통계비목', '부서', '산출내역', '산출식', '예산액', '전년도예산액', '증감']].concat(state.revenue.map((r) => { const m = revByCode[r.code] || {}; const a = revAmount(r); return [strip(m.jang), strip(m.gwan), strip(m.hang), strip(m.mok), r.code, m.name || '', r.dept || '', r.basis, r.formula, a, +r.prev || 0, a - (+r.prev || 0)]; }));
     rev.push(['합계', '', '', '', '', '', '', '', '', revTotal(), sum(state.revenue, (r) => +r.prev), revTotal() - sum(state.revenue, (r) => +r.prev)]);
     XLSX.utils.book_append_sheet(wb, sheet(rev, [10, 16, 16, 18, 10, 22, 10, 30, 30, 14, 14, 14], [9, 10, 11]), '세입예산명세서');
-    const ordered = state.expense.slice().sort((a, b) => subIndex.findIndex((x) => x.s === a.s) - subIndex.findIndex((x) => x.s === b.s));
+    const ordered = state.expense.filter((e) => !isDeferred(e)).sort((a, b) => subIndex.findIndex((x) => x.s === a.s) - subIndex.findIndex((x) => x.s === b.s));
     const exp = [['정책사업', '단위사업', '세부사업', '세부항목', '원가통계비목', '산출내역', '산출식', '예산액', '전년도예산액', '증감', '부서', '담당', '재원', AS]].concat(ordered.map((e) => { const m = subMeta(e.s) || {}; const a = expAdj(e); return [m.p || '', m.u || '', e.s, e.item, e.cost, e.basis, (e.adjF && e.adjF.trim()) ? e.adjF : e.reqF, a, +e.prev || 0, a - (+e.prev || 0), e.dept, e.owner, e.fund || '일반재원', e.alloc]; }));
-    exp.push(['합계', '', '', '', '', '', '', sum(state.expense, expAdj), sum(state.expense, (e) => +e.prev), sum(state.expense, expAdj) - sum(state.expense, (e) => +e.prev)]);
+    exp.push(['합계', '', '', '', '', '', '', sum(state.expense, expAdj), sum(state.expense, prevB), sum(state.expense, expAdj) - sum(state.expense, prevB)]);
     XLSX.utils.book_append_sheet(wb, sheet(exp, [14, 16, 18, 16, 16, 28, 34, 14, 14, 14, 10, 8, 14, 22], [7, 8, 9]), '세출예산명세서');
     const adj = [['부서', '세부사업', '세부항목', '원가통계비목', '요구 산출식', '요구액', '조정 산출식', '조정액', '조정증감', '조정사유', '전년도']].concat(ordered.map((e) => [e.dept, e.s, e.item, e.cost, e.reqF, expReq(e), e.adjF || '', expAdj(e), expAdj(e) - expReq(e), e.memo || '', +e.prev || 0]));
     XLSX.utils.book_append_sheet(wb, sheet(adj, [10, 18, 16, 16, 34, 14, 34, 14, 14, 20, 14], [5, 7, 8, 10]), '조정내역');
     const pol = [['정책사업', '전년도', '요구액', '조정액', '증감(조정-전년)', '구성비(%)']]; const total = sum(state.expense, expAdj) || 1;
-    guide.programs.forEach((p) => { const rows = state.expense.filter((e) => (subMeta(e.s) || {}).p === p.name); const a = sum(rows, expAdj); const pv = sum(rows, (e) => +e.prev); pol.push([p.name, pv, sum(rows, expReq), a, a - pv, +((a / total) * 100).toFixed(1)]); });
+    guide.programs.forEach((p) => { const rows = state.expense.filter((e) => (subMeta(e.s) || {}).p === p.name); const a = sum(rows, expAdj); const pv = sum(rows, prevB); pol.push([p.name, pv, sum(rows, expReq), a, a - pv, +((a / total) * 100).toFixed(1)]); });
     XLSX.utils.book_append_sheet(wb, sheet(pol, [22, 14, 14, 14, 14, 10], [1, 2, 3, 4]), '정책사업별총괄');
     const dept = [['부서', '부서장', '상태', '세입 요구', '세출 요구', '전년도', '증감']].concat(deptStats().map((d) => [d.name, d.head, d.statusLabel, d.rev, d.req, d.prev, d.req - d.prev]));
     XLSX.utils.book_append_sheet(wb, sheet(dept, [14, 10, 10, 14, 14, 14, 14], [3, 4, 5, 6]), '부서별요구');
