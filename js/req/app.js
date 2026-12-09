@@ -159,9 +159,59 @@
       await loadScript('js/vendor/xlsx-js-style.min.js?v=18');
       const wb = window.XLSX.read(await f.arrayBuffer(), { type: 'array' });
       let list = null; for (const n of wb.SheetNames) { list = C.parseSubCatalog(window.XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: null })); if (list) break; }
-      if (!list) { toast('세부사업 목록을 찾지 못했어요. 에듀파인에서 내려받은 「세부사업별 세출사업코드 목록」 파일인지 확인해 주세요.'); return; }
+      if (!list) { toast('세부사업 목록을 찾지 못했어요. 에듀파인에서 내려받은 「세부사업별 세출사업코드 목록」이나 「세부항목목록」 파일인지 확인해 주세요.'); return; }
       await store.saveConfig(st.year, { subCat: list });
       toast('세부사업 ' + list.length + '개 · 세부항목 ' + list.reduce((a, x) => a + x.items.length, 0) + '개를 올렸어요. 이제 부서 화면에서 골라 넣을 수 있어요.');
+      renderCatMiss();
+    } catch (e) { fail(e); }
+  }
+  /** 올린 목록에 없는 세부항목 이름을 쓰는 줄 묶음: 관리 화면에서 목록의 이름을 골라 한 번에 바꿔요 */
+  function catMiss() {
+    const cat = subCat(); if (!cat.length) return [];
+    const have = new Set(); cat.forEach((c) => c.items.forEach((i) => have.add(C.key(c.s) + '|' + C.key(i))));
+    const m = new Map();
+    st.rows.forEach((r) => {
+      if (r.deleted || r.dept === REV || !String(r.item || '').trim()) return;
+      const k = C.key(r.s) + '|' + C.key(r.item); if (have.has(k)) return;
+      if (!m.has(k)) m.set(k, { k, s: r.s || '', item: r.item, rows: [], depts: new Set() });
+      const g = m.get(k); g.rows.push(r); g.depts.add(r.dept);
+    });
+    return Array.from(m.values()).map((g) => {
+      let best = null;
+      cat.forEach((c) => c.items.forEach((i) => { const sc = C.nameSim(i, g.item) + (C.key(c.s) === C.key(g.s) ? 0.1 : 0); if (sc >= 0.5 && (!best || sc > best.sc)) best = { sc, s: c.s, i }; }));
+      g.best = best; return g;
+    });
+  }
+  function renderCatMiss() {
+    const box = $('#ad-cat-miss'); if (!box) return;
+    if (box.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
+    const list = catMiss(); st.catMiss = list;
+    if (!list.length) { box.innerHTML = subCat().length ? '<p class="hint small ok">모든 줄의 세부항목 이름이 목록과 같아요.</p>' : ''; return; }
+    const open = box.querySelector('details') ? box.querySelector('details').open : false;
+    const dn = (id) => { const d = depts().find((x) => x.id === id); return d ? d.name : '부서 없음'; };
+    box.innerHTML = '<details class="cat-miss"' + (open ? ' open' : '') + '><summary>목록에 없는 세부항목 이름 <b>' + list.length + '개</b> (' + list.reduce((a, g) => a + g.rows.length, 0) + '줄) — 눌러서 맞추기</summary>'
+      + '<p class="hint small">에듀파인에 그 이름으로 새로 만들 거면 그대로 두세요. 목록에 있는 이름으로 쓸 거면 골라서 [바꾸기]를 누르면 그 줄들이 한 번에 바뀌어요(바로 되돌릴 수 있어요).</p>'
+      + list.map((g, i) => '<div class="cm-row"><span class="cm-name"><small>' + esc(g.s || '세부사업 없음') + ' ›</small> ' + esc(g.item) + ' <small>' + esc(Array.from(g.depts).map(dn).join('·')) + ' ' + g.rows.length + '줄</small></span>'
+        + '<select data-cm="' + i + '"><option value="">그대로 두기</option>' + (g.best ? '<option value="' + esc(g.best.s + '\u0001' + g.best.i) + '">추천: ' + esc(g.best.s + ' › ' + g.best.i) + '</option>' : '') + '</select>'
+        + '<button class="btn small" data-cm-go="' + i + '">바꾸기</button></div>').join('') + '</details>';
+  }
+  function fillCatSel(sel) {
+    if (sel.dataset.full) return; sel.dataset.full = '1';
+    const v = sel.value;
+    sel.insertAdjacentHTML('beforeend', subCat().map((c) => '<optgroup label="' + esc(c.s) + '">' + c.items.map((i) => '<option value="' + esc(c.s + '\u0001' + i) + '">' + esc(i) + '</option>').join('') + '</optgroup>').join(''));
+    sel.value = v;
+  }
+  async function catMissApply(i, val) {
+    const g = (st.catMiss || [])[i]; if (!g) return;
+    if (!val) { toast('바꿀 이름을 먼저 골라 주세요.'); return; }
+    const p = val.split('\u0001'); const patch = { s: p[0], item: p[1] };
+    const changes = g.rows.map((r) => [r.id, pick(r, ['s', 'item']), patch]);
+    try {
+      await store.updateRows(st.year, changes.map(([id, , q]) => [id, q]));
+      pushHist({ label: '세부항목 이름 맞춤(' + changes.length + '줄)', rows: changes });
+      changes.forEach(([id, , q]) => Object.assign(st.rows.find((r) => r.id === id) || {}, q));
+      toast('‘' + g.item + '’ ' + changes.length + '줄을 ‘' + p[1] + '’(으)로 바꿨어요.'.replace('(으)로', /[가-힣]$/.test(p[1]) && ((p[1].charCodeAt(p[1].length - 1) - 0xAC00) % 28) && ((p[1].charCodeAt(p[1].length - 1) - 0xAC00) % 28) !== 8 ? '으로' : '로'), { label: '되돌리기', fn: async () => { await undoOp(); renderCatMiss(); } });
+      renderCatMiss();
     } catch (e) { fail(e); }
   }
   /** 박스 머리 '작년 세부항목': 아직 없는 세부항목을 골라 줄로 넣어요 */
@@ -1329,6 +1379,7 @@
     const L = st.allowList;
     $('#ad-count').textContent = L.length + '명';
     $('#ad-cat-count').textContent = subCat().length ? '세부사업 ' + subCat().length + '개 · 세부항목 ' + subCat().reduce((a, x) => a + x.items.length, 0) + '개' : '아직 안 올렸어요';
+    renderCatMiss();
     const R = st.requests;
     $('#ad-requests').hidden = !R.length && !st.reqErr;
     $('#ad-requests').innerHTML = st.reqErr ? '<p class="small">승인 대기 목록을 보려면 <b>연결 설정 → 규칙 복사</b>로 보안 규칙을 한 번 더 붙여 넣어 주세요(승인 요청 기능이 새로 들어갔어요).</p>' :
@@ -1702,6 +1753,9 @@
       store.saveConfig(st.year, { depts: depts().filter((d) => d.id !== id) }).catch(fail);
     });
     $('#ad-add-dept').onclick = () => store.saveConfig(st.year, { depts: depts().concat([{ id: 'd' + Date.now().toString(36), name: '새 부서', head: '' }]) }).catch(fail);
+    $('#ad-cat-miss').addEventListener('pointerdown', (e) => { const s = e.target.closest('select[data-cm]'); if (s) fillCatSel(s); });
+    $('#ad-cat-miss').addEventListener('focusin', (e) => { const s = e.target.closest('select[data-cm]'); if (s) fillCatSel(s); });
+    $('#ad-cat-miss').addEventListener('click', (e) => { const b = e.target.closest('[data-cm-go]'); if (b) catMissApply(+b.dataset.cmGo, b.parentNode.querySelector('select').value); });
     $('#ad-cat').onchange = (e) => { if (e.target.files[0]) catUpload(e.target.files[0]); e.target.value = ''; };
     $('#ad-duty').onchange = (e) => { if (e.target.files[0]) importDuty(e.target.files[0]); e.target.value = ''; };
     const allowOf = (email) => { const p = st.allowList.find((x) => x.email === email) || {}; return Object.assign({ name: p.name || '', depts: (p.depts || []).slice(), admin: !!p.admin }, p.mid ? { mid: true } : {}); };

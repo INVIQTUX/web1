@@ -41,5 +41,8 @@ console.log('req-core: 모든 점검 통과');
   assert.deepStrictEqual(l, [{ s: '가사업', items: ['항목1', '항목3'] }, { s: '다사업', items: ['항목1'] }]);
   assert.strictEqual(JSON.stringify(l).includes('홍길동'), false);
   assert.strictEqual(C.parseSubCatalog([['아무 표']]), null);
+  const l2 = C.parseSubCatalog([['세부항목목록'], [], ['정책/단위/세부사업', '세부항목', null, null, null, '사용여부'], [null, '관리주체', '코드', '명', '담당자', null],
+    ['가 정책/나 / 다 단위 / 교무학사운영', '교육청', 'E0001', '학적관리', '홍길동', 'Y'], ['가 정책/나 / 다 단위 / 교무학사운영', null, 'E0002', '안 쓰는 것', null, 'N'], ['가 정책/나 / 다 단위 / 독서활동운영', null, 'E0001', '도서 구입', null, 'Y']]);
+  assert.deepStrictEqual(l2, [{ s: '교무학사운영', items: ['학적관리'] }, { s: '독서활동운영', items: ['도서 구입'] }]);
   console.log('parseSubCatalog ok');
 })();
