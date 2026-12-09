@@ -1881,7 +1881,103 @@
   }
 
   /* ---------------- 탭 ---------------- */
-  const renders = { progress: renderProgress, requests: renderRequests, basicop: renderBasicOp, revenue: renderRevenue, expense: renderExpense, review: renderReview, settings: renderSettings };
+  /* ---------------- 가용 예산: 일반 세입에서 통합교부 사업과 고정비를 빼고 교무 쪽에 줄 수 있는 돈 ---------------- */
+  const FC = window.FixedCost;
+  const fx = () => { const f = state.fixed = state.fixed || {}; f.opt = f.opt || {}; f.off = f.off || {}; f.manual = f.manual || {}; f.extra = f.extra || []; return f; };
+  const availOpen = {};
+  function availCalc() {
+    const f = fx(); const R = FC.compute({ prev: f.prev, cur: f.cur, contracts: f.contracts, opt: f.opt, off: f.off, manual: f.manual, extra: f.extra });
+    const gen = state.revenue.filter((r) => revFund(r) === '일반재원'); const rev = sum(gen, revAmount);
+    const alloc = sum(state.allocs, (a) => +a.amount || 0);
+    const own = state.expense.filter((e) => (e.fund || '일반재원') === '일반재원' && !e.alloc);
+    const office = sum(own.filter((e) => /^행정실/.test(e.dept || '')), expCur);
+    // 교감선생님 조정 화면은 부서의 모든 줄을 더해 견줘요 → 교무 쪽 부서에 있는 통합교부 사업 줄만큼은 얹어서 보내요
+    const allocT = sum(state.expense.filter((e) => e.alloc && !/^행정실/.test(e.dept || '')), expCur);
+    const avail = rev - alloc - R.total;
+    return { R, rev, nRev: gen.length, alloc, avail, allocT, send: avail + allocT, reqOffice: office, reqOther: sum(own, expCur) - office };
+  }
+  const fyOf = (p) => (p && p.from ? (+p.from.slice(5) >= 3 ? +p.from.slice(0, 4) : +p.from.slice(0, 4) - 1) : 0);
+  function renderAvail() {
+    const el = $('#avail-body'); if (!el || !FC) return;
+    const f = fx(); const c = availCalc(); const o = Object.assign({}, FC.DEFAULTS, f.opt);
+    const has = !!(f.prev && f.prev.lines);
+    $('#avail-sum').innerHTML = '<div><span>일반 세입</span><b>' + fmt(c.rev) + '</b></div><div><span>− ' + AS + '</span><b>' + fmt(c.alloc) + '</b></div><div><span>− 고정비</span><b>' + (has || c.R.total ? fmt(c.R.total) : '?') + '</b></div>' +
+      '<div class="' + (c.avail < 0 ? 'off' : 'ok') + '"><span>= 교무 쪽 가용 예산</span><b>' + (has || c.R.total ? fmt(c.avail) : '?') + '</b></div>' +
+      '<p>' + (!has && !c.R.total ? '아래에 지출 파일을 올리면 고정비를 계산해요.' : !c.rev ? '세입 탭에 일반 세입(기본운영비 등)을 먼저 넣어 주세요.' : c.avail < 0 ? '고정비가 세입보다 ' + fmt(-c.avail) + '원 많아요. 고정비를 ' + fmt(-c.avail) + '원 감액하세요.' : c.allocT ? '교감선생님 조정 화면은 ' + AS + ' 줄도 함께 세니까, 교무 쪽 부서의 ' + AS + ' ' + fmt(c.allocT) + '원을 더한 <b>' + fmt(c.send) + '원</b>을 보내요.' : '이 금액을 교감선생님 조정 화면의 가용 예산으로 보낼 수 있어요.') +
+      (has && c.avail > 0 ? ' <button class="btn small primary" id="btn-avail-send">교감선생님 조정 화면에 보내기</button>' : '') + '</p>';
+    const upBtn = (id, label, done, primary) => '<label class="btn' + (primary ? ' primary' : ' small') + '">' + label + '<input type="file" id="' + id + '" accept=".xlsx,.xls" hidden></label>' + (done ? '<span class="muted small">' + done + '</span>' : '');
+    const span = (p) => p.from.replace('-', '.') + '.~' + p.to.replace('-', '.') + '. · ' + fmt(p.n) + '건';
+    let html = '<div class="card av-files"><div class="av-file"><b>① 지난 학년도 지출</b>' + upBtn('file-av-prev', has ? '다시 올리기' : '지출결의목록 파일 올리기', has ? span(f.prev) + '에서 고정비 ' + f.prev.lines.length + '가지를 추렸어요' : '', !has) + '</div>' +
+      '<div class="av-file"><b>② 올해 지출 <i>선택</i></b>' + upBtn('file-av-cur', f.cur ? '다시 올리기' : '올리기', f.cur ? span(f.cur) : '전기·수도가 올해 얼마나 늘었는지 반영해요') + '</div>' +
+      '<div class="av-file"><b>③ 공공요금·용역 목록 <i>선택</i></b>' + upBtn('file-av-con', f.contracts ? '다시 올리기' : '올리기', f.contracts ? f.contracts.length + '건 · 지출에 빠진 계약이 있는지 볼 때 써요' : '지출에 빠진 계약이 있는지 볼 때 써요') + '</div>' +
+      '<p class="hint small">에듀파인에서 엑셀로 받은 파일을 그대로 올리면 돼요. 파일은 이 컴퓨터 밖으로 나가지 않고, 고정비로 추린 줄의 합계만 남겨요.' + (has && f.prev.simple ? ' 제목만 있는 목록이라 <b>제목과 유형으로</b> 추렸어요. 잘못 들어갔거나 빠진 줄은 아래에서 체크하거나 직접 넣으세요.' : '') + '</p></div>';
+    if (has || f.contracts || f.extra.length) {
+      const optIn = (k, label, unit, w) => '<label class="pay-opt"><span>' + label + '</span><input data-av-opt="' + k + '" value="' + (k === 'reserve' ? fmt(o[k]) : esc(o[k])) + '" inputmode="decimal" style="width:' + (w || 52) + 'px"><i>' + unit + '</i></label>';
+      html += '<div class="card av-opts">' + optIn('util', '전기·수도 요금 인상', '%') + optIn('contract', '용역·수수료 물가', '%') + optIn('upkeep', '수선 물가', '%') + optIn('reserve', '예비로 남길 돈', '원', 110) + '<span class="muted small">비율을 바꾸면 아래 금액이 바로 다시 계산돼요</span></div>';
+      const py = fyOf(f.prev); const showCur = !!f.cur;
+      html += c.R.groups.map((g) => {
+        if (!g.lines.length) return '';
+        const nOn = g.lines.filter((L) => L.on).length; const open = availOpen[g.id] != null ? availOpen[g.id] : false;
+        return '<details class="card fold av-g" data-av-g="' + g.id + '"' + (open ? ' open' : '') + '><summary><b>' + esc(g.name) + '</b><span class="muted small">' + nOn + '줄' + (nOn < g.lines.length ? ' · 꺼 둔 줄 ' + (g.lines.length - nOn) : '') + '</span><span class="av-tot">' + fmt(g.total) + '원</span><span class="fold-more" data-open="접기">열기</span></summary>' +
+          '<div class="table-wrap"><table class="av-table"><thead><tr><th></th><th>내용</th><th class="num">' + (py ? py + '학년도 실적' : '지난 실적') + '</th>' + (showCur ? '<th class="num">올해 지금까지</th>' : '') + '<th class="num">' + state.year + '학년도</th><th>어떻게 계산했나</th></tr></thead><tbody>' +
+          g.lines.map((L) => '<tr data-av-k="' + esc(L.key) + '"' + (L.on ? '' : ' class="av-off"') + '><td><input type="checkbox" data-av-on' + (L.on ? ' checked' : '') + ' aria-label="넣기"></td>' +
+            '<td>' + (L.src === 'extra' ? '<input data-av-xn="' + L.xi + '" value="' + esc(L.name) + '" placeholder="내용">' : esc(L.name) + (L.src === 'contract' ? ' <span class="chip">계약 목록</span>' : '')) + (L.warn ? '<div class="av-warn">' + esc(L.warn) + '</div>' : '') + '</td>' +
+            '<td class="num">' + (L.last == null ? '' : fmt(L.last)) + '</td>' + (showCur ? '<td class="num">' + (L.cur == null ? '' : fmt(L.cur)) + '</td>' : '') +
+            '<td class="num"><input class="num av-amt' + (L.manual ? ' manual' : '') + '" data-av-amt value="' + fmt(L.amount) + '" inputmode="numeric"></td>' +
+            '<td class="small muted">' + (L.manual ? '직접 고친 금액 · <a href="#" data-av-auto>계산값 ' + fmt(L.auto) + '원으로</a>' : esc(L.how)) + (L.src === 'extra' ? ' <a href="#" data-av-xdel="' + L.xi + '">지우기</a>' : '') + '</td></tr>').join('') +
+          '</tbody></table></div><div class="av-add"><button class="btn small ghost" data-av-add="' + g.id + '">+ 줄 직접 넣기</button></div></details>';
+      }).join('');
+      const empty = c.R.groups.filter((g) => !g.lines.length);
+      if (empty.length) html += '<div class="av-more"><span class="muted small">파일에 없는 돈 직접 넣기</span>' + empty.map((g) => '<button class="btn small ghost" data-av-add="' + g.id + '">+ ' + esc(g.name) + '</button>').join('') + '</div>';
+      html += '<p class="hint small av-ref">참고로 지금 예산요구서의 학교 자체 운영비(' + AS + '·인건비·목적사업 뺀 것)는 행정실 <b>' + fmt(c.reqOffice) + '</b>원, 그 밖 부서 <b>' + fmt(c.reqOther) + '</b>원이에요. 고정비 합계(' + fmt(c.R.total) + '원)가 행정실 요구액과 많이 다르면 빠진 줄이 있는지 보세요.</p>';
+    }
+    const ae = document.activeElement; const keep = ae && ae.closest && ae.closest('#avail-body') && ae.dataset ? (ae.dataset.avOpt ? '[data-av-opt="' + ae.dataset.avOpt + '"]' : ae.dataset.avXn ? '[data-av-xn="' + ae.dataset.avXn + '"]' : null) : null;
+    el.innerHTML = html;
+    if (keep) { const t = $(keep, el); if (t) t.focus(); }
+  }
+  async function loadAvailFile(kind, file) {
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+      const f = fx();
+      if (kind === 'con') {
+        const list = FC.parseContracts(aoa); if (!list) { toast('공공요금·용역 목록 파일이 아닌 것 같아요. 계약(용역)명·계약금액 칸이 있어야 해요.'); return; }
+        f.contracts = list; toast('계약 ' + list.length + '건을 읽었어요.');
+      } else {
+        const p = FC.parseSpend(aoa); if (!p) { toast('지출 파일이 아닌 것 같아요. 결의일자·제목·지급금액 칸이 있어야 해요.'); return; }
+        if (!p.lines.length) { toast('이 파일에서 고정비로 볼 지출을 찾지 못했어요.'); return; }
+        if (kind === 'prev') { f.prev = p; f.off = {}; f.manual = {}; } else f.cur = p;
+        toast(fmt(p.n) + '건을 읽어 고정비 ' + p.lines.length + '가지를 추렸어요.');
+      }
+      f.at = new Date().toISOString(); save(); renderAvail();
+    } catch (er) { toast('파일을 읽지 못했어요: ' + er.message); }
+  }
+  function bindAvail() {
+    const el = $('#avail-body'); if (!el) return;
+    el.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.avG) availOpen[d.dataset.avG] = d.open; }, true);
+    el.addEventListener('change', (e) => {
+      const t = e.target; const f = fx();
+      if (/^file-av-/.test(t.id)) { if (t.files[0]) loadAvailFile(t.id.slice(8), t.files[0]); t.value = ''; return; }
+      const tr = t.closest('tr[data-av-k]'); const k = tr && tr.dataset.avK; const n = +String(t.value).replace(/[^\d.]/g, '') || 0;
+      if (t.dataset.avOpt) f.opt[t.dataset.avOpt] = n;
+      else if ('avOn' in t.dataset && k) f.off[k] = !t.checked;
+      else if (t.dataset.avXn != null && f.extra[+t.dataset.avXn]) f.extra[+t.dataset.avXn].name = t.value.trim();
+      else if ('avAmt' in t.dataset && k) { if (/^x:/.test(k)) { const x = f.extra[+k.slice(2)]; if (x) x.amount = n; } else if (String(t.value).trim() === '') delete f.manual[k]; else f.manual[k] = n; }
+      else return;
+      save(); renderAvail();
+    });
+    el.addEventListener('click', (e) => {
+      const t = e.target; const f = fx();
+      if (t.dataset.avAdd) { e.preventDefault(); f.extra.push({ g: t.dataset.avAdd, name: '', amount: 0 }); availOpen[t.dataset.avAdd] = true; save(); renderAvail(); const i = $('[data-av-xn="' + (f.extra.length - 1) + '"]', el); if (i) i.focus(); return; }
+      if (t.dataset.avXdel != null) { e.preventDefault(); f.extra[+t.dataset.avXdel] = null; save(); renderAvail(); return; }
+      if ('avAuto' in t.dataset) { e.preventDefault(); delete f.manual[t.closest('tr').dataset.avK]; save(); renderAvail(); }
+    });
+    $('#avail-sum').addEventListener('click', (e) => {
+      if (e.target.id !== 'btn-avail-send') return;
+      const c = availCalc(); if (c.avail > 0) revSend({ rq: 'cap-set', amount: c.send });
+    });
+  }
+  const renders = { progress: renderProgress, requests: renderRequests, basicop: renderBasicOp, avail: renderAvail, revenue: renderRevenue, expense: renderExpense, review: renderReview, settings: renderSettings };
   let curTab = 'progress';
   /** 예산요구서 탭의 '모든 줄'(또는 한 부서)을 열어요. 세출 탭이 하던 일은 요구서 안으로 옮겼어요 */
   function openRows(m) {
@@ -1918,7 +2014,7 @@
     $('#alloc-title').textContent = AN; $('#alloc-sum-title').textContent = AS + ' 편성 현황';
     state.expense.forEach(syncF3); // 산출식 세 칸 값을 채워 둬요(온라인 요구서와 같은 형식)
     renderHeader();
-    bindProgress(); bindTimelineDrag(); bindRequests(); bindBasicOp(); bindRevenue(); bindExpense(); bindSettings();
+    bindProgress(); bindTimelineDrag(); bindRequests(); bindBasicOp(); bindRevenue(); bindAvail(); bindExpense(); bindSettings();
     $('#btn-settings').addEventListener('click', () => showTab('settings'));
     $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
     // 로고: 처음 화면(편성 진행)으로, 다음 할 일 단계를 열어 둬요.
@@ -2010,6 +2106,7 @@
         reply({ rq: 'depts-set', n });
       }
       if (e.data.rq === 'ready') { const f0 = document.getElementById('req-frame'); if (f0) f0.dataset.ready = '1'; }
+      if (e.data.rq === 'cap-done') toast('교감선생님 조정 화면의 가용 예산을 ' + fmt(e.data.amount) + '원으로 정했어요.' + (e.data.prev ? ' (전에는 ' + fmt(e.data.prev) + '원)' : ''));
       if (e.data.rq === 'show-prev') { const c = $('#prev-card'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); } }
       if (e.data.rq === 'req-mode') { const b = document.querySelector('[data-req-mode="' + e.data.mode + '"]'); if (b) b.click(); }
     });
