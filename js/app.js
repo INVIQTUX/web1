@@ -1517,7 +1517,18 @@
       '</tbody><tfoot><tr><td>합계</td><td class="num">' + fmt(sum(state.revenue, (r) => +r.prev)) + '</td><td class="num">' + fmt(rt) + '</td><td></td></tr></tfoot>';
     const linked = allocLinkedSums();
     $('#sum-alloc').innerHTML = '<thead><tr><th>' + AS + '</th><th class="num">교부(예정)액</th><th class="num">세출 편성액</th><th>상태</th></tr></thead><tbody>' +
-      state.allocs.map((a) => { const l = linked[a.name] || 0; const st = !l ? '<span class="pill warn">미편성</span>' : l < a.amount ? '<span class="pill warn">' + fmt(a.amount - l) + '원 증액 필요</span>' : l > a.amount ? '<span class="pill">자체재원 추가</span>' : '<span class="pill ok">일치</span>'; return '<tr><td>' + esc(a.name) + '</td><td class="num">' + fmt(a.amount) + '</td><td class="num">' + fmt(l) + '</td><td>' + st + '</td></tr>'; }).join('') + '</tbody>';
+      state.allocs.map((a) => { const l = linked[a.name] || 0; const st = !l ? '<span class="pill warn">미편성</span>' : l < a.amount ? '<span class="pill warn">' + fmt(a.amount - l) + '원 증액 필요</span>' : l > a.amount ? '<span class="pill">자체재원 추가</span>' : '<span class="pill ok">일치</span>'; return '<tr><td>' + esc(a.name) + '</td><td class="num">' + fmt(a.amount) + '</td><td class="num">' + fmt(l) + '</td><td>' + st + '</td></tr>'; }).join('') + '</tbody>' +
+      (() => {
+        if (!state.allocs.length) return '';
+        const tA = sum(state.allocs, (x) => +x.amount || 0); const tL = sum(state.allocs, (x) => linked[x.name] || 0);
+        const lack = state.allocs.filter((x) => (linked[x.name] || 0) < x.amount); const over = state.allocs.filter((x) => (linked[x.name] || 0) > x.amount);
+        const nLack = sum(lack, (x) => x.amount - (linked[x.name] || 0)); const nOver = sum(over, (x) => (linked[x.name] || 0) - x.amount);
+        const parts = [];
+        if (nLack) parts.push('<span class="pill warn">' + lack.length + '개 사업 ' + fmt(nLack) + '원 증액 필요</span>');
+        if (nOver) parts.push('<span class="pill">' + over.length + '개 사업 자체재원 ' + fmt(nOver) + '원 추가</span>');
+        if (!parts.length) parts.push('<span class="pill ok">모두 일치</span>');
+        return '<tfoot><tr><td>합계 <span class="muted small">' + state.allocs.length + '개 사업</span></td><td class="num">' + fmt(tA) + '</td><td class="num">' + fmt(tL) + '</td><td>' + parts.join(' ') + (tL !== tA ? ' <span class="muted small">편성이 교부보다 ' + fmt(Math.abs(tL - tA)) + '원 ' + (tL > tA ? '많아요' : '적어요') + '</span>' : '') + '</td></tr></tfoot>';
+      })();
     const biz = bizUsed();
     $('#biz-limit').innerHTML = '<p>교당 ' + fmt(guide.bizLimit.perSchool) + '원 + 교직원 ' + (+state.school.staff || 0) + '명 × ' + fmt(guide.bizLimit.perStaff) + '원 + 운영위원 ' + committeeForLimit(state.school, guide) + '명(' + (state.school.committeeBasis === 'quota' ? '정원' : '현원') + (guide.bizLimit.secretary ? ', 간사 ' + (+state.school.secretary || 0) + '명 포함' : '') + ') × ' + fmt(guide.bizLimit.perCommittee) + '원 = <b>' + fmt(lim) + '원</b></p>' +
       '<div class="bar big"><i style="width:' + Math.min(100, lim ? (biz / lim) * 100 : 0) + '%" class="' + (biz > lim ? 'over' : '') + '"></i></div><p class="muted small">현재 편성 ' + fmt(biz) + '원 (' + (lim ? ((biz / lim) * 100).toFixed(0) : 0) + '%) · 업무추진비에 충당하기 위한 전용 불가</p>';
