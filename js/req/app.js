@@ -1117,6 +1117,8 @@
       '<button class="btn small" data-pp="copy" title="엑셀에 바로 붙여 넣을 수 있게 복사해요">목록 복사</button><button class="btn small ghost" data-pp="csv" title="엑셀에서 열리는 파일로 받아요">파일로 받기</button></div>';
   }
   /** 작년 예산 중 아직 부서별 표에 안 들어간 줄 */
+  /** 세출 탭의 통합교부 한 줄: 그 사업이 온라인 요구서에 이미 연결돼 있으면 더 정할 게 없어요(넣으면 이중) */
+  const allocDone = (e) => !!(e && e.alloc && !e.s && allocRows(e.alloc).length);
   function seedPending() {
     const a = adminState(); const expense = (a && a.expense) || [];
     if (!expense.length) return { n: 0, loose: 0, total: 0 };
@@ -1124,7 +1126,7 @@
     const src = new Set(st.rows.map((r) => r.srcId).filter(Boolean));
     let n = 0; let loose = 0;
     expense.forEach((e) => {
-      if (src.has(e.id) || !(e.s || e.item || e.basis)) return;
+      if (src.has(e.id) || !(e.s || e.item || e.basis) || allocDone(e)) return;
       const d = byName[C.key(e.dept)];
       if (!d) { loose++; return; }
       if (statusOf(d) === 'draft') n++;
@@ -1173,7 +1175,7 @@
     }
     if (!skipAsk) {
       const byName0 = new Set(expDepts().map((d) => C.key(d.name)));
-      const loose = expense.filter((e) => !byName0.has(C.key(e.dept)) && (e.s || e.item));
+      const loose = expense.filter((e) => !byName0.has(C.key(e.dept)) && (e.s || e.item) && !allocDone(e));
       if (loose.length) { openDeptPicker(loose, expense); return; }
     }
     publishPrevCosts();
@@ -1195,6 +1197,7 @@
       return o;
     };
     expense.forEach((e) => {
+      if (allocDone(e) && !bySrc[e.id]) return;   // 이미 연결된 통합교부 사업의 한 줄짜리는 건너뜀
       const dept = byName[C.key(e.dept)]; if (!dept) { noDept++; return; }
       const o = fromPrev(e);
       const cur = bySrc[e.id];
