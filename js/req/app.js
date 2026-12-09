@@ -393,8 +393,8 @@
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0); const L = list.reduce((a, x) => a + (x.l || 0), 0);
     const left = A0 - T;
     $('#mv-stats').innerHTML = stat(A0 ? fmt(A0) : '—', '가용 예산(원)') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (left < 0 ? 'up' : 'down') + '">' + (A0 ? (left < 0 ? fmt(-left) + ' 감액 필요' : left === 0 ? '딱 맞아요 ✓' : fmt(left) + ' 여유') : '—') + '</span>', '가용 예산과 견주면');
-    $('#mv-note').innerHTML = !A0 || !list.length ? (st.admin ? '아직 가용 예산이나 조정할 부서를 정하지 않았어요. <a href="#admin">관리</a>의 <b>교감선생님 조정</b>에서 정해 주세요.' : '행정실에서 가용 예산을 아직 정하지 않았어요. 정해지면 여기에 보여요.')
-      : '부서마다 <b>한도</b>를 적으면 그 부서 화면 위에 한도와 감액할 금액이 보여서 부서가 스스로 맞춰요. 부서 이름을 누르면 요구서를 열어 줄 금액을 바로 고칠 수 있어요(확정 전까지).' + (A0 - L !== 0 && L ? ' 지금 한도 합계는 <b>' + fmt(L) + '원</b>, ' + (A0 - L > 0 ? '아직 <b>' + fmt(A0 - L) + '원</b>을 더 나눌 수 있어요.' : '가용 예산보다 <b class="bad-text">' + fmt(L - A0) + '원</b> 많아요.') : '');
+    $('#mv-note').innerHTML = (st.admin ? '<b>교감선생님이 보는 화면과 같아요.</b> ' : '') + (!A0 || !list.length ? (st.admin ? '아직 가용 예산이나 조정할 부서를 정하지 않았어요. <a href="#admin">관리</a>의 <b>교감선생님 조정</b>에서 정해 주세요.' : '행정실에서 가용 예산을 아직 정하지 않았어요. 정해지면 여기에 보여요.')
+      : '부서마다 <b>한도</b>를 적으면 그 부서 화면 위에 한도와 감액할 금액이 보여서 부서가 스스로 맞춰요. 부서 이름을 누르면 요구서를 열어 줄 금액을 바로 고칠 수 있어요(확정 전까지).' + (A0 - L !== 0 && L ? ' 지금 한도 합계는 <b>' + fmt(L) + '원</b>, ' + (A0 - L > 0 ? '아직 <b>' + fmt(A0 - L) + '원</b>을 더 나눌 수 있어요.' : '가용 예산보다 <b class="bad-text">' + fmt(L - A0) + '원</b> 많아요.') : ''));
     const active = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.limit;
     if (active) return; // 한도를 적는 중에는 표를 다시 그리지 않아요
     $('#mv-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th class="num">요구액</th><th class="num">작년</th><th class="num">한도</th><th class="num">한도와 견주면</th><th>상태</th><th></th></tr></thead><tbody>' +
@@ -582,7 +582,7 @@
     const dot = (id) => { const s = statusOf(id); return s === 'confirmed' ? '<i class="dot ok"></i>' : s === 'submitted' ? '<i class="dot warn"></i>' : ''; };
     const unread = (id) => (st.unread[id] ? '<em class="badge">' + st.unread[id] + '</em>' : '');
     const nMe = myRows().length;
-    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') + tab(ALLR, '모든 줄') : '') + (st.mid || (st.admin && (cap().depts || []).length) ? tab('mid', '조정') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.filter((id) => id !== REV && (!st.mid || id === st.view || !(cap().depts || []).includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
+    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '전체') + tab(ALLR, '모든 줄') : '') + (st.mid || st.admin ? tab('mid', '조정') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.filter((id) => id !== REV && (!st.mid || id === st.view || !(cap().depts || []).includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
   }
   function renderView() {
     if (!st.config || !st.user) return;

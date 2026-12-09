@@ -423,7 +423,7 @@
   /* ================= ① 편성 진행 ================= */
   const SETUP_FIELDS = [
     ['school', 'name', '학교명'], ['school', 'corp', '학교법인'], ['setup', 'chairman', '이사장'], ['setup', 'principal', '교장'],
-    ['setup', 'vice', '교감'], ['setup', 'adminChief', '행정실장'], ['setup', 'officer', '예산 담당'], ['setup', 'place', '회의 장소'],
+    ['setup', 'vice', '교감'], ['setup', 'adminChief', '행정실장'], ['setup', 'officer', '예산 담당'], ['setup', 'place', '회의 장소 (교직원 연수·예산조정위원회·학교운영위원회)', '예: 본관 교장실 · 회의마다 다르면 그 단계에서 따로 고쳐요'],
     ['setup', 'adjusters', '예산조정위원'], ['root', 'refDoc', '관련 지침 공문']
   ];
   function getField(scope, k) { return scope === 'root' ? state[k] : state[scope][k]; }
@@ -440,7 +440,7 @@
     el.innerHTML = '<button class="setup-head" data-act="toggle-setup"><span class="setup-title">처음 한 번만 입력하는 기본 정보</span>' +
       '<span class="setup-meta">' + filled + ' / ' + SETUP_FIELDS.length + ' 입력됨 · 모든 결재문구와 첨부파일에 자동으로 들어갑니다</span><span class="open-pill">' + (setupOpen ? '접기' : '정보 입력하기') + '<span class="chev">' + ICON.chev + '</span></span></button>' +
       '<div class="setup-body"><div class="setup-grid">' +
-      SETUP_FIELDS.map(([s, k, l]) => '<label class="field' + (k === 'refDoc' || k === 'adjusters' ? ' wide' : '') + '"><span>' + l + '</span><input data-scope="' + s + '" data-k="' + k + '" value="' + esc(getField(s, k)) + '" placeholder="' + (s === 'setup' ? '이름' : '') + '"></label>').join('') +
+      SETUP_FIELDS.map(([s, k, l, ph]) => '<label class="field' + (k === 'refDoc' || k === 'adjusters' ? ' wide' : '') + '"' + (ph ? ' title="' + esc(ph) + '"' : '') + '><span>' + l + '</span><input data-scope="' + s + '" data-k="' + k + '" value="' + esc(getField(s, k)) + '" placeholder="' + (ph ? esc(ph) : s === 'setup' ? '이름' : '') + '"></label>').join('') +
       '</div><div class="setup-foot">학급·학생 수, 교직원 수 같은 숫자 정보는 <a href="#" data-goto="settings">설정</a>에서, 부서와 부서장은 <a href="#" data-goto="requests">예산요구서</a>에서 관리합니다.</div></div>' +
       (!setupOpen ? '<div class="setup-summary" data-act="toggle-setup" title="눌러서 정보 입력하기">' + SETUP_FIELDS.slice(0, 8).map(([s, k, l]) => '<span class="chip"><i>' + l + '</i>' + esc(getField(s, k) || '—') + '</span>').join('') + '</div>' : '');
   }
