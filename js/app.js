@@ -1473,7 +1473,7 @@
         const hit = state.expense.filter((e) => expCur(e) && (!M.s || M.s.test(e.s || '')) && (!M.item || M.item.test(e.item || '')) && (!M.basis || M.basis.test(e.basis || '')) && (!M.cost || M.cost.test(e.cost || '')) && (!M.any || M.any.test([e.s, e.item, e.basis].join(' '))) && (!M.alloc || [e.alloc].concat(Array.isArray(e.allocX) ? e.allocX : []).some((n) => n && M.alloc.test(n))));
         const lv = R.lv === 'info' ? 'info' : 'warn'; // 낱말로 찾은 것이라 '오류'로 막지는 않아요
         if (R.need) { if (!hit.length) out.push({ go: 'requests', lv, msg: R.msg + (R.src ? ' (' + R.src + ')' : '') }); return; }
-        const bad = hit.filter((e) => (R.fund && (e.fund || '일반재원').split(':')[0] !== R.fund) || (R.noAlloc && e.alloc) || (R.max != null && expCur(e) > R.max));
+        const bad = hit.filter((e) => (R.fund && (e.fund || '일반재원').split(':')[0] !== R.fund) || (R.noAlloc && e.alloc) || (R.max != null && expCur(e) > R.max) || (R.unitMax != null && (+e.price || 0) > R.unitMax) || R.tip);
         if (bad.length) out.push({ ids: bad.map((e) => e.id), lv, msg: R.msg + ' — ' + bad.length + '줄' + (R.src ? ' (' + R.src + ')' : '') });
       } catch (er) { /* 규칙 하나가 잘못돼도 나머지는 계속 */ }
     });
