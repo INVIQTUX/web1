@@ -48,7 +48,17 @@
   /* 통합교부사업비: 사업마다 교육청이 정해 준 돈(배부액). 줄에 alloc(사업 이름)을 달아 두면 소계 옆에서 배부액과 맞는지 보여요 */
   const allocList = () => { const c = st.config && st.config.allocs; if (c && c.length) return c; const a = st.admin && adminState(); if (a && a.allocs && a.allocs.length) return a.allocs.map((x) => ({ n: x.name, a: +x.amount || 0 })); const d = st.year >= 2027 && window.SCHOOL_DEFAULT && window.SCHOOL_DEFAULT.allocs; return (d || []).map((x) => ({ n: x.name, a: +x.amount || 0 })); };
   const allocOf = (name) => allocList().find((x) => x.n === name);
-  const allocUsed = (name) => st.rows.filter((r) => live(r) && r.alloc === name).reduce((a, r) => a + amt(merged(r)), 0);
+  /** 줄에 달린 사업들: alloc(첫 사업) + allocX(같은 줄에 함께 연결한 사업들) */
+  const rowAllocs = (r) => [r.alloc].concat(Array.isArray(r.allocX) ? r.allocX : []).filter(Boolean);
+  const allocRows = (name) => st.rows.filter((r) => live(r) && rowAllocs(r).includes(name));
+  /** 같은 줄을 나눠 쓰는 사업 묶음: 배부액을 합쳐서 그 줄들의 합계와 견줘요 */
+  function allocPool(name) {
+    const names = [name]; const rows = new Map();
+    for (let i = 0; i < names.length; i++) allocRows(names[i]).forEach((r) => { rows.set(r.id, r); rowAllocs(r).forEach((n) => { if (!names.includes(n)) names.push(n); }); });
+    const list = [...rows.values()];
+    return { names, rows: list, budget: names.reduce((a, n) => a + ((allocOf(n) || {}).a || 0), 0), used: list.reduce((a, r) => a + amt(merged(r)), 0) };
+  }
+  const allocUsed = (name) => allocPool(name).used;
   function publishAllocs() {
     const a = adminState(); if (!st.admin || !st.config || !a || !a.allocs || !a.allocs.length || +a.year !== st.year) return;
     const t = a.allocs.map((x) => ({ n: x.name, a: +x.amount || 0 })); const sig = JSON.stringify(t);
@@ -57,8 +67,8 @@
   /** 배부액과 편성액 비교 글 */
   function allocNote(name) {
     const a = allocOf(name); if (!a) return '';
-    const u = allocUsed(name); const d = a.a - u;
-    return '<span class="alloc-note ' + (d === 0 ? 'ok' : d > 0 ? 'short' : 'over') + '" title="통합교부사업비 「' + esc(name) + '」: 교육청이 정해 준 돈과 여기 적은 금액을 견줘요">통합교부 ' + fmt(a.a) + ' · ' + (d === 0 ? '배부액과 딱 맞아요 ✓' : d > 0 ? '<b>' + fmt(d) + '원</b>을 더 증액하세요' : '<b>' + fmt(-d) + '원</b>을 감액하세요') + '</span>';
+    const pl = allocPool(name); const d = pl.budget - pl.used; const many = pl.names.length > 1;
+    return '<span class="alloc-note ' + (d === 0 ? 'ok' : d > 0 ? 'short' : 'over') + '" title="통합교부사업비 ' + esc(pl.names.map((n) => '「' + n + '」 ' + fmt((allocOf(n) || {}).a || 0) + '원').join(' + ')) + ': 교육청이 정해 준 돈' + (many ? '을 합쳐서' : '과') + ' 여기 적은 금액을 견줘요">통합교부 ' + (many ? pl.names.length + '개 사업 ' : '') + fmt(pl.budget) + ' · ' + (d === 0 ? '배부액과 딱 맞아요 ✓' : d > 0 ? '<b>' + fmt(d) + '원</b>을 더 증액하세요' : '<b>' + fmt(-d) + '원</b>을 감액하세요') + '</span>';
   }
   /** 통합교부 줄 그대로 한 줄로 들어온 것(세출 탭에서 온 뭉뚱그린 줄) */
   const isLump = (r, name) => live(r) && !r.s && !r.g && r.basis === name && C.num(r.qty) === 1 && C.num(r.cnt) === 1;
@@ -71,12 +81,12 @@
   function allocState() {
     const groups = itemGroups();
     return allocList().map((a) => {
-      const linked = st.rows.filter((r) => live(r) && r.alloc === a.n);
+      const linked = allocRows(a.n); const pool = allocPool(a.n);
       const lump = st.rows.filter((r) => isLump(r, a.n) && !linked.some((x) => x.id === r.id));
-      const cand = linked.length ? [] : groups.filter((g) => !g.rows.some((r) => r.alloc)).map((g) => ({ g, sc: Math.max(C.nameSim(a.n, g.item), ...g.rows.slice(0, 6).map((r) => C.nameSim(a.n, r.basis) * 0.9)) })).filter((x) => x.sc >= 0.34).sort((x, y) => y.sc - x.sc).slice(0, 4);
-      const used = linked.reduce((s, r) => s + amt(merged(r)), 0);
+      const cand = linked.length ? [] : groups.filter((g) => !g.rows.some((r) => rowAllocs(r).length)).map((g) => ({ g, sc: Math.max(C.nameSim(a.n, g.item), ...g.rows.slice(0, 6).map((r) => C.nameSim(a.n, r.basis) * 0.9)) })).filter((x) => x.sc >= 0.34).sort((x, y) => y.sc - x.sc).slice(0, 4);
+      const used = pool.used; const budget = pool.budget; const mates = pool.names.filter((n) => n !== a.n);
       const where = [...new Set(linked.map((r) => deptName(r.dept) + ' › ' + (r.s || '미분류') + ' › ' + (r.item || '')))];
-      return { a, linked, lump, cand, used, where, groups };
+      return { a, linked, lump, cand, used, budget, mates, where, groups };
     });
   }
   function renderAllocs() {
@@ -88,8 +98,8 @@
     el.innerHTML = '<details' + (open ? ' open' : '') + '><summary><b>통합교부사업비 부서에 나눠 넣기</b> <span class="muted small">' + list.length + '개 사업 ' + fmt(total) + '원 · ' + done + '개 연결됨' + (done < list.length ? ' · <em class="bad-text">' + (list.length - done) + '개는 아직 안 넣었어요</em>' : ' ✓') + '</span></summary>' +
       '<p class="hint small">사업마다 <b>어느 부서의 어느 세부항목</b>에 쓸지 정해요. 작년 줄이 있으면 거기에 <b>연결</b>(이중으로 잡히지 않아요), 없으면 부서를 골라 <b>새 줄</b>로 넣어요. 연결하면 부서 화면의 소계 옆에 배부액과 맞는지 나와요.' + (sure.length ? ' <button class="btn small primary" data-alloc-all>추천이 확실한 ' + sure.length + '개 한꺼번에 연결</button>' : '') + '</p>' +
       '<div class="table-wrap flat"><table class="grid rq-alloc"><thead><tr><th>사업</th><th class="num">배부액</th><th>어디에</th><th class="num">적은 금액</th><th>상태</th><th></th></tr></thead><tbody>' +
-      list.map((x, i) => { const d = x.a.a - x.used;
-        if (x.linked.length) return '<tr class="on"><td>' + esc(x.a.n) + '</td><td class="num">' + fmt(x.a.a) + '</td><td>' + x.where.map((w) => '<a href="#' + x.linked[0].dept + '">' + esc(w) + '</a>').join('<br>') + ' <span class="muted small">' + x.linked.length + '줄</span></td><td class="num">' + fmt(x.used) + '</td><td>' + (d === 0 ? '<span class="pill ok">맞음</span>' : d > 0 ? '<span class="pill warn">' + fmt(d) + '원 증액 필요</span>' : '<span class="pill warn">' + fmt(-d) + '원 감액 필요</span>') + '</td><td><button class="btn small ghost" data-alloc-off="' + i + '">연결 풀기</button></td></tr>';
+      list.map((x, i) => { const d = (x.linked.length ? x.budget : x.a.a) - x.used;
+        if (x.linked.length) return '<tr class="on"><td>' + esc(x.a.n) + '</td><td class="num">' + fmt(x.a.a) + '</td><td>' + x.where.map((w) => '<a href="#' + x.linked[0].dept + '">' + esc(w) + '</a>').join('<br>') + ' <span class="muted small">' + x.linked.length + '줄</span>' + (x.mates.length ? '<br><span class="muted small" title="같은 줄을 함께 쓰는 사업이에요. 배부액을 합쳐서(' + fmt(x.budget) + '원) 견줘요">＋ ' + esc(x.mates.join(', ')) + '와 함께 · 합쳐서 ' + fmt(x.budget) + '</span>' : '') + '</td><td class="num">' + fmt(x.used) + '</td><td>' + (d === 0 ? '<span class="pill ok">맞음</span>' : d > 0 ? '<span class="pill warn">' + fmt(d) + '원 증액 필요</span>' : '<span class="pill warn">' + fmt(-d) + '원 감액 필요</span>') + '</td><td><button class="btn small ghost" data-alloc-off="' + i + '">연결 풀기</button></td></tr>';
         const opts = (x.cand.length ? '<optgroup label="추천: 작년 줄에 연결">' + x.cand.map((c, j) => '<option value="g:' + esc(c.g.id) + '"' + (j === 0 && c.sc >= 0.5 ? ' selected' : '') + '>' + esc(c.g.deptName + ' › ' + c.g.s + ' › ' + c.g.item) + ' (' + c.g.rows.length + '줄)</option>').join('') + '</optgroup>' : '') +
           '<optgroup label="새 줄로 넣기">' + expDepts().map((dd) => '<option value="d:' + dd.id + '"' + (x.lump[0] && x.lump[0].dept === dd.id && !(x.cand[0] && x.cand[0].sc >= 0.5) ? ' selected' : '') + '>' + esc(dd.name) + '에 새 줄</option>').join('') + '</optgroup>' +
           expDepts().map((dd) => { const gs = x.groups.filter((g) => g.dept === dd.id); return gs.length ? '<optgroup label="' + esc(dd.name) + '의 세부항목에 연결">' + gs.map((g) => '<option value="g:' + esc(g.id) + '">' + esc(g.s + ' › ' + g.item) + '</option>').join('') + '</optgroup>' : ''; }).join('');
@@ -99,12 +109,13 @@
   /** 사업 하나를 연결하거나 새 줄로 넣어요. v = 'g:묶음id' | 'd:부서id' */
   async function allocApply(x, v, quiet) {
     if (!v) { toast('어디에 넣을지 먼저 골라 주세요.'); return false; }
-    const ch = [];
+    const ch = []; let joined = '';
     if (v.startsWith('g:')) {
       const g = x.groups.find((k) => k.id === v.slice(2)); if (!g) return false;
-      const other = g.rows.map((r) => r.alloc).find((n) => n && n !== x.a.n);
-      if (other) { if (!quiet) toast('그 세부항목은 이미 「' + other + '」에 연결돼 있어요. 먼저 그 연결을 풀어 주세요.'); return false; }
-      g.rows.forEach((r) => ch.push([r.id, { alloc: r.alloc || null }, { alloc: x.a.n }]));
+      const other = g.rows.map((r) => rowAllocs(r).find((n) => n !== x.a.n)).find(Boolean);
+      if (other && quiet) return false;   // 한꺼번에 연결할 때는 이미 연결된 곳에 얹지 않아요
+      if (other) { g.rows.forEach((r) => { if (!rowAllocs(r).includes(x.a.n)) ch.push([r.id, pick(r, ['alloc', 'allocX']), r.alloc ? { allocX: (Array.isArray(r.allocX) ? r.allocX : []).concat(x.a.n) } : { alloc: x.a.n }]); }); joined = other; }
+      else g.rows.forEach((r) => ch.push([r.id, { alloc: r.alloc || null }, { alloc: x.a.n }]));
       x.lump.forEach((r) => ch.push([r.id, { deleted: false }, { deleted: true }]));   // 뭉뚱그린 한 줄은 정리(이중 계산 방지)
     } else {
       const dept = v.slice(2);
@@ -112,6 +123,7 @@
       else { try { await store.addRows(st.year, [{ dept, s: '', g: null, item: x.a.n.replace(/\s+/g, ''), basis: x.a.n, price: x.a.a, qty: 1, qtyU: '식', cnt: 1, cntU: '회', cost: '', costAuto: true, prev: 0, deleted: false, owner: headOwner(dept) || '', alloc: x.a.n, order: Math.max(0, ...deptRows(dept).map((r) => r.order || 0)) + 1024 }]); } catch (e) { fail(e); return false; } }
     }
     if (ch.length) { try { await store.updateRows(st.year, ch.map(([id, , p]) => [id, p])); pushHist({ label: '통합교부 연결', rows: ch }); } catch (e) { fail(e); return false; } }
+    if (!quiet && joined) { toast('「' + x.a.n + '」을(를) 「' + joined + '」와 같은 줄에 함께 연결했어요. 두 사업의 배부액을 합쳐서 견줘요.'); return true; }
     if (!quiet) toast('「' + x.a.n + '」을(를) ' + (v.startsWith('g:') ? '작년 줄에 연결했어요.' : '새 줄로 넣었어요. 그 부서에서 세부사업을 정하고 나눠 적으면 돼요.'));
     return true;
   }
@@ -122,7 +134,7 @@
       if (!go && !off && !all) return;
       const list = allocState();
       if (go) { const i = +go.dataset.allocGo; await allocApply(list[i], $('[data-alloc-sel="' + i + '"]', el).value); }
-      else if (off) { const x = list[+off.dataset.allocOff]; const ch = x.linked.map((r) => [r.id, { alloc: r.alloc }, { alloc: null }]); try { await store.updateRows(st.year, ch.map(([id, , p]) => [id, p])); pushHist({ label: '통합교부 연결 풀기', rows: ch }); toast('연결을 풀었어요. 줄은 그대로 있어요.'); } catch (er) { fail(er); } }
+      else if (off) { const x = list[+off.dataset.allocOff]; const ch = x.linked.map((r) => { const rest = rowAllocs(r).filter((n) => n !== x.a.n); return [r.id, { alloc: r.alloc || null, allocX: Array.isArray(r.allocX) ? r.allocX : [] }, { alloc: rest[0] || null, allocX: rest.slice(1) }]; }); try { await store.updateRows(st.year, ch.map(([id, , p]) => [id, p])); pushHist({ label: '통합교부 연결 풀기', rows: ch }); toast('연결을 풀었어요. 줄은 그대로 있어요.'); } catch (er) { fail(er); } }
       else { let n = 0; for (const x of list) { if (!x.linked.length && x.cand[0] && x.cand[0].sc >= 0.75 && (await allocApply(x, 'g:' + x.cand[0].g.id, true))) n++; } toast(n + '개 사업을 작년 줄에 연결했어요. 아래 표에서 맞는지 한 번 봐 주세요.'); }
       renderAllocs();
     });
@@ -518,7 +530,7 @@
       const k = itemKey(rows[i]); let j = i + 1;
       if (k !== '') while (j < rows.length && itemKey(rows[j]) === k) j++;
       for (let x = i; x < j; x++) { out[x].n = j - i; out[x].head = x === i; out[x].rep = x > i; out[x].crep = x > i && !!rows[x].cost && rows[x].cost === rows[x - 1].cost; }
-      out[j - 1].last = j - i > 1 || rows.slice(i, j).some((r) => r.alloc);
+      out[j - 1].last = j - i > 1 || rows.slice(i, j).some((r) => rowAllocs(r).length);
       i = j;
     }
     return out;
@@ -715,7 +727,7 @@
     // 소계가 있는 묶음(같은 세부항목 2줄 이상)은 소계 줄의 화살표로 접고 펴요. 접으면 소계 한 줄만 남아요
     boxes.forEach((b) => { for (let i = b.rows.length - 1, on = false; i >= 0; i--) { const f = flags[b.rows[i].id]; if (f.last) on = true; if (on) { let j = i; while (!flags[b.rows[j].id].head) j--; f.gid = b.rows[j].id; f.hide = st.gfold.has(f.gid); } if (f.head) on = false; } });
     const sumRow = (b, i) => { let j = i; while (j > 0 && !flags[b.rows[j].id].head) j--; const rs = b.rows.slice(j, i + 1); const t = rs.reduce((x, r) => x + amt(r), 0); const p0 = rs.reduce((x, r) => x + (+r.prev || 0), 0);
-      const notes = [...new Set(rs.map((r) => r.alloc).filter(Boolean))].map(allocNote).join('');
+      const seen = []; const notes = rs.map((r) => rowAllocs(r)[0]).filter(Boolean).filter((n) => { if (seen.some((k) => allocPool(k).names.includes(n))) return false; seen.push(n); return true; }).map(allocNote).join('');
       if (st.gfold.has(rs[0].id)) { return '<tr class="item-sum fold" data-g="' + rs[0].id + '" title="누르면 이 세부항목의 줄을 펼쳐요"><td class="c-no"><button class="g-arrow" aria-expanded="false" aria-label="펼치기">▸</button></td><td colspan="6" class="lbl"><span>' + esc(rs[0].item) + '</span> <em>' + rs.length + '줄</em>' + notes + '</td><td class="c-amt num"><b>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) : t ? '<span class="newrow">새로</span>' : '') + (p0 ? diffHtml(t, p0) : '') + '</td><td></td></tr>'; }
       return '<tr class="item-sum" data-g="' + rs[0].id + '"><td class="c-no"><button class="g-arrow" aria-expanded="true" title="이 세부항목의 줄을 접고 소계만 봐요" aria-label="접기">▾</button></td><td colspan="6" class="lbl">' + notes + '<span>' + esc(rs[0].item) + '</span> 소계 <em>' + rs.length + '줄</em></td><td class="c-amt num"><b>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td></td></tr>'; };
     const rowHtml = (r, i) => {
@@ -1260,7 +1272,7 @@
   // 편성 도우미(index.html)로 보내기: 같은 사이트 브라우저 저장소를 통해 넘기고, 편성 도우미가 열릴 때 반영
   function sendToAdmin() {
     flushAll();
-    const rows = expDepts().flatMap((d) => orderedRows(d.id)).concat(st.rows.filter((r) => live(r) && !depts().some((d) => d.id === r.dept))).map((r, i) => ({ seq: i, id: r.id, srcId: r.srcId || '', alloc: r.alloc || '', dept: deptName(r.dept), owner: personName(r.owner), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), price: C.num(r.price), qty: C.num(r.qty), qtyU: r.qtyU || '', cnt: C.num(r.cnt), cntU: r.cntU || '', amount: amt(r), prev: +r.prev || 0 }));
+    const rows = expDepts().flatMap((d) => orderedRows(d.id)).concat(st.rows.filter((r) => live(r) && !depts().some((d) => d.id === r.dept))).map((r, i) => ({ seq: i, id: r.id, srcId: r.srcId || '', allocX: Array.isArray(r.allocX) ? r.allocX : [], alloc: r.alloc || '', dept: deptName(r.dept), owner: personName(r.owner), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), price: C.num(r.price), qty: C.num(r.qty), qtyU: r.qtyU || '', cnt: C.num(r.cnt), cntU: r.cntU || '', amount: amt(r), prev: +r.prev || 0 }));
     // 세입 칸은 세입 탭으로
     const revenue = orderedRows(REV).filter((r) => r.item || r.basis || C.num(r.price) != null).map((r) => ({ id: r.id, tab: r.s || '', name: r.item || '', sub: r.sub || '', basis: r.basis || '', formula: C.formula(r), amount: amt(r), prev: +r.prev || 0 }));
     const deleted = st.rows.filter((r) => r.deleted && r.srcId).map((r) => r.srcId);
