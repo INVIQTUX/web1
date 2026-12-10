@@ -767,3 +767,6 @@ body.rq-embed .rq-tabs button[data-v="mid"], body.rq-embed .rq-tabs button[data-
 .dv-find .chip:hover { background: color-mix(in srgb, var(--blue) 30%, transparent); }
 .dv-find .dv-q { flex: 1; min-width: 150px; margin: 0; width: auto; border: 0; background: transparent; box-shadow: none; outline: none; }
 td.c-amt small.defer { letter-spacing: -.03em; font-size: 10px; }
+/* v86: 목적사업비(교부 예정) 줄은 흐리게 하지 않고 옅은 주황 바탕 + 왼쪽 띠로 구분해요 */
+tr.deferred td { opacity: 1; background: rgba(255,159,10,.09); }
+tr.deferred td:first-child { box-shadow: inset 3px 0 0 rgba(255,159,10,.75); }

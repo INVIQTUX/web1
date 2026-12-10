@@ -868,3 +868,6 @@ tr.defer-sep b { color: #b36b00; margin-right: 4px; }
 .req-switch [data-req-go].on { background: var(--fill); font-weight: 600; }
 .req-switch .req-n { font-style: normal; font-size: 10.5px; font-weight: 700; background: var(--red); color: #fff; border-radius: 999px; padding: 0 5px; line-height: 16px; margin-left: 4px; }
 .req-switch .req-n[hidden] { display: none; }
+/* v86: 목적사업비(교부 예정) 줄은 옅은 주황 바탕 + 왼쪽 띠 */
+tr.deferred td { opacity: 1; background: rgba(255,159,10,.09); }
+tr.deferred td:first-child { box-shadow: inset 3px 0 0 rgba(255,159,10,.75); }
