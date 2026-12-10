@@ -787,3 +787,11 @@ td.c-amt small.fee { display: block; margin-top: 1px; font-size: 10px; font-weig
 .rq-grid td.c-prev button.newrow { font-size: 11px; color: var(--blue); text-decoration: underline dotted; text-underline-offset: 2px; }
 .rq-grid td.c-prev button.prev-set.has { color: inherit; border-bottom: 1px dotted currentColor; }
 .rq-grid td.c-prev input.prev-in { width: 92px; text-align: right; font: inherit; padding: 1px 4px; }
+
+/* 통합교부에 연결된 줄 → 소계 줄의 '통합교부 …' 표시까지 잇는 왼쪽 꺾쇠 */
+.rq-grid tr.al-ok { --al: var(--green, #248a3d); } .rq-grid tr.al-warn { --al: var(--orange, #c77700); }
+.rq-grid tbody.box > tr.al-on > td.c-no, .rq-grid tbody.box > tr.al-pass > td.c-no, .rq-grid tbody.box > tr.al-end > td.c-no { position: relative; }
+.rq-grid tbody.box > tr.al-on > td.c-no::before, .rq-grid tbody.box > tr.al-pass > td.c-no::before, .rq-grid tbody.box > tr.al-end > td.c-no::before { content: ''; position: absolute; left: 3px; top: -1px; bottom: -1px; border-left: 2px solid var(--al); pointer-events: none; }
+.rq-grid tbody.box > tr.al-pass > td.c-no::before { border-left-style: dotted; opacity: .55; }
+.rq-grid tbody.box > tr.al-first > td.c-no::before { top: 50%; width: 6px; border-top: 2px solid var(--al); border-top-left-radius: 7px; }
+.rq-grid tbody.box > tr.al-end > td.c-no::before { bottom: 50%; width: 10px; border-bottom: 2px solid var(--al); border-bottom-left-radius: 7px; }
