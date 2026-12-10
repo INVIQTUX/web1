@@ -745,3 +745,7 @@ td.c-amt small.defer { display: block; margin-top: 1px; font-size: 10.5px; font-
 
 /* 모든 줄: 찾기 칸 */
 .dv-q { margin-left: 10px; width: 220px; padding: 5px 10px; font-size: 13px; border-radius: 9px; }
+/* 부서 탭이 많아도 숨는 탭이 없게 줄을 바꿔요. 조정·관리는 늘 오른쪽 끝에 */
+.rq-tabs { flex-wrap: wrap; overflow: visible; row-gap: 2px; }
+.rq-tabs button[data-v="mid"], .rq-tabs button[data-v="admin"] { margin-left: auto; }
+.rq-tabs button[data-v="mid"] + button[data-v="admin"] { margin-left: 0; }
