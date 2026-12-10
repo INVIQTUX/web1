@@ -838,7 +838,9 @@ td.c-amt small.opr { color: var(--muted, #8e8e93); }
 .rq-stat.diff.two > div span { font-size: 11px; white-space: nowrap; }
 
 /* 부서 현황: 끌어서 순서 바꾸기 */
-.dgrip { cursor: grab; color: var(--text-3); margin-right: 6px; font-size: 11px; letter-spacing: -2px; user-select: none; opacity: .55; }
+.dgrip { display: inline-block; cursor: grab; color: var(--text-2); margin-right: 6px; padding: 3px 5px 3px 3px; border-radius: 5px; font-size: 13px; letter-spacing: -3px; user-select: none; -webkit-user-select: none; opacity: .75; }
+.dgrip:hover { background: var(--fill); color: var(--blue); }
+#av-table tbody td:first-child, #av-table tbody td:first-child a { user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
 tr:hover > td > .dgrip { opacity: 1; }
 #av-table tr.dragging { opacity: .4; }
 #av-table tr.drop-up > td { box-shadow: inset 0 2px 0 var(--blue); }
