@@ -1541,6 +1541,9 @@
       if (b > a) out.push({ lv: 'bad', msg: '[' + f + '] 세출 ' + fmt(b) + '원이 세입 ' + fmt(a) + '원보다 많아요. ' + fmt(b - a) + '원을 감액하세요. 정산재원은 다른 재원으로 메울 수 없어요.' });
       else if (a > b) out.push({ lv: 'warn', msg: '[' + f + '] 세입 중 ' + fmt(a - b) + '원이 세출에 편성되지 않았어요.' });
     });
+    // 교과 부서(이름이 '과'로 끝남)에는 통합교부 사업 줄을 두지 않아요(2026-12-10 원칙)
+    { const sub = state.expense.filter((e) => /과$/.test(String(e.dept || '').trim()) && (e.alloc || (Array.isArray(e.allocX) && e.allocX.length)));
+      if (sub.length) out.push({ ids: sub.map((e) => e.id), lv: 'warn', msg: '교과 부서에 ' + AS + ' 줄이 ' + sub.length + '개 있어요(' + [...new Set(sub.map((e) => e.dept))].join(', ') + '). 교과 부서에는 교과 운영비만 두고, 이 줄은 사업 담당 부서로 옮기세요.' }); }
     // 일반재원을 둘로 나눠 맞춰 봐요: 통합교부사업비(사업별 배부액)와 학교 자체 운영비(기본운영비 등 나머지)
     if (state.allocs.length) {
       const linkedA = allocLinkedSums(); const aTot = sum(state.allocs, (a) => +a.amount || 0);
