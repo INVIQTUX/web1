@@ -26,6 +26,7 @@
       <button data-tab="requests"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h4.5l1 2h5l1-2H20"/></svg><span>예산요구서</span><i>요구서</i></button>
       <button data-tab="revenue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg><span>세입</span><i>세입</i></button>
       <button data-tab="avail"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 8h8M8 12.5h2M12 12.5h0M16 12.5h0M8 16.5h2M12 16.5h0M16 16.5h0"/></svg><span>가용 예산</span><i>가용</i></button>
+      <button data-tab="pay"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M16 7.5h5M16 11.5h5M17.5 15.5H21"/></svg><span>인건비</span><i>인건비</i></button>
       <button data-tab="review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16"/><rect x="5.5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="7" width="3" height="10" rx="1"/><rect x="15.5" y="4" width="3" height="13" rx="1"/></svg><span>검토·총괄</span><i>검토</i></button>
   </nav>
   <div class="top-actions">
@@ -60,10 +61,6 @@
 <!-- 예산요구서 -->
 <section class="tab-panel" id="tab-requests">
   <div class="card prev-card" id="prev-card"></div>
-  <details class="card fold" id="pay-fold">
-    <summary><b>인건비 검산</b><span class="muted small" id="pay-fold-sum">올해 실제 지급액으로 내년 인건비를 어림해 요구서 금액과 견줘 봐요</span><span class="fold-more" data-open="접기">열기</span></summary>
-    <div class="pay-body" id="pay-body"></div>
-  </details>
   <div class="req-switch" id="req-switch">
     <div class="seg" role="tablist" aria-label="요구서 받는 방법">
       <button data-req-mode="online" role="tab">온라인 요구서</button>
@@ -99,6 +96,14 @@
   </div>
   <div class="rev-sum" id="avail-sum"></div>
   <div id="avail-body"></div>
+</section>
+
+<!-- 인건비 검산 -->
+<section class="tab-panel" id="tab-pay">
+  <div class="page-head">
+    <div><h2>인건비 검산</h2><p class="hint" id="pay-fold-sum">올해 실제 지급액으로 내년 인건비를 어림해 요구서 금액과 견줘 봐요</p></div>
+  </div>
+  <div class="card pay-body" id="pay-body"></div>
 </section>
 
 <!-- 세입 -->
@@ -244,9 +249,9 @@
 <script src="js/fixedcost.js?v=2"></script>
 <script src="js/reqform.js?v=19"></script>
 <script src="data/check-rules.js?v=4"></script>
-<script src="js/version.js?v=77"></script>
+<script src="js/version.js?v=78"></script>
 <script src="js/combo.js?v=1"></script>
-<script src="js/app.js?v=56"></script>
+<script src="js/app.js?v=57"></script>
 <script src="js/req/store.js?v=6"></script>
 <script src="js/gate.js?v=6"></script>
 </body>
