@@ -795,3 +795,10 @@ td.c-amt small.fee { display: block; margin-top: 1px; font-size: 10px; font-weig
 .rq-grid tbody.box > tr.al-pass > td.c-no::before { border-left-style: dotted; opacity: .55; }
 .rq-grid tbody.box > tr.al-first > td.c-no::before { top: 50%; width: 6px; border-top: 2px solid var(--al); border-top-left-radius: 7px; }
 .rq-grid tbody.box > tr.al-end > td.c-no::before { bottom: 50%; width: 10px; border-bottom: 2px solid var(--al); border-bottom-left-radius: 7px; }
+
+/* 단위 고르기 */
+#unit-pop { position: fixed; z-index: 1000; max-width: 300px; padding: 8px; border-radius: 12px; background: var(--card, #fff); border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0,0,0,.22); display: flex; flex-wrap: wrap; gap: 5px; }
+#unit-pop[hidden] { display: none; }
+#unit-pop p { flex: 0 0 100%; margin: 0 0 2px; font-size: 11.5px; color: var(--orange, #c77700); }
+#unit-pop button { border: 1px solid var(--line); background: var(--fill); color: var(--text); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
+#unit-pop button:hover, #unit-pop button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
