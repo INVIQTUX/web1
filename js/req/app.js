@@ -979,7 +979,7 @@
     $('#dv-head').innerHTML = isAll ? (st.focusIds ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · 이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 부서 줄 다 보기</a>' : (qs.length || who.length ? (who.length ? esc(who.map(personName).join(', ')) + ' 담당 ' : '찾은 줄 ') + rows.length + '줄 · 합계는 보이는 줄만 더한 값이에요' : '' + (st.admin ? '모든 부서의' : '내가 볼 수 있는') + ' 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요')) : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, total);
     $('#dv-status').style.display = isMe ? 'none' : ''; ['dv-mine', 'dv-chat-btn', 'dv-print', 'dv-submit'].forEach((x) => { $('#' + x).style.display = isMe ? 'none' : ''; }); $('#dv-add').style.display = 'none';
     $('#dv-status').textContent = STATUS[s][0]; $('#dv-status').className = 'pill ' + STATUS[s][1];
-    $('#dv-stats').innerHTML = stat(fmt(total), '요구액(원)') + stat(fmt(prev), '작년(원)') + stat('<span class="' + (total - prev > 0 ? 'up' : total - prev < 0 ? 'down' : '') + '">' + (total - prev > 0 ? '+' : '') + fmt(total - prev) + '</span>', '작년보다') + stat(rows.length, '줄');
+    $('#dv-stats').innerHTML = stat(fmt(total), '요구액(원)') + stat(fmt(prev), '작년(원)') + diffStat(rows) + stat(rows.length, '줄');
     $('#dv-add').disabled = !can;
     const isRev = id === REV;
     $('#dv-add').textContent = isRev ? '+ 세입 구분 추가' : '+ 세부사업 추가';
@@ -1145,6 +1145,34 @@
   /** 작년 칸: 작년 금액 아래에 증감(작년 산출식은 칸에 마우스를 올리면 떠요) */
   const diffHtml = (a, p) => { const d = a - p; return !p && !a ? '' : '<small class="' + (d > 0 ? 'up' : d < 0 ? 'down' : 'same') + '">' + (d > 0 ? '▲ ' + fmt(d) : d < 0 ? '▼ ' + fmt(-d) : '같음') + '</small>'; };
   const prevCell = (r, a) => (r.prev ? (r.prevSet ? '<button class="prev-set has" data-act="prev-set" title="직접 적은 작년 금액이에요. 누르면 고칠 수 있어요">' + fmt(r.prev) + '</button>' : fmt(r.prev)) : a ? '<button class="newrow prev-set" data-act="prev-set" title="작년에도 있던 사업이면 눌러서 작년 금액을 적어요. 증감이 같이 나와요">새로</button>' : '') + (r.need ? '<small class="bad-text">다시 입력</small>' : r.prev ? diffHtml(a, +r.prev || 0) : '');
+  /* 작년보다 얼마나 늘었는지를 재원별로 나눠 봐요: 통합교부에 연결된 줄 / 수익자부담 줄 / 그 밖(자체 운영비·인건비) */
+  const sgn = (n) => (n > 0 ? '+' : '') + fmt(n); const udc = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : '');
+  function diffParts(rows) {
+    const mk = () => ({ n: 0, t: 0, p: 0, newN: 0, newT: 0 }); const P = { alloc: mk(), fee: mk(), own: mk() }; const by = new Map(); const multi = new Set(rows.map((r) => r.dept)).size > 1;
+    rows.forEach((r) => { const t = amtB(r); const p0 = prevB(r); if (deferred(r)) return; const k = rowAllocs(r).length ? 'alloc' : feeOf(r) ? 'fee' : 'own'; const g = P[k]; g.n++; g.t += t; g.p += p0; if (!p0 && t) { g.newN++; g.newT += t; }
+      if (k === 'own' && t !== p0) { const nm = (multi ? deptName(r.dept) + ' › ' : '') + (r.s || '미분류') + (r.item ? ' › ' + r.item : ''); by.set(nm, (by.get(nm) || 0) + t - p0); } });
+    const top = Array.from(by.entries()).filter((x) => x[1]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    return { P, top, d: P.alloc.t + P.fee.t + P.own.t - P.alloc.p - P.fee.p - P.own.p };
+  }
+  function diffStat(rows) {
+    st.diffRows = rows; const x = diffParts(rows); const AN = (st.config && st.config.allocShort) || '통합교부'; const own = x.P.own.t - x.P.own.p + x.P.fee.t - x.P.fee.p;
+    const split = x.P.alloc.n > 0;
+    return '<div class="rq-stat diff" role="button" tabindex="0" data-diff title="누르면 어디서 늘고 줄었는지 재원별로 나눠 보여요"><b><span class="' + udc(x.d) + '">' + sgn(x.d) + '</span></b><span>작년보다' + (split ? ' · ' + esc(AN) + ' 빼면 <i class="' + udc(own) + '">' + sgn(own) + '</i>' : '') + ' ▾</span></div>';
+  }
+  function openDiffPop(btn) {
+    closeCatPop(); const x = diffParts(st.diffRows || []); const AN = (st.config && st.config.allocShort) || '통합교부';
+    const line = (nm, g, note) => (g.n ? '<tr><td>' + nm + ' <small>' + g.n + '줄</small>' + (note || '') + '</td><td class="num">' + fmt(g.t) + '</td><td class="num">' + fmt(g.p) + '</td><td class="num ' + udc(g.t - g.p) + '">' + sgn(g.t - g.p) + '</td></tr>' : '');
+    const newNote = (g) => (g.newN ? '<div class="muted">작년 본예산에 없던 ' + g.newN + '줄 ' + sgn(g.newT) + ' 포함</div>' : '');
+    const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop diff-pop';
+    pop.innerHTML = '<p>작년보다 <b class="' + udc(x.d) + '">' + sgn(x.d) + '원</b>, 어디서 달라졌을까요?</p>' +
+      '<table><thead><tr><th></th><th class="num">요구액</th><th class="num">작년</th><th class="num">증감</th></tr></thead><tbody>' +
+      line(esc(AN) + '에 연결된 줄', x.P.alloc, newNote(x.P.alloc)) + line('수익자부담 줄', x.P.fee, newNote(x.P.fee)) + line('그 밖 <small>(자체 운영비·인건비)</small>', x.P.own, newNote(x.P.own)) + '</tbody></table>' +
+      (x.top.length ? '<h6>그 밖에서 크게 달라진 곳</h6><ul>' + x.top.slice(0, 8).map((t) => '<li><span>' + esc(t[0]) + '</span><b class="' + udc(t[1]) + '">' + sgn(t[1]) + '</b></li>').join('') + (x.top.length > 8 ? '<li class="muted"><span>그 밖 ' + (x.top.length - 8) + '곳</span><b>' + sgn(x.top.slice(8).reduce((a, t) => a + t[1], 0)) + '</b></li>' : '') + '</ul>' : '<h6>그 밖의 줄은 작년과 같아요</h6>');
+    document.body.appendChild(pop); const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = (r.bottom + 6) + 'px';
+    setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-diff]'); if (b) openDiffPop(b); });
+  document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-diff]')) { e.preventDefault(); openDiffPop(e.target); } });
   const stat = (v, l) => '<div class="rq-stat"><b>' + v + '</b><span>' + l + '</span></div>';
 
   // 세부항목·산출내역: 긴 글은 칸 안에서 줄을 바꿔 다 보여요
@@ -1465,7 +1493,7 @@
     renderSeedBar();
     const list = expDepts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; });
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0);
-    $('#av-stats').innerHTML = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (T - P > 0 ? 'up' : T - P < 0 ? 'down' : '') + '">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</span>', '작년보다');
+    $('#av-stats').innerHTML = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + diffStat(list.reduce((a, x) => a.concat(x.rows), []));
     renderPeople(list); renderAllocs();
     const who2 = (ps) => ps.length ? '<span title="' + esc(ps.map((x) => (x.name || '') + ' ' + x.email).join('\n')) + '">' + esc(ps.slice(0, 2).map((x) => x.name || x.email.split('@')[0]).join(', ')) + (ps.length > 2 ? ' 외 ' + (ps.length - 2) : '') + '</span>' : '<a class="pill need" href="#admin" data-stop="1">미지정</a>';
     $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th>담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
@@ -1907,8 +1935,8 @@
         if (!editable(r0.dept)) { toast('지금은 고칠 수 없는 줄이에요.'); return; }
         const inp = document.createElement('input'); inp.className = 'prev-in'; inp.inputMode = 'numeric'; inp.placeholder = '작년 금액'; inp.value = r0.prev ? fmt(r0.prev) : '';
         let done = false;
-        const save = () => { if (done) return; done = true; const n = C.num(inp.value); const after = { prev: n || 0, prevSet: !!n }; if ((+r0.prev || 0) !== after.prev) { pushHist({ label: '작년 금액 적음', rows: [[id, pick(r0, ['prev', 'prevSet']), after]] }); store.updateRow(st.year, id, after).then(() => saving(false), fail); } else renderView(); };
-        inp.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); inp.blur(); } else if (ev.key === 'Escape') { done = true; renderView(); } });
+        const save = () => { if (done) return; done = true; const n = C.num(inp.value); const after = { prev: n || 0, prevSet: !!n }; if ((+r0.prev || 0) !== after.prev) { pushHist({ label: '작년 금액 적음', rows: [[id, pick(r0, ['prev', 'prevSet']), after]] }); store.updateRow(st.year, id, after).then(() => saving(false), fail); } else if (inp.isConnected) inp.replaceWith(b); };
+        inp.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); inp.blur(); } else if (ev.key === 'Escape') { done = true; if (inp.isConnected) inp.replaceWith(b); } });
         inp.addEventListener('input', (ev) => ev.stopPropagation()); inp.addEventListener('change', (ev) => { ev.stopPropagation(); }); inp.addEventListener('blur', save);
         b.replaceWith(inp); inp.focus(); inp.select(); return;
       }
