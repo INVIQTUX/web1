@@ -84,10 +84,13 @@
     if (JSON.stringify(st.config.allocs || []) !== sig) store.saveConfig(st.year, { allocs: t }).catch(() => {});
   }
   /** 배부액과 편성액 비교 글 */
-  function allocNote(name) {
+  function allocNote(name, rs) {
     const a = allocOf(name); if (!a) return '';
     const pl = allocPool(name); const d = pl.budget - pl.used; const many = pl.names.length > 1;
-    return '<span class="alloc-note ' + (d === 0 ? 'ok' : d > 0 ? 'short' : 'over') + '" title="통합교부사업비 ' + esc(pl.names.map((n) => '「' + n + '」 ' + fmt((allocOf(n) || {}).a || 0) + '원').join(' + ')) + ': 교육청이 정해 준 돈' + (many ? '을 합쳐서' : '과') + ' 여기 적은 금액을 견줘요">통합교부 ' + (many ? pl.names.length + '개 사업 ' : '') + fmt(pl.budget) + ' · ' + (d === 0 ? '배부액과 딱 맞아요 ✓' : d > 0 ? '<b>' + fmt(d) + '원</b>을 더 증액하세요' : '<b>' + fmt(-d) + '원</b>을 감액하세요') + '</span>';
+    // 같은 사업이 여러 세부항목에 나뉘어 연결돼 있으면, 이 묶음 몫과 다른 곳 줄 수를 같이 알려요(묶음마다 '딱 맞아요'로 보이지 않게)
+    const ids = new Set((rs || []).map((r) => r.id)); const mine = pl.rows.filter((r) => ids.has(r.id)); const others = rs ? pl.rows.length - mine.length : 0;
+    const part = others > 0 ? '이 묶음 ' + fmt(mine.reduce((x, r) => x + amt(merged(r)), 0)) + ' + 다른 곳 ' + others + '줄 · 합쳐서 ' : '';
+    return '<span class="alloc-note ' + (d === 0 ? 'ok' : d > 0 ? 'short' : 'over') + '" title="통합교부사업비 ' + esc(pl.names.map((n) => '「' + n + '」 ' + fmt((allocOf(n) || {}).a || 0) + '원').join(' + ')) + ': 교육청이 정해 준 돈' + (many ? '을 합쳐서' : '과') + ' 여기 적은 금액을 견줘요">통합교부 ' + (many ? pl.names.length + '개 사업 ' : '') + fmt(pl.budget) + ' · ' + part + (d === 0 ? '배부액과 딱 맞아요 ✓' : d > 0 ? '<b>' + fmt(d) + '원</b>을 더 증액하세요' : '<b>' + fmt(-d) + '원</b>을 감액하세요') + '</span>';
   }
   /** 비목 칸 아래 주의 문구: 목적사업업무추진비는 사업별 한도 확인, 한도를 아는 사업(점검 규칙의 ratioMax)은 '최대 ○원'까지 */
   function costTip(r) {
@@ -980,7 +983,7 @@
     // 소계가 있는 묶음(같은 세부항목 2줄 이상)은 소계 줄의 화살표로 접고 펴요. 접으면 소계 한 줄만 남아요
     boxes.forEach((b) => { for (let i = b.rows.length - 1, on = false; i >= 0; i--) { const f = flags[b.rows[i].id]; if (f.last) on = true; if (on) { let j = i; while (!flags[b.rows[j].id].head) j--; f.gid = b.rows[j].id; f.hide = st.gfold.has(f.gid); } if (f.head) on = false; } });
     const sumRow = (b, i) => { let j = i; while (j > 0 && !flags[b.rows[j].id].head) j--; const rs = b.rows.slice(j, i + 1); const t = rs.reduce((x, r) => x + amtB(r), 0); const p0 = rs.reduce((x, r) => x + prevB(r), 0);
-      const seen = []; const notes = rs.map((r) => rowAllocs(r)[0]).filter(Boolean).filter((n) => { if (seen.some((k) => allocPool(k).names.includes(n))) return false; seen.push(n); return true; }).map(allocNote).join('');
+      const seen = []; const notes = rs.map((r) => rowAllocs(r)[0]).filter(Boolean).filter((n) => { if (seen.some((k) => allocPool(k).names.includes(n))) return false; seen.push(n); return true; }).map((n) => allocNote(n, rs)).join('');
       if (st.gfold.has(rs[0].id)) { return '<tr class="item-sum fold" data-g="' + rs[0].id + '" title="누르면 이 세부항목의 줄을 펼쳐요"><td class="c-no"><button class="g-arrow" aria-expanded="false" aria-label="펼치기">▸</button></td><td colspan="6" class="lbl"><span>' + esc(rs[0].item) + '</span> <em>' + rs.length + '줄</em>' + notes + '</td><td class="c-amt num"><b>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) : t ? '<span class="newrow">새로</span>' : '') + (p0 ? diffHtml(t, p0) : '') + '</td><td></td></tr>'; }
       return '<tr class="item-sum" data-g="' + rs[0].id + '"><td class="c-no"><button class="g-arrow" aria-expanded="true" title="이 세부항목의 줄을 접고 소계만 봐요" aria-label="접기">▾</button></td><td colspan="6" class="lbl">' + notes + '<span>' + esc(rs[0].item) + '</span> 소계 <em>' + rs.length + '줄</em></td><td class="c-amt num"><b>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td></td></tr>'; };
     const rowHtml = (r, i) => {
@@ -1129,8 +1132,15 @@
     const m = merged(r);
     const tr = $('#dv-grid tr[data-id="' + id + '"]');
     if (tr) { const a = amt(m); $('.c-amt', tr).innerHTML = amtCell(m, a); $('.c-prev', tr).innerHTML = prevCell(m, a); tipFor(tr); }
-    clearTimeout(timers[id]); timers[id] = setTimeout(() => flush(id), 600);
+    clearTimeout(timers[id]); timers[id] = setTimeout(() => lazyFlush(id), 600);
     saving(true);
+  }
+  /** 세부항목 이름을 치는 동안에는 저장하지 않아요: 이름이 반쯤 저장되면 묶음이 갈라지고 화면이 다시 그려져 한글이 낱자로 깨져요. 칸을 떠날 때(change) 저장해요 */
+  function lazyFlush(id) {
+    const a = document.activeElement; const tr = a && a.closest ? a.closest('#dv-grid tr[data-id]') : null;
+    const typing = tr && tr.dataset.id === id && (st.composing || (a.dataset && a.dataset.k === 'item' && st.pending[id] && 'item' in st.pending[id]));
+    if (typing) { clearTimeout(timers[id]); timers[id] = setTimeout(() => lazyFlush(id), 600); return; }
+    flush(id);
   }
   function flush(id) {
     const p = st.pending[id]; if (!p) return;
@@ -1821,6 +1831,8 @@
       if (next && next.dataset.id) { const el = $('[data-k="' + inp.dataset.k + '"]', next); if (el) el.focus(); }
       else { flush(tr.dataset.id); addRows([{}], 'item', tr.closest('tbody').dataset.box, tr.dataset.id); }
     });
+    grid.addEventListener('compositionstart', () => { st.composing = true; });
+    grid.addEventListener('compositionend', () => { st.composing = false; });
     grid.addEventListener('paste', paste);
     grid.addEventListener('change', (e) => {
       if (e.target.classList.contains('box-name')) renameBox(e.target.closest('tr').dataset.box, e.target.value);
