@@ -1099,7 +1099,7 @@
   const amtCell = (r, a) => '<b>' + fmt(a) + '</b>' + (deferred(r) ? '<small class="defer" title="목적사업비라서 본예산 합계에는 넣지 않아요. 교육청에서 돈이 오면 이 줄을 그대로 써요.">목적사업비 교부 예정</small>' : feeOf(r) ? '<small class="fee" title="학부모가 내는 돈으로 쓰는 줄이에요. 세입의 수익자부담 「' + esc(feeOf(r)) + '」에 같은 금액이 저절로 잡혀요.">수익자부담 · ' + esc(feeOf(r)) + '</small>' : '') + (r.adjBy ? '<small class="adj" title="' + esc(r.adjBy) + ' 님이 고쳤어요. 처음 요구액 ' + fmt(+r.adjFrom || 0) + '원">조정</small>' : '');
   /** 작년 칸: 작년 금액 아래에 증감(작년 산출식은 칸에 마우스를 올리면 떠요) */
   const diffHtml = (a, p) => { const d = a - p; return !p && !a ? '' : '<small class="' + (d > 0 ? 'up' : d < 0 ? 'down' : 'same') + '">' + (d > 0 ? '▲ ' + fmt(d) : d < 0 ? '▼ ' + fmt(-d) : '같음') + '</small>'; };
-  const prevCell = (r, a) => (r.prev ? fmt(r.prev) : a ? '<span class="newrow">새로</span>' : '') + (r.need ? '<small class="bad-text">다시 입력</small>' : r.prev ? diffHtml(a, +r.prev || 0) : '');
+  const prevCell = (r, a) => (r.prev ? (r.prevSet ? '<button class="prev-set has" data-act="prev-set" title="직접 적은 작년 금액이에요. 누르면 고칠 수 있어요">' + fmt(r.prev) + '</button>' : fmt(r.prev)) : a ? '<button class="newrow prev-set" data-act="prev-set" title="작년에도 있던 사업이면 눌러서 작년 금액을 적어요. 증감이 같이 나와요">새로</button>' : '') + (r.need ? '<small class="bad-text">다시 입력</small>' : r.prev ? diffHtml(a, +r.prev || 0) : '');
   const stat = (v, l) => '<div class="rq-stat"><b>' + v + '</b><span>' + l + '</span></div>';
 
   // 세부항목·산출내역: 긴 글은 칸 안에서 줄을 바꿔 다 보여요
@@ -1844,6 +1844,17 @@
       if (e.target.closest('[data-fold-all]')) { flushAll(); const all = $$('tr.item-sum[data-g]', grid).map((t) => t.dataset.g); if (all.some((g) => !st.gfold.has(g))) all.forEach((g) => st.gfold.add(g)); else st.gfold.clear(); renderView(); return; }
       const b = e.target.closest('button[data-act]'); if (!b) return;
       const act = b.dataset.act; const key = b.closest('[data-box]') ? b.closest('[data-box]').dataset.box : null;
+      if (act === 'prev-set') {
+        // '새로' 줄에 작년 금액을 직접 적어요(이름이 바뀌었거나 연중에 받은 사업처럼 작년 줄과 이어지지 않은 경우)
+        const tr = b.closest('tr[data-id]'); const id = tr.dataset.id; const r0 = st.rows.find((x) => x.id === id); if (!r0) return;
+        if (!editable(r0.dept)) { toast('지금은 고칠 수 없는 줄이에요.'); return; }
+        const inp = document.createElement('input'); inp.className = 'prev-in'; inp.inputMode = 'numeric'; inp.placeholder = '작년 금액'; inp.value = r0.prev ? fmt(r0.prev) : '';
+        let done = false;
+        const save = () => { if (done) return; done = true; const n = C.num(inp.value); const after = { prev: n || 0, prevSet: !!n }; if ((+r0.prev || 0) !== after.prev) { pushHist({ label: '작년 금액 적음', rows: [[id, pick(r0, ['prev', 'prevSet']), after]] }); store.updateRow(st.year, id, after).then(() => saving(false), fail); } else renderView(); };
+        inp.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); inp.blur(); } else if (ev.key === 'Escape') { done = true; renderView(); } });
+        inp.addEventListener('input', (ev) => ev.stopPropagation()); inp.addEventListener('change', (ev) => { ev.stopPropagation(); }); inp.addEventListener('blur', save);
+        b.replaceWith(inp); inp.focus(); inp.select(); return;
+      }
       if (act === 'del') delRow(b.closest('tr').dataset.id);
       else if (act === 'send') openSendPop(b, b.closest('tr').dataset.id);
       else if (act === 'add-below') { const tr = b.closest('tr'); flush(tr.dataset.id); const src = st.rows.find((x) => x.id === tr.dataset.id) || {}; const same = src.item && src.dept !== REV; addRows([same ? Object.assign({ item: src.item, cost: src.cost || '', costCheck: !!src.costCheck, costWhy: src.costWhy || '' }, src.alloc ? { alloc: src.alloc, allocX: Array.isArray(src.allocX) ? src.allocX : [] } : {}) : {}], same ? 'basis' : 'item', key, tr.dataset.id); }
