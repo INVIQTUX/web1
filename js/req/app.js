@@ -394,7 +394,7 @@
     const k = C.key(src.item); const bk = boxKey(src);
     // 통합교부 사업에 연결된 줄은 여기서 옮기지 않아요: 연결표에서 풀고 다시 연결해요(2026-12-10 결정)
     const al = rowAllocs(src); const AN = (st.config && st.config.allocShort) || '통합교부';
-    if (al.length) { toast(AN + ' 사업 "' + al.join(', ') + '"에 연결된 줄이라 여기서는 옮길 수 없어요. 연결표에서 연결을 풀고 옮길 곳에 다시 연결해 주세요.', { label: '연결표 보기', fn: () => { location.hash = '#all'; setTimeout(() => { const t = $('#av-alloc'); if (t) { const dt = t.querySelector('details'); if (dt) dt.open = true; t.scrollIntoView({ block: 'start' }); } }, 300); } }); return; }
+    if (al.length) { toast(AN + ' 사업 "' + al.join(', ') + '"에 연결된 줄이라 한 줄씩은 옮길 수 없어요. 세부사업 이름 줄의 ⇄를 누르면 세부사업을 통째로 옮기고 연결도 같이 따라가요.', { label: '연결표 보기', fn: () => { location.hash = '#all'; setTimeout(() => { const t = $('#av-alloc'); if (t) { const dt = t.querySelector('details'); if (dt) dt.open = true; t.scrollIntoView({ block: 'start' }); } }, 300); } }); return; }
     const group = k ? deptRows(src.dept).filter((r) => boxKey(r) === bk && C.key(r.item) === k && !rowAllocs(r).length) : [src];
     const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop send-pop';
     let one = group.length > 1; let toDept = null; // 여러 줄인 세부항목은 '이 줄만'이 기본이에요
@@ -427,6 +427,33 @@
       renderView(); pushHist({ label: '다른 곳으로 보내기', rows: changes });
       const where = (to !== src.dept ? deptName(to) + ' › ' : '') + (bf ? bf.s || '미분류' : src.s || '미분류');
       try { await store.updateRows(st.year, changes.map(([rid, , p2]) => [rid, p2])); toast(list.length + '줄을 "' + where + '" 칸으로 보냈어요. 되돌리기로 취소할 수 있어요.'); } catch (er) { fail(er); }
+    };
+    setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
+  }
+  const AN0 = () => (st.config && st.config.allocShort) || '통합교부';
+  /** 행정실: 세부사업을 통째로 다른 부서로 보내요. 줄에 붙은 통합교부 연결·담당자·산출식·작년 금액이 그대로 따라가요(새 줄을 만들지 않아요) */
+  function openSendBoxPop(btn, key) {
+    closeCatPop(); flushAll();
+    if (!st.admin) return; const from = st.view;
+    const bx = deptBoxes(from).find((x) => x.key === key); if (!bx || !bx.rows.length) return;
+    const ids = bx.rows.map((q) => q.id); const rows = st.rows.filter((q) => ids.includes(q.id) && !q.deleted && q.dept === from); if (!rows.length) return;
+    const linked = []; rows.forEach((q) => rowAllocs(q).forEach((a) => { if (!linked.includes(a)) linked.push(a); }));
+    const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop send-pop';
+    pop.innerHTML = '<p>' + esc(bx.name || '이 세부사업') + ' ' + rows.length + '줄을 통째로 어느 부서로 보낼까요?</p>' +
+      (linked.length ? '<h6>' + esc(AN0()) + ' 연결 ' + linked.length + '개도 같이 따라가요</h6>' : '') +
+      expDepts().filter((d) => d.id !== from).map((d) => '<button data-to="' + esc(d.id) + '">' + esc(d.name) + (statusOf(d.id) === 'confirmed' ? ' (확정됨)' : '') + '</button>').join('');
+    pop.style.maxHeight = '440px'; document.body.appendChild(pop);
+    const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+    pop.onclick = async (e) => {
+      const x = e.target.closest('button[data-to]'); if (!x) return; const to = x.dataset.to; closeCatPop();
+      const base = Math.max(0, ...deptRows(to).map((q) => q.order || 0));
+      const sorted = rows.slice().sort((a, b2) => (a.order || 0) - (b2.order || 0));
+      const changes = sorted.map((q, i) => [q.id, { dept: q.dept, order: q.order || 0 }, { dept: to, order: base + 1024 * (i + 1) }]);
+      changes.forEach(([rid, , p2]) => Object.assign(st.rows.find((y) => y.id === rid), p2));
+      renderView(); pushHist({ label: '세부사업 통째로 보내기', rows: changes });
+      try { await store.updateRows(st.year, changes.map(([rid, , p2]) => [rid, p2]));
+        toast('"' + (bx.name || '세부사업') + '" ' + rows.length + '줄을 ' + deptName(to) + '(으)로 보냈어요.' + (linked.length ? ' ' + AN0() + ' 연결 ' + linked.length + '개(' + linked.slice(0, 2).join(', ') + (linked.length > 2 ? ' 등' : '') + ')도 같이 따라갔어요.' : '') + ' 되돌리기로 취소할 수 있어요.', { label: deptName(to) + ' 보기', fn: () => { location.hash = '#' + to; } });
+      } catch (er) { fail(er); }
     };
     setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
   }
@@ -1034,7 +1061,7 @@
         '<span class="muted small">' + b.rows.length + '줄</span></div></td><td colspan="3" class="shelf">' + (can ? '<button class="box-plus" data-act="add-item" title="줄을 하나 더해요 (마지막 줄에서 Enter도 돼요)">' + (isRev ? '+ 줄 추가' : '+ 세부항목') + '</button>' + catBtn(b) : '') + '</td>' +
         '<td class="c-amt num"><b>' + fmt(t) + '</b>' + (p0 && t !== p0 ? '<small class="' + (t > p0 ? 'up' : t < p0 ? 'down' : '') + '">' + (t > p0 ? '+' : '') + fmt(t - p0) + '</small>' : '') + '</td>' +
         '<td class="c-own">' + (isMe ? (b.dept && (isAll || myDepts().includes(b.dept)) ? '<a class="box-go" href="#' + b.dept + '" title="줄 추가·순서 바꾸기는 부서 화면에서 해요">부서 화면 ›</a>' : '') : '<label class="box-own" title="사업담당: 고르면 이 세부사업의 빈 줄(과 예전 사업담당 줄)이 이 사람으로 채워져요">' + ownSelect({ owner: boxOwner(b) }, 'box-owner').replace('data-k="owner"', 'data-box-owner') + '</label>') + '</td>' +
-        '<td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td class="c-x">' + (can ? '<button class="icon" data-act="del-box" title="이 세부사업과 줄을 모두 지우기">×</button>' : '') + '</td></tr>'; };
+        '<td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td class="c-x">' + (can && st.admin && !isRev && b.key !== '' && b.rows.length && b.rows.every((q) => q.dept === st.view) ? '<button class="icon send" data-act="send-box" title="이 세부사업을 통째로 다른 부서로 보내기 (' + AN0() + ' 연결도 같이 따라가요)">⇄</button>' : '') + (can ? '<button class="icon" data-act="del-box" title="이 세부사업과 줄을 모두 지우기">×</button>' : '') + '</td></tr>'; };
     const catBtn = (b) => { if (isRev || isMe || b.key === '') return ''; const have = new Set(b.rows.map((r) => C.key(r.item))); const n = catItems(b.name).filter((x) => !have.has(C.key(x))).length; return n ? '<button class="box-plus cat" data-act="cat-items" title="작년 세부사업 목록에 있는데 여기 아직 없는 세부항목을 골라 넣어요">작년 세부항목 ' + n + ' ▾</button>' : ''; };
     const boxAdd = (b) => (false ? '<tr class="box-add" data-box="' + esc(b.key) + '"><td></td><td colspan="10"><button class="btn small ghost" data-act="add-item">+ 세부항목 추가</button></td></tr>' : '');
     const body = () => boxes.map((b) => '<tbody class="box' + (st.fold.has(b.key) ? ' folded' : '') + (b.key === '' ? ' unk' : '') + '" data-box="' + esc(b.key) + '">' + boxHead(b) + (st.fold.has(b.key) ? '' : b.rows.map((r, i) => rowHtml(r, i) + (flags[r.id].last ? sumRow(b, i) : '')).join('')) + boxAdd(b) + '</tbody>').join('<tbody class="box-gap" aria-hidden="true"><tr><td colspan="11"></td></tr></tbody>') +
@@ -1887,6 +1914,7 @@
       }
       if (act === 'del') delRow(b.closest('tr').dataset.id);
       else if (act === 'send') openSendPop(b, b.closest('tr').dataset.id);
+      else if (act === 'send-box') openSendBoxPop(b, key);
       else if (act === 'add-below') { const tr = b.closest('tr'); flush(tr.dataset.id); const src = st.rows.find((x) => x.id === tr.dataset.id) || {}; const same = src.item && src.dept !== REV; addRows([same ? Object.assign({ item: src.item, cost: src.cost || '', costCheck: !!src.costCheck, costWhy: src.costWhy || '' }, src.alloc ? { alloc: src.alloc, allocX: Array.isArray(src.allocX) ? src.allocX : [] } : {}) : {}], same ? 'basis' : 'item', key, tr.dataset.id); }
       else if (act === 'add-box') addBox();
       else if (act === 'rev-start') revStart();
