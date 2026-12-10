@@ -325,7 +325,7 @@
       state.fundMap = fm;
       const res = applyFundMap(); state.fundInfo = { at: new Date().toISOString(), n: res.n, mixed: res.mixed };
       save(); renderAll();
-      toast('재원 구분: 세출 ' + res.n + '줄의 재원을 정했어요. 인건비·수익자부담은 세입 줄을 자동으로 만들고, 목적사업비는 추경 예정으로 빼 뒀어요.' + (res.mixed.length ? ' 정산재원과 일반재원이 섞인 세부항목 ' + res.mixed.length + '개는 그대로 뒀어요.' : ''));
+      toast('재원 구분: 세출 ' + res.n + '줄의 재원을 정했어요. 인건비·수익자부담은 세입 줄을 자동으로 만들고, 목적사업비는 교부 예정으로 빼 뒀어요.' + (res.mixed.length ? ' 정산재원과 일반재원이 섞인 세부항목 ' + res.mixed.length + '개는 그대로 뒀어요.' : ''));
     } catch (err) { toast(err && err.message ? err.message : f.name + ' 파일을 읽지 못했어요.'); }
   }
   const boResult = () => basicOp(state.school, guide, state.allocs);
@@ -900,7 +900,7 @@
       (made ? '<button class="btn ghost" data-prev="undo">만든 빈 행 지우기 (' + made + ')</button>' : '') +
       upload + '<label class="btn" title="에듀파인 부서별 사업관리카드(현액)의 정산재원 칸으로 목적사업비·수익자부담 줄을 가려내요">' + (state.fundMap ? '재원 구분 다시 올리기' : '재원 구분 파일 올리기') + '<input type="file" id="file-fund" accept=".xlsx,.xls" hidden></label>' +
       '<button class="btn ghost" data-prev="clear">자료 지우기</button></div>' +
-      (state.fundInfo ? '<p class="muted small">재원 구분: 인건비·수익자부담 줄은 세입 탭에 합계 줄이 자동으로 있어요. 목적사업비 ' + state.expense.filter((e) => e.fund === '목적사업비').length + '줄(' + fmt(sum(state.expense.filter((e) => e.fund === '목적사업비'), (e) => (state.stage === 'adj' ? expAdjRaw(e) : expReqRaw(e)))) + '원)은 ' + (state.deferPurpose !== false ? '본예산 합계에서 빼고 "추경 예정"으로 남겨 뒀어요. <button class="link" data-prev="defer-off">본예산에 넣기</button>' : '본예산에 넣었어요. <button class="link" data-prev="defer-on">추경 예정으로 빼기</button>') + (state.fundInfo.mixed && state.fundInfo.mixed.length ? ' 정산재원과 일반재원이 섞여 직접 나눠야 하는 세부항목: ' + esc(state.fundInfo.mixed.join(', ')) : '') + '</p>' : '');
+      (state.fundInfo ? '<p class="muted small">재원 구분: 인건비·수익자부담 줄은 세입 탭에 합계 줄이 자동으로 있어요. 목적사업비 ' + state.expense.filter((e) => e.fund === '목적사업비').length + '줄(' + fmt(sum(state.expense.filter((e) => e.fund === '목적사업비'), (e) => (state.stage === 'adj' ? expAdjRaw(e) : expReqRaw(e)))) + '원)은 ' + (state.deferPurpose !== false ? '본예산 합계에서 빼고 "목적사업비 교부 예정"으로 남겨 뒀어요. <button class="link" data-prev="defer-off">본예산에 넣기</button>' : '본예산에 넣었어요. <button class="link" data-prev="defer-on">교부 예정으로 빼기</button>') + (state.fundInfo.mixed && state.fundInfo.mixed.length ? ' 정산재원과 일반재원이 섞여 직접 나눠야 하는 세부항목: ' + esc(state.fundInfo.mixed.join(', ')) : '') + '</p>' : '');
   }
   async function loadPrevFile(f) {
     if (!needXLSX()) return;
@@ -1293,7 +1293,7 @@
       '<thead><tr><th>#</th><th>부서 · 담당</th><th>세부사업</th><th>세부항목 · 비목</th><th>산출내역 · 요구 산출식</th>' + (adj ? '<th>조정 산출식 · 사유</th>' : '') +
       '<th class="num">' + (adj ? '요구액 → 조정액' : '요구액') + '</th><th class="num">전년도 · 증감</th><th>재원 · ' + (guide.year >= 2027 ? '통합교부' : '총액배분') + '</th><th></th></tr></thead>';
     const fopts = fundOptions();
-    const dfrHead = dfr.length ? '<tr class="defer-sep"><td colspan="' + (adj ? 10 : 9) + '"><b>추경 예정</b> ' + dfr.length + '줄 · ' + fmt(sum(dfr, (e) => (adj ? expAdjRaw(e) : expReqRaw(e)))) + '원 <span class="muted">목적사업비라서 본예산 세입·세출 합계에 넣지 않았어요. 교부되면 성립전예산·추경에 이 줄을 그대로 써요.</span></td></tr>' : '';
+    const dfrHead = dfr.length ? '<tr class="defer-sep"><td colspan="' + (adj ? 10 : 9) + '"><b>목적사업비 교부 예정</b> ' + dfr.length + '줄 · ' + fmt(sum(dfr, (e) => (adj ? expAdjRaw(e) : expReqRaw(e)))) + '원 <span class="muted">목적사업비라서 본예산 세입·세출 합계에 넣지 않았어요. 교부되면 성립전예산·추경에 이 줄을 그대로 써요.</span></td></tr>' : '';
     const body = rows.length ? rows.map((e, i) => (dfr.length && i === rows.length - dfr.length ? dfrHead : '') + expRowHtml(e, adj, fopts)).join('') :
       '<tr><td colspan="' + (adj ? 10 : 9) + '" class="empty">' + (state.expense.length ? '조건에 맞는 행이 없어요.' : '<div class="empty-start"><b>세출이 비어 있어요. 어떻게 시작할까요?</b><div><label class="btn primary">작년 세출예산명세서 올려서 시작 (추천)<input type="file" id="file-prev-exp" accept=".xlsx,.xls" hidden></label>' +
         '<button class="btn" id="btn-seed-alloc">' + AS + ' ' + state.allocs.length + '개로 시작</button></div><p class="muted small">K-에듀파인 › 예산서현황 › 세출예산명세서를 엑셀로 받아 올리면, 작년 산출식이 그대로 들어와요. 바뀐 단가·수량만 고치면 돼요.</p></div>') + '</td></tr>';
@@ -1343,7 +1343,7 @@
       '<td><input data-k="item" list="dl-item-' + e.id + '" value="' + esc(e.item) + '" placeholder="세부항목"' + t(e.item) + ro + '><select data-k="cost" data-lazy="1"' + t(e.cost) + dis + '>' + (e.cost ? '<option value="' + esc(e.cost) + '" selected>' + (templatesFor(e.s).some((x) => x.cost === e.cost) ? '★ ' : '') + esc(e.cost) + '</option>' : '<option value="">비목 선택</option>') + '</select></td>' +
       '<td><input data-k="basis" value="' + esc(e.basis) + '" placeholder="산출내역 (무엇을 사는지)"' + t(e.basis) + ro + '>' + f3Html(e, 'req', adj || lock) + (badR ? '' : '') + '</td>' +
       (adj ? '<td>' + f3Html(e, 'adj', false) + '<input data-k="memo" value="' + esc(e.memo) + '" placeholder="조정 사유"></td>' : '') +
-      '<td class="num"><div class="amt" data-c="req">' + fmt(req) + '</div>' + (adj ? '<div class="amt2">→ <b data-c="adj" class="' + (expAdjRaw(e) !== req ? 'changed' : '') + '">' + fmt(expAdjRaw(e)) + '</b></div>' : '') + (dfr ? '<span class="defer-tag" title="목적사업비라서 본예산 합계에는 넣지 않았어요. 교부되면 성립전예산·추경에 이 줄을 그대로 써요.">추경 예정</span>' : '') + '</td>' +
+      '<td class="num"><div class="amt" data-c="req">' + fmt(req) + '</div>' + (adj ? '<div class="amt2">→ <b data-c="adj" class="' + (expAdjRaw(e) !== req ? 'changed' : '') + '">' + fmt(expAdjRaw(e)) + '</b></div>' : '') + (dfr ? '<span class="defer-tag" title="목적사업비라서 본예산 합계에는 넣지 않았어요. 교부되면 성립전예산·추경에 이 줄을 그대로 써요.">목적사업비 교부 예정</span>' : '') + '</td>' +
       '<td class="num"><input data-k="prev" class="num" value="' + fmt(e.prev) + '"' + ro + prevTitle(e) + '><div class="amt2" data-c="diff">' + diffHtml(cur - (+e.prev || 0)) + '</div></td>' +
       '<td><select data-k="fund">' + fopts.map((f) => '<option' + ((e.fund || '일반재원') === f ? ' selected' : '') + '>' + esc(f) + '</option>').join('') + '</select>' +
       '<select data-k="alloc" data-lazy="1"' + t(e.alloc || '') + '>' + (e.alloc ? '<option selected>' + esc(e.alloc) + '</option>' : '<option value="">' + (guide.year >= 2027 ? '통합교부' : '총액배분') + ' 아님</option>') + '</select></td>' +

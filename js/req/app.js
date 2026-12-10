@@ -1076,7 +1076,7 @@
     t.style.left = x + 'px'; t.style.top = (below ? from.bottom + 4 : from.top - h - 4) + 'px';
   }
   /** 요구금액 칸: 교감선생님이 고친 줄에는 '조정' 표시(처음 요구액은 마우스를 올리면) */
-  const amtCell = (r, a) => '<b>' + fmt(a) + '</b>' + (deferred(r) ? '<small class="defer" title="목적사업비라서 본예산 합계에는 넣지 않아요. 교육청에서 돈이 오면 이 줄을 그대로 써요.">추경 예정</small>' : '') + (r.adjBy ? '<small class="adj" title="' + esc(r.adjBy) + ' 님이 고쳤어요. 처음 요구액 ' + fmt(+r.adjFrom || 0) + '원">조정</small>' : '');
+  const amtCell = (r, a) => '<b>' + fmt(a) + '</b>' + (deferred(r) ? '<small class="defer" title="목적사업비라서 본예산 합계에는 넣지 않아요. 교육청에서 돈이 오면 이 줄을 그대로 써요.">목적사업비 교부 예정</small>' : '') + (r.adjBy ? '<small class="adj" title="' + esc(r.adjBy) + ' 님이 고쳤어요. 처음 요구액 ' + fmt(+r.adjFrom || 0) + '원">조정</small>' : '');
   /** 작년 칸: 작년 금액 아래에 증감(작년 산출식은 칸에 마우스를 올리면 떠요) */
   const diffHtml = (a, p) => { const d = a - p; return !p && !a ? '' : '<small class="' + (d > 0 ? 'up' : d < 0 ? 'down' : 'same') + '">' + (d > 0 ? '▲ ' + fmt(d) : d < 0 ? '▼ ' + fmt(-d) : '같음') + '</small>'; };
   const prevCell = (r, a) => (r.prev ? fmt(r.prev) : a ? '<span class="newrow">새로</span>' : '') + (r.need ? '<small class="bad-text">다시 입력</small>' : r.prev ? diffHtml(a, +r.prev || 0) : '');
