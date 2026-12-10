@@ -1030,7 +1030,7 @@
     const sumRow = (b, i) => { let j = i; while (j > 0 && !flags[b.rows[j].id].head) j--; const rs = b.rows.slice(j, i + 1); const t = rs.reduce((x, r) => x + amtB(r), 0); const p0 = rs.reduce((x, r) => x + prevB(r), 0);
       const seen = []; const notes = rs.map((r) => rowAllocs(r)[0]).filter(Boolean).filter((n) => { if (seen.some((k) => allocPool(k).names.includes(n))) return false; seen.push(n); return true; }).map((n) => allocNote(n, rs)).join('');
       if (st.gfold.has(rs[0].id)) { return '<tr class="item-sum fold" data-g="' + rs[0].id + '" title="누르면 이 세부항목의 줄을 펼쳐요"><td class="c-no"><button class="g-arrow" aria-expanded="false" aria-label="펼치기">▸</button></td><td colspan="6" class="lbl"><span>' + esc(rs[0].item) + '</span> <em>' + rs.length + '줄</em>' + notes + '</td><td class="c-amt num"><b>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) : t ? '<span class="newrow">새로</span>' : '') + (p0 ? diffHtml(t, p0) : '') + '</td><td></td></tr>'; }
-      return '<tr class="item-sum' + (alSum[rs[0].id] || '') + '" data-g="' + rs[0].id + '"><td class="c-no"><button class="g-arrow" aria-expanded="true" title="이 세부항목의 줄을 접고 소계만 봐요" aria-label="접기">▾</button></td><td colspan="6" class="lbl">' + notes + '<span>' + esc(rs[0].item) + '</span> 소계 <em>' + rs.length + '줄</em></td><td class="c-amt num"><b>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) : '') + '</td><td></td></tr>'; };
+      return '<tr class="item-sum' + (alSum[rs[0].id] || '') + '" data-g="' + rs[0].id + '"><td class="c-no"><button class="g-arrow" aria-expanded="true" title="이 세부항목의 줄을 접고 소계만 봐요" aria-label="접기">▾</button></td><td colspan="6" class="lbl">' + notes + '<span>' + esc(rs[0].item) + '</span> 소계 <em>' + rs.length + '줄</em></td><td class="c-amt num"><b>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) + diffHtml(t, p0) : '') + '</td><td></td></tr>'; };
     const rowHtml = (r, i) => {
       const bad = C.problems(r); const a = amt(r); const diff = a - (+r.prev || 0); const gf = flags[r.id] || { head: true, n: 1 };
       rowCan = isMe ? rowOpen(r) : can; const isRev = r.dept === REV;
@@ -1052,7 +1052,7 @@
         '<td class="c-prev num">' + prevCell(r, a) + '</td>' +
         '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button>' + (st.admin && !isRev ? '<button class="icon send" data-act="send" title="다른 세부사업·다른 부서로 보내기">⇄</button>' : '') + '<button class="icon" data-act="del" title="이 줄 지우기">×</button>' : '') + '</td></tr>';
     };
-    const foot = '<tr><td></td><td colspan="6">합계</td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td class="num">' + fmt(prev) + '</td><td></td></tr>';
+    const foot = '<tr><td></td><td colspan="6">합계</td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td class="c-prev num">' + fmt(prev) + diffHtml(total, prev) + '</td><td></td></tr>';
     const boxHead = (b) => { const t = bSum(b); const p0 = bPrev(b); const f = st.fold.has(b.key);
       return '<tr class="box-head" data-box="' + esc(b.key) + '"><td class="c-no">' + (can && b.key !== '' ? '<span class="grip" data-grip="box" tabindex="0" title="끌어서 세부사업 순서 바꾸기 (Alt+↑↓)" aria-label="세부사업 순서 바꾸기">⋮⋮</span>' : '') + '</td>' +
         '<td colspan="3" class="tab"><div class="box-title"><button class="fold-btn" data-act="fold" title="' + (f ? '펼치기' : '접기') + '" aria-expanded="' + !f + '">' + (f ? '▸' : '▾') + '</button>' +
@@ -1157,7 +1157,9 @@
   function diffStat(rows) {
     st.diffRows = rows; const x = diffParts(rows); const AN = (st.config && st.config.allocShort) || '통합교부'; const own = x.P.own.t - x.P.own.p + x.P.fee.t - x.P.fee.p;
     const split = x.P.alloc.n > 0;
-    return '<div class="rq-stat diff" role="button" tabindex="0" data-diff title="누르면 어디서 늘고 줄었는지 재원별로 나눠 보여요"><b><span class="' + udc(x.d) + '">' + sgn(x.d) + '</span></b><span>작년보다' + (split ? ' · ' + esc(AN) + ' 빼면 <i class="' + udc(own) + '">' + sgn(own) + '</i>' : '') + ' ▾</span></div>';
+    return '<div class="rq-stat diff' + (split ? ' two' : '') + '" role="button" tabindex="0" data-diff title="누르면 어디서 늘고 줄었는지 재원별로 나눠 보여요">' + (split
+      ? '<div><span>작년보다</span><b class="' + udc(x.d) + '">' + sgn(x.d) + '</b></div><div><span>' + esc(AN) + ' 빼면</span><b class="' + udc(own) + '">' + sgn(own) + '</b></div>'
+      : '<b><span class="' + udc(x.d) + '">' + sgn(x.d) + '</span></b><span>작년보다 ▾</span>') + '</div>';
   }
   function openDiffPop(btn) {
     closeCatPop(); const x = diffParts(st.diffRows || []); const AN = (st.config && st.config.allocShort) || '통합교부';
