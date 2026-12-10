@@ -1185,11 +1185,14 @@
     const boT = r.src === 'basicop' ? boResult().transfer - corpDue() : null;
     const stale = boT != null && amt !== boT ? '<div class="stale">기본운영비 계산값 ' + fmt(boT) + '원과 달라요 <button class="link" data-act="rebo">다시 반영</button></div>' : '';
     const tag = r.src === 'fund' ? '<span class="tag auto" title="세출 줄의 재원을 보고 저절로 맞춰요">자동</span>' : r.src === 'basicop' ? '<span class="tag auto" title="학교기본운영비 계산값이에요">계산</span>' : '';
+    // 수익자부담 자동 줄: 어느 세출 줄에서 온 금액인지 보여 줘요
+    const feeSrc = r.src === 'fund' && /^수익자부담:/.test(r.fundKey || '') ? state.expense.filter((e) => e.fund === r.fundKey) : [];
+    const feeFrom = feeSrc.length ? '<div class="rev-from" title="' + esc(feeSrc.map((e) => (e.dept || '') + ' › ' + (e.s || '') + ' › ' + (e.item || '') + ' · ' + (e.basis || '') + ' ' + fmt(expCur(e)) + '원').join('\n')) + '">세출 ' + feeSrc.length + '줄에서: ' + esc([...new Set(feeSrc.map((e) => (e.dept || '') + ' › ' + (e.item || '')))].join(', ')) + '</div>' : '';
     const cp = (k, t) => (t ? '<button class="rev-cp" data-cp="' + k + '" title="에듀파인에 붙일 수 있게 복사해요">복사</button>' : '');
     const prev = +r.prev ? '<div class="amt2">작년 ' + fmt(r.prev) + ' ' + diffHtml(amt - (+r.prev || 0)) + '</div>' : '';
     return '<tr data-id="' + r.id + '"' + (lock ? ' class="locked"' : '') + '><td class="muted">' + (i + 1) + '</td>' +
       (fixed
-        ? '<td><b class="rev-item">' + esc(revName(r) || '(비목 없음)') + '</b> ' + tag + '</td>' +
+        ? '<td><b class="rev-item">' + esc(revName(r) || '(비목 없음)') + '</b> ' + tag + feeFrom + '</td>' +
           '<td><div class="rev-txt"><span title="' + esc(r.basis) + '">' + esc(r.basis) + '</span>' + cp('basis', r.basis) + '</div></td>' +
           '<td><div class="rev-txt"><span>' + esc(eduF(r)) + '</span>' + cp('formula', eduF(r)) + '</div></td>'
         : '<td><select data-k="code" data-combo>' + revOptions(r.code, revTab) + '</select> ' + tag + '</td>' +
@@ -1339,14 +1342,14 @@
     const ro = lock ? ' readonly' : '';
     const dis = lock ? ' disabled' : '';
     const t = (v) => ' title="' + esc(v) + '"';
-    return '<tr data-id="' + e.id + '" class="' + (LABOR_RE.test((costByName[e.cost] || {}).code || '') ? 'labor' : '') + (lock ? ' locked' : '') + (dfr ? ' deferred' : '') + '">' +
+    return '<tr data-id="' + e.id + '" class="' + (LABOR_RE.test((costByName[e.cost] || {}).code || '') ? 'labor' : '') + (lock ? ' locked' : '') + (dfr ? ' deferred' : /^수익자부담:/.test(e.fund || '') ? ' fee' : '') + '">' +
       '<td class="muted c-idx"' + (LABOR_RE.test((costByName[e.cost] || {}).code || '') ? ' title="주황 줄: 인건비 비목이에요. 인건비는 다른 비목으로 돌려쓸 수 없어요."' : '') + '>' + (lock ? '' : '<span class="grip" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>') + idx + (lock ? '<span class="lock" title="확정된 부서">' + ICON.lock + '</span>' : '') + '</td>' +
       '<td><input data-k="dept" list="dl-depts" value="' + esc(e.dept) + '" placeholder="부서"' + t(e.dept) + ro + '><input data-k="owner" value="' + esc(e.owner) + '" placeholder="담당"' + ro + '></td>' +
       '<td><select data-k="s" data-lazy="1"' + t(e.s) + dis + '>' + (e.s ? '<option value="' + esc(e.s) + '" selected>' + esc(e.s) + (m ? '' : ' (작년 사업)') + '</option>' : '<option value="">세부사업 선택</option>') + '</select>' + (m ? '<div class="crumb"' + t(m.p + ' › ' + m.u) + '>' + esc(m.p) + ' › ' + esc(m.u) + '</div>' : '') + '</td>' +
       '<td><input data-k="item" list="dl-item-' + e.id + '" value="' + esc(e.item) + '" placeholder="세부항목"' + t(e.item) + ro + '><select data-k="cost" data-lazy="1"' + t(e.cost) + dis + '>' + (e.cost ? '<option value="' + esc(e.cost) + '" selected>' + (templatesFor(e.s).some((x) => x.cost === e.cost) ? '★ ' : '') + esc(e.cost) + '</option>' : '<option value="">비목 선택</option>') + '</select></td>' +
       '<td><input data-k="basis" value="' + esc(e.basis) + '" placeholder="산출내역 (무엇을 사는지)"' + t(e.basis) + ro + '>' + f3Html(e, 'req', adj || lock) + (badR ? '' : '') + '</td>' +
       (adj ? '<td>' + f3Html(e, 'adj', false) + '<input data-k="memo" value="' + esc(e.memo) + '" placeholder="조정 사유"></td>' : '') +
-      '<td class="num"><div class="amt" data-c="req">' + fmt(req) + '</div>' + (adj ? '<div class="amt2">→ <b data-c="adj" class="' + (expAdjRaw(e) !== req ? 'changed' : '') + '">' + fmt(expAdjRaw(e)) + '</b></div>' : '') + (dfr ? '<span class="defer-tag" title="목적사업비라서 본예산 합계에는 넣지 않았어요. 교부되면 성립전예산·추경에 이 줄을 그대로 써요.">목적사업비 교부 예정</span>' : '') + '</td>' +
+      '<td class="num"><div class="amt" data-c="req">' + fmt(req) + '</div>' + (adj ? '<div class="amt2">→ <b data-c="adj" class="' + (expAdjRaw(e) !== req ? 'changed' : '') + '">' + fmt(expAdjRaw(e)) + '</b></div>' : '') + (dfr ? '<span class="defer-tag" title="목적사업비라서 본예산 합계에는 넣지 않았어요. 교부되면 성립전예산·추경에 이 줄을 그대로 써요.">목적사업비 교부 예정</span>' : /^수익자부담:/.test(e.fund || '') ? '<span class="fee-tag" title="학부모가 내는 돈으로 쓰는 줄이에요. 세입의 수익자부담 줄에 같은 금액이 저절로 잡혀요.">수익자부담 · ' + esc(e.fund.slice(6)) + '</span>' : '') + '</td>' +
       '<td class="num"><input data-k="prev" class="num" value="' + fmt(e.prev) + '"' + ro + prevTitle(e) + '><div class="amt2" data-c="diff">' + diffHtml(cur - (+e.prev || 0)) + '</div></td>' +
       '<td><select data-k="fund">' + fopts.map((f) => '<option' + ((e.fund || '일반재원') === f ? ' selected' : '') + '>' + esc(f) + '</option>').join('') + '</select>' +
       '<select data-k="alloc" data-lazy="1"' + t(e.alloc || '') + '>' + (e.alloc ? '<option selected>' + esc(e.alloc) + '</option>' : '<option value="">' + (guide.year >= 2027 ? '통합교부' : '총액배분') + ' 아님</option>') + '</select></td>' +

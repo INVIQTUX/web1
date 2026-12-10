@@ -47,6 +47,9 @@
   const dKey = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().replace(/^\d+\.\s*/, '').replace(/[\s․·•ㆍ_]/g, '').replace(/^\[[^\]]*\]/, '');
   let deferSet = null; let deferSig = '';
   const deferred = (r) => { const d = (st.config && st.config.defer) || []; if (!d.length || !r || r.dept === REV || r.alloc || (Array.isArray(r.allocX) && r.allocX.length)) return false; const sig = d.length + ':' + d[0]; if (sig !== deferSig || !deferSet) { deferSet = new Set(d); deferSig = sig; } return deferSet.has(dKey(r.s) + '|' + dKey(r.item)); };
+  /* 수익자부담 줄: 편성 도우미의 재원 구분에서 와요(config.fee = '세부사업|세부항목::세입 이름'). 세입에 같은 금액이 자동으로 잡히는 줄이라 따로 표시해요 */
+  let feeMap = null; let feeSig = '';
+  const feeOf = (r) => { const d = (st.config && st.config.fee) || []; if (!d.length || !r || r.dept === REV) return ''; const sig = d.join('\n'); if (sig !== feeSig || !feeMap) { feeMap = new Map(d.map((x) => { const i = x.lastIndexOf('::'); return [x.slice(0, i), x.slice(i + 2)]; })); feeSig = sig; } return feeMap.get(dKey(r.s) + '|' + dKey(r.item)) || ''; };
   const amtB = (r) => (deferred(r) ? 0 : amt(r)); // 본예산 합계용
   const prevB = (r) => (deferred(r) ? 0 : +r.prev || 0);
   const live = (r) => !r.deleted;
@@ -72,6 +75,8 @@
     const a = adminState(); if (!st.admin || !st.config || !a || +a.year !== st.year || !a.fundMap) return;
     const t = a.deferPurpose === false ? [] : Object.keys(a.fundMap).filter((k) => { const x = a.fundMap[k]; return x.settle && !x.general && !x.fee; }).sort();
     if (JSON.stringify(st.config.defer || []) !== JSON.stringify(t)) store.saveConfig(st.year, { defer: t }).catch(() => {});
+    const fee = [...new Set((a.expense || []).filter((e) => /^수익자부담:/.test(e.fund || '')).map((e) => dKey(e.s) + '|' + dKey(e.item) + '::' + e.fund.slice(6)))].sort();
+    if (JSON.stringify(st.config.fee || []) !== JSON.stringify(fee)) store.saveConfig(st.year, { fee }).catch(() => {});
   }
   function publishAllocs() {
     const a = adminState(); if (!st.admin || !st.config || !a || !a.allocs || !a.allocs.length || +a.year !== st.year) return;
@@ -993,7 +998,7 @@
       };
       const chip = !r.cost ? (r.s || r.item || r.basis ? '<span class="tag need" title="작년 예산과 표준안에서 비목을 찾지 못했어요. 골라 주세요.">확인 필요</span>' : '') : r.cost ? (r.costCheck ? '<span class="tag check" title="' + esc(r.costWhy || '') + '">확인</span>' : r.costAuto !== false ? '<span class="tag auto" title="' + esc(r.costWhy || '') + '">자동</span>' : '') : '';
       const cells = COLS.map(cell); cells.splice(1, 0, '<td class="c-cost' + (gf.crep ? ' rep' : '') + '"' + (gf.crep ? ' title="위 줄과 같은 비목이에요"' : '') + '>' + (isRev ? (C.REV_SUB_TABS.includes(r.s || '') ? '<input data-k="sub" list="dl-subs" value="' + esc(val(r, 'sub') || '') + '" placeholder="세부사업"' + (rowCan ? '' : ' disabled') + '>' : '') : '<div class="pair">' + costSelect(r) + chip + '</div>' + costTip(r)) + '</td>');
-      return '<tr data-id="' + r.id + '" class="' + (r.need ? 'need' : '') + (gf.head && i ? ' g-start' : '') + (gf.head && gf.n > 1 ? ' g-head' : '') + (gf.hide ? ' g-hide' : '') + (deferred(r) ? ' deferred' : '') + (isMe && !rowCan ? ' row-locked' : '') + '"' + (isMe && !rowCan ? ' title="이 부서는 ' + (statusOf(r.dept) === 'confirmed' ? '확정돼서' : '제출해서') + ' 잠겨 있어요"' : '') + '><td class="c-no">' + (can ? '<span class="grip" data-grip="row" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>' : '') + '<span class="no">' + (i + 1) + '</span></td>' + cells.join('') +
+      return '<tr data-id="' + r.id + '" class="' + (r.need ? 'need' : '') + (gf.head && i ? ' g-start' : '') + (gf.head && gf.n > 1 ? ' g-head' : '') + (gf.hide ? ' g-hide' : '') + (deferred(r) ? ' deferred' : feeOf(r) ? ' fee' : '') + (isMe && !rowCan ? ' row-locked' : '') + '"' + (isMe && !rowCan ? ' title="이 부서는 ' + (statusOf(r.dept) === 'confirmed' ? '확정돼서' : '제출해서') + ' 잠겨 있어요"' : '') + '><td class="c-no">' + (can ? '<span class="grip" data-grip="row" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>' : '') + '<span class="no">' + (i + 1) + '</span></td>' + cells.join('') +
         '<td class="c-amt num">' + amtCell(r, a) + '</td>' +
         '<td class="c-own">' + ownSelect(r) + '</td>' +
         '<td class="c-prev num">' + prevCell(r, a) + '</td>' +
@@ -1088,7 +1093,7 @@
     t.style.left = x + 'px'; t.style.top = (below ? from.bottom + 4 : from.top - h - 4) + 'px';
   }
   /** 요구금액 칸: 교감선생님이 고친 줄에는 '조정' 표시(처음 요구액은 마우스를 올리면) */
-  const amtCell = (r, a) => '<b>' + fmt(a) + '</b>' + (deferred(r) ? '<small class="defer" title="목적사업비라서 본예산 합계에는 넣지 않아요. 교육청에서 돈이 오면 이 줄을 그대로 써요.">목적사업비 교부 예정</small>' : '') + (r.adjBy ? '<small class="adj" title="' + esc(r.adjBy) + ' 님이 고쳤어요. 처음 요구액 ' + fmt(+r.adjFrom || 0) + '원">조정</small>' : '');
+  const amtCell = (r, a) => '<b>' + fmt(a) + '</b>' + (deferred(r) ? '<small class="defer" title="목적사업비라서 본예산 합계에는 넣지 않아요. 교육청에서 돈이 오면 이 줄을 그대로 써요.">목적사업비 교부 예정</small>' : feeOf(r) ? '<small class="fee" title="학부모가 내는 돈으로 쓰는 줄이에요. 세입의 수익자부담 「' + esc(feeOf(r)) + '」에 같은 금액이 저절로 잡혀요.">수익자부담 · ' + esc(feeOf(r)) + '</small>' : '') + (r.adjBy ? '<small class="adj" title="' + esc(r.adjBy) + ' 님이 고쳤어요. 처음 요구액 ' + fmt(+r.adjFrom || 0) + '원">조정</small>' : '');
   /** 작년 칸: 작년 금액 아래에 증감(작년 산출식은 칸에 마우스를 올리면 떠요) */
   const diffHtml = (a, p) => { const d = a - p; return !p && !a ? '' : '<small class="' + (d > 0 ? 'up' : d < 0 ? 'down' : 'same') + '">' + (d > 0 ? '▲ ' + fmt(d) : d < 0 ? '▼ ' + fmt(-d) : '같음') + '</small>'; };
   const prevCell = (r, a) => (r.prev ? fmt(r.prev) : a ? '<span class="newrow">새로</span>' : '') + (r.need ? '<small class="bad-text">다시 입력</small>' : r.prev ? diffHtml(a, +r.prev || 0) : '');
