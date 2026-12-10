@@ -35,6 +35,9 @@
   const REV = 'rev'; // 세입 칸(부서처럼 다루지만 세출 합계에는 넣지 않아요)
   const depts = () => ((st.config && st.config.depts) || []);
   const expDepts = () => depts().filter((d) => d.id !== REV);
+  /** 교과 부서(국어과·영어과처럼 이름이 '과'로 끝나는 편의용 부서): 탭을 공식 부서 뒤에 모아요 */
+  const isSubj = (d) => /과$/.test(String((d && d.name) || '').trim());
+  const isSubjId = (id) => isSubj(depts().find((d) => d.id === id));
   const deptName = (id) => { const d = depts().find((x) => x.id === id); return d ? d.name : id; };
   const myDepts = () => (st.admin ? depts().map((d) => d.id) : ((st.allow && st.allow.depts) || []).filter((id) => depts().some((d) => d.id === id)));
   const roundUnit = () => (st.config && st.config.roundUnit) || 1000;
@@ -582,7 +585,7 @@
     const dot = (id) => { const s = statusOf(id); return s === 'confirmed' ? '<i class="dot ok"></i>' : s === 'submitted' ? '<i class="dot warn"></i>' : ''; };
     const unread = (id) => (st.unread[id] ? '<em class="badge">' + st.unread[id] + '</em>' : '');
     const nMe = myRows().length;
-    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '부서 현황') + tab(ALLR, '줄 찾기') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.slice().sort((x, y) => /^행정실/.test(deptName(x)) - /^행정실/.test(deptName(y))).filter((id) => id !== REV && (!st.mid || id === st.view || !(cap().depts || []).includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.mid || st.admin ? tab('mid', '조정') : '') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
+    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '부서 현황') + tab(ALLR, '줄 찾기') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.slice().sort((x, y) => { const k = (id) => (/^행정실/.test(deptName(id)) ? 2 : isSubjId(id) ? 1 : 0); return k(x) - k(y); }).filter((id) => id !== REV && (!st.mid || id === st.view || !(cap().depts || []).includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.mid || st.admin ? tab('mid', '조정') : '') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
   }
   function renderView() {
     if (!st.config || !st.user) return;
