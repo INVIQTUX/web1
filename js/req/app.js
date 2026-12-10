@@ -357,7 +357,10 @@
     closeCatPop(); flush(id);
     const src = st.rows.find((x) => x.id === id); if (!src || !st.admin) return;
     const k = C.key(src.item); const bk = boxKey(src);
-    const group = k ? deptRows(src.dept).filter((r) => boxKey(r) === bk && C.key(r.item) === k) : [src];
+    // 통합교부 사업에 연결된 줄은 여기서 옮기지 않아요: 연결표에서 풀고 다시 연결해요(2026-12-10 결정)
+    const al = rowAllocs(src); const AN = (st.config && st.config.allocShort) || '통합교부';
+    if (al.length) { toast(AN + ' 사업 "' + al.join(', ') + '"에 연결된 줄이라 여기서는 옮길 수 없어요. 연결표에서 연결을 풀고 옮길 곳에 다시 연결해 주세요.', { label: '연결표 보기', fn: () => { location.hash = '#all'; setTimeout(() => { const t = $('#av-alloc'); if (t) { const dt = t.querySelector('details'); if (dt) dt.open = true; t.scrollIntoView({ block: 'start' }); } }, 300); } }); return; }
+    const group = k ? deptRows(src.dept).filter((r) => boxKey(r) === bk && C.key(r.item) === k && !rowAllocs(r).length) : [src];
     const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop send-pop';
     let one = group.length > 1; let toDept = null; // 여러 줄인 세부항목은 '이 줄만'이 기본이에요
     const nm = (b) => b.name || '미분류';
