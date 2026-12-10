@@ -308,15 +308,19 @@
     // 수익자부담으로 보는 이름이 늘면, 전에 목적사업비로 정해 둔 줄·구분표도 따라 고쳐요
     Object.keys(state.fundMap).forEach((k) => { const x = state.fundMap[k]; if (x && x.settle && !x.fee && FEE_WORDS.some(([re, code]) => re.test(k) && revNameOf(code))) x.fee = 1; });
     state.expense.forEach((e) => { if (e.fund === '목적사업비') { const f = settleFundOf(e); if (f !== '목적사업비') e.fund = f; } });
-    const sums = {}; state.expense.forEach((e) => { const f = e.fund || '일반재원'; if (f === '일반재원' || !fundCode(f)) return; sums[f] = (sums[f] || 0) + expCur(e); });
+    // 수익자부담은 세부항목마다 세입 줄을 따로 잡아요(수학여행·수련활동처럼 정산을 따로 하니까요)
+    const isFee = (f) => /^수익자부담:/.test(f || ''); const rk = (f, item) => (isFee(f) ? f + '\u0001' + (item || '') : f);
+    const sums = {}; const meta = {}; state.expense.forEach((e) => { const f = e.fund || '일반재원'; if (f === '일반재원' || !fundCode(f)) return; const k = rk(f, e.item); sums[k] = (sums[k] || 0) + expCur(e); meta[k] = { f, item: isFee(f) ? e.item || '' : null }; });
     // 사용자가 직접 넣은 같은 재원의 세입 줄이 있으면 자동 줄을 만들지 않아요(두 번 잡히지 않게)
     const manual = {}; state.revenue.forEach((r) => { if (r.src !== 'fund' && r.code) manual[revFund(r)] = 1; });
-    state.revenue = state.revenue.filter((r) => r.src !== 'fund' || (sums[r.fundKey] && !manual[r.fundKey]));
-    Object.keys(sums).forEach((f) => {
-      if (manual[f] || !sums[f]) return;
-      let r = state.revenue.find((x) => x.src === 'fund' && x.fundKey === f);
-      if (!r) { r = { id: uid(), code: fundCode(f), dept: '', basis: '', formula: '', prev: 0, src: 'fund', fundKey: f }; state.revenue.push(r); }
-      r.code = fundCode(f); r.basis = '세출의 ' + f.replace(/^수익자부담:/, '') + ' 줄 합계(자동)'; r.formula = fmt(sums[f]) + '원';
+    const rowK = (r) => (isFee(r.fundKey) ? (r.fundItem == null ? '' : rk(r.fundKey, r.fundItem)) : r.fundKey);
+    state.revenue = state.revenue.filter((r) => r.src !== 'fund' || (sums[rowK(r)] && !manual[r.fundKey]));
+    Object.keys(sums).forEach((k) => {
+      const f = meta[k].f; const item = meta[k].item;
+      if (manual[f] || !sums[k]) return;
+      let r = state.revenue.find((x) => x.src === 'fund' && rowK(x) === k);
+      if (!r) { r = { id: uid(), code: fundCode(f), dept: '', basis: '', formula: '', prev: 0, src: 'fund', fundKey: f }; if (item != null) r.fundItem = item; state.revenue.push(r); }
+      r.code = fundCode(f); r.basis = item ? item + ' (세출 줄 합계 · 자동)' : '세출의 ' + f.replace(/^수익자부담:/, '') + ' 줄 합계(자동)'; r.formula = fmt(sums[k]) + '원';
     });
   }
   async function loadFundFile(f) {
@@ -1186,7 +1190,7 @@
     const stale = boT != null && amt !== boT ? '<div class="stale">기본운영비 계산값 ' + fmt(boT) + '원과 달라요 <button class="link" data-act="rebo">다시 반영</button></div>' : '';
     const tag = r.src === 'fund' ? '<span class="tag auto" title="세출 줄의 재원을 보고 저절로 맞춰요">자동</span>' : r.src === 'basicop' ? '<span class="tag auto" title="학교기본운영비 계산값이에요">계산</span>' : '';
     // 수익자부담 자동 줄: 어느 세출 줄에서 온 금액인지 보여 줘요
-    const feeSrc = r.src === 'fund' && /^수익자부담:/.test(r.fundKey || '') ? state.expense.filter((e) => e.fund === r.fundKey) : [];
+    const feeSrc = r.src === 'fund' && /^수익자부담:/.test(r.fundKey || '') ? state.expense.filter((e) => e.fund === r.fundKey && (r.fundItem == null || (e.item || '') === r.fundItem)) : [];
     const feeFrom = feeSrc.length ? '<div class="rev-from" title="' + esc(feeSrc.map((e) => (e.dept || '') + ' › ' + (e.s || '') + ' › ' + (e.item || '') + ' · ' + (e.basis || '') + ' ' + fmt(expCur(e)) + '원').join('\n')) + '">세출 ' + feeSrc.length + '줄에서: ' + esc([...new Set(feeSrc.map((e) => (e.dept || '') + ' › ' + (e.item || '')))].join(', ')) + '</div>' : '';
     const cp = (k, t) => (t ? '<button class="rev-cp" data-cp="' + k + '" title="에듀파인에 붙일 수 있게 복사해요">복사</button>' : '');
     const prev = +r.prev ? '<div class="amt2">작년 ' + fmt(r.prev) + ' ' + diffHtml(amt - (+r.prev || 0)) + '</div>' : '';
