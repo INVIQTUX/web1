@@ -357,18 +357,37 @@
     const src = st.rows.find((x) => x.id === id); if (!src || !st.admin) return;
     const k = C.key(src.item); const bk = boxKey(src);
     const group = k ? deptRows(src.dept).filter((r) => boxKey(r) === bk && C.key(r.item) === k) : [src];
-    const targets = expDepts().filter((d) => d.id !== src.dept);
-    const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop';
-    pop.innerHTML = '<p>' + esc(src.item || '이 줄') + (group.length > 1 ? ' ' + group.length + '줄을' : '을(를)') + ' 어느 부서로 보낼까요?</p>' + targets.map((d) => '<button data-to="' + esc(d.id) + '">' + esc(d.name) + (statusOf(d.id) === 'confirmed' ? ' (확정됨)' : '') + '</button>').join('');
-    pop.style.maxHeight = '440px'; document.body.appendChild(pop);
-    const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+    const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop send-pop';
+    let one = group.length > 1; let toDept = null; // 여러 줄인 세부항목은 '이 줄만'이 기본이에요
+    const nm = (b) => b.name || '미분류';
+    const paint = () => {
+      const n = one ? 1 : group.length;
+      const scope = group.length > 1 ? '<div class="seg2"><button data-sc="1" class="' + (one ? 'on' : '') + '">이 줄만</button><button data-sc="0" class="' + (one ? '' : 'on') + '">' + esc(src.item || '세부항목') + ' ' + group.length + '줄 모두</button></div>' : '';
+      if (toDept) {
+        const boxes = deptBoxes(toDept).filter((b) => b.key !== '');
+        pop.innerHTML = '<p><a href="#" data-back>‹</a> ' + esc(deptName(toDept)) + '의 어느 세부사업에 넣을까요?</p><button data-box="=">세부사업 그대로 <small>' + esc(src.s || '미분류') + '</small></button>' + boxes.filter((b) => C.key(b.name) !== C.key(src.s || '')).map((b) => '<button data-box="' + esc(b.key) + '">' + esc(nm(b)) + '</button>').join('');
+      } else {
+        const here = deptBoxes(src.dept).filter((b) => b.key !== '' && b.key !== bk);
+        pop.innerHTML = '<p>' + (n > 1 ? esc(src.item || '이 세부항목') + ' ' + n + '줄을' : '이 줄을') + ' 어디로 보낼까요?</p>' + scope +
+          (here.length ? '<h6>이 부서의 다른 세부사업</h6>' + here.map((b) => '<button data-box="' + esc(b.key) + '">' + esc(nm(b)) + '</button>').join('') : '') +
+          '<h6>다른 부서</h6>' + expDepts().filter((d) => d.id !== src.dept).map((d) => '<button data-to="' + esc(d.id) + '">' + esc(d.name) + (statusOf(d.id) === 'confirmed' ? ' (확정됨)' : '') + ' ›</button>').join('');
+      }
+      const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+    };
+    pop.style.maxHeight = '440px'; document.body.appendChild(pop); paint();
     pop.onclick = async (e) => {
-      const x = e.target.closest('button[data-to]'); if (!x) return; const to = x.dataset.to; closeCatPop();
+      const sc = e.target.closest('button[data-sc]'); if (sc) { one = sc.dataset.sc === '1'; paint(); return; }
+      if (e.target.closest('[data-back]')) { e.preventDefault(); toDept = null; paint(); return; }
+      const dx = e.target.closest('button[data-to]'); if (dx) { toDept = dx.dataset.to; paint(); return; }
+      const x = e.target.closest('button[data-box]'); if (!x) return; const to = toDept || src.dept; const key = x.dataset.box; closeCatPop();
+      const tb = key === '=' ? null : deptBoxes(to).find((b) => b.key === key); const bf = tb ? boxFields(tb) : null;
+      const list = one ? [src] : group;
       const base = Math.max(0, ...deptRows(to).map((q) => q.order || 0));
-      const changes = group.map((q, i) => [q.id, { dept: q.dept, g: q.g || null, order: q.order || 0 }, { dept: to, g: q.s ? null : q.g || null, order: base + 1024 * (i + 1) }]);
+      const changes = list.map((q, i) => [q.id, { dept: q.dept, s: q.s || '', g: q.g || null, order: q.order || 0 }, Object.assign({ dept: to, order: base + 1024 * (i + 1) }, bf ? { s: bf.s, g: bf.g } : { s: q.s || '', g: q.s ? null : q.g || null })]);
       changes.forEach(([rid, , p2]) => Object.assign(st.rows.find((y) => y.id === rid), p2));
-      renderView(); pushHist({ label: '다른 부서로 보내기', rows: changes });
-      try { await store.updateRows(st.year, changes.map(([rid, , p2]) => [rid, p2])); toast(deptName(to) + ((() => { const c = (deptName(to).charCodeAt(deptName(to).length - 1) - 0xac00) % 28; return c > 0 && c !== 8 ? '으로 ' : '로 '; })()) + group.length + '줄을 보냈어요. 세부사업 "' + (src.s || '미분류') + '" 칸에 있어요.'); } catch (er) { fail(er); }
+      renderView(); pushHist({ label: '다른 곳으로 보내기', rows: changes });
+      const where = (to !== src.dept ? deptName(to) + ' › ' : '') + (bf ? bf.s || '미분류' : src.s || '미분류');
+      try { await store.updateRows(st.year, changes.map(([rid, , p2]) => [rid, p2])); toast(list.length + '줄을 "' + where + '" 칸으로 보냈어요. 되돌리기로 취소할 수 있어요.'); } catch (er) { fail(er); }
     };
     setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
   }
@@ -584,7 +603,7 @@
     const tab = (v, label, extra) => '<button data-v="' + v + '" class="' + (st.view === v ? 'on' : '') + '">' + label + (extra || '') + '</button>';
     const dot = (id) => { const s = statusOf(id); return s === 'confirmed' ? '<i class="dot ok"></i>' : s === 'submitted' ? '<i class="dot warn"></i>' : ''; };
     const unread = (id) => (st.unread[id] ? '<em class="badge">' + st.unread[id] + '</em>' : '');
-    const nMe = myRows().length;
+    const nMe = myRows().length; tellParent({ rq: 'view', v: st.view, n: st.admin ? st.requests.length : 0 });
     $('#rq-tabs').innerHTML = (st.admin ? tab('all', '부서 현황') + tab(ALLR, '줄 찾기') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.slice().sort((x, y) => { const k = (id) => (/^행정실/.test(deptName(id)) ? 2 : isSubjId(id) ? 1 : 0); return k(x) - k(y); }).filter((id) => id !== REV && (!st.mid || id === st.view || !(cap().depts || []).includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.mid || st.admin ? tab('mid', '조정') : '') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
   }
   function renderView() {
@@ -956,7 +975,7 @@
         '<td class="c-amt num">' + amtCell(r, a) + '</td>' +
         '<td class="c-own">' + ownSelect(r) + '</td>' +
         '<td class="c-prev num">' + prevCell(r, a) + '</td>' +
-        '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button>' + (st.admin && !isRev ? '<button class="icon send" data-act="send" title="다른 부서로 보내기' + (r.item ? ' (이 세부항목 줄 모두)' : '') + '">⇄</button>' : '') + '<button class="icon" data-act="del" title="이 줄 지우기">×</button>' : '') + '</td></tr>';
+        '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button>' + (st.admin && !isRev ? '<button class="icon send" data-act="send" title="다른 세부사업·다른 부서로 보내기">⇄</button>' : '') + '<button class="icon" data-act="del" title="이 줄 지우기">×</button>' : '') + '</td></tr>';
     };
     const foot = '<tr><td></td><td colspan="6">합계</td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td class="num">' + fmt(prev) + '</td><td></td></tr>';
     const boxHead = (b) => { const t = bSum(b); const p0 = bPrev(b); const f = st.fold.has(b.key);

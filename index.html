@@ -10,7 +10,7 @@
 <script>/* 테마: 화면이 그려지기 전에 정해서 깜빡임 없이 */(function(){try{var t=localStorage.getItem('honam-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();</script>
 <script src="data/firebase-config.js?v=2"></script>
 <script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honam-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
-<link rel="stylesheet" href="css/style.css?v=36">
+<link rel="stylesheet" href="css/style.css?v=37">
 </head>
 <body>
 <div class="app">
@@ -67,6 +67,8 @@
       <button data-req-mode="offline" role="tab">엑셀 파일로</button>
     </div>
     <span class="muted small" id="req-switch-hint">선생님들이 학교 구글 계정으로 들어와 함께 써요. 쓰는 즉시 여기 모여요.</span>
+    <button class="btn small ghost" id="req-go-mid" data-req-go="mid" title="교감선생님 조정 화면: 부서별 한도 나누기">조정</button>
+    <button class="btn small ghost" id="req-go-admin" data-req-go="admin" title="명단·부서·연결 설정">관리<em class="req-n" id="req-go-n" hidden></em></button>
     <a class="btn small ghost" id="req-newwin" href="request.html" target="honam-request" title="요구서만 새 창으로 크게 열기">새 창</a>
   </div>
   <div class="req-online" id="req-online"><iframe id="req-frame" title="온라인 예산요구서" allow="clipboard-write"></iframe></div>
@@ -249,10 +251,10 @@
 <script src="js/fixedcost.js?v=2"></script>
 <script src="js/reqform.js?v=19"></script>
 <script src="data/check-rules.js?v=4"></script>
-<script src="js/version.js?v=83"></script>
+<script src="js/version.js?v=81"></script>
 <script src="js/combo.js?v=1"></script>
-<script src="js/app.js?v=59"></script>
+<script src="js/app.js?v=60"></script>
 <script src="js/req/store.js?v=6"></script>
-<script src="js/gate.js?v=6"></script>
+<script src="js/gate.js?v=7"></script>
 </body>
 </html>

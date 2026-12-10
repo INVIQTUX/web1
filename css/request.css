@@ -749,3 +749,12 @@ td.c-amt small.defer { display: block; margin-top: 1px; font-size: 10.5px; font-
 .rq-tabs { flex-wrap: wrap; overflow: visible; row-gap: 2px; }
 .rq-tabs button[data-v="mid"], .rq-tabs button[data-v="admin"] { margin-left: auto; }
 .rq-tabs button[data-v="mid"] + button[data-v="admin"] { margin-left: 0; }
+/* 편성 도우미 안에서는 조정·관리 단추가 위쪽 '새 창' 옆에 있어요 */
+body.rq-embed .rq-tabs button[data-v="mid"], body.rq-embed .rq-tabs button[data-v="admin"] { display: none; }
+/* 다른 곳으로 보내기: 범위(이 줄만/세부항목 모두)와 받는 세부사업 고르기 */
+.send-pop h6 { margin: 6px 6px 2px; font-size: 10.5px; font-weight: 600; color: var(--text-3); }
+.send-pop .seg2 { display: flex; gap: 2px; padding: 2px; margin: 0 2px 4px; background: var(--fill); border-radius: 9px; }
+.send-pop .seg2 button { flex: 1; text-align: center; font-size: 12px; padding: 5px 6px; }
+.send-pop .seg2 button.on { background: var(--card); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.send-pop button small { color: var(--text-3); margin-left: 4px; }
+.send-pop p a { text-decoration: none; font-weight: 700; margin-right: 2px; }
