@@ -157,13 +157,24 @@
     if (!quiet) toast('「' + x.a.n + '」을(를) ' + (v.startsWith('g:') ? '작년 줄에 연결했어요.' : '새 줄로 넣었어요. 그 부서에서 세부사업을 정하고 나눠 적으면 돼요.'));
     return true;
   }
+  /** 잘못 고르기 쉬운 두 경우는 한 번 물어요: 이름이 전혀 다른 줄에 연결, 비슷한 작년 줄이 있는데 새 줄로 넣기 */
+  function allocSure(x, v) {
+    if (!x || !v) return true;
+    if (v.startsWith('g:')) {
+      const g = x.groups.find((k) => k.id === v.slice(2)); if (!g) return true;
+      const sc = Math.max(C.nameSim(x.a.n, g.item), ...g.rows.slice(0, 6).map((r) => C.nameSim(x.a.n, r.basis) * 0.9));
+      return sc >= 0.34 || confirm('「' + x.a.n + '」을(를) 이름이 많이 다른 「' + g.s + ' › ' + g.item + '」(' + g.deptName + ')에 연결하려고 해요.\n맞으면 확인, 잘못 골랐으면 취소를 눌러 주세요.');
+    }
+    const c = x.cand[0];
+    return !(c && c.sc >= 0.5 && !x.lump.length) || confirm('비슷한 줄이 이미 있어요: 「' + c.g.deptName + ' › ' + c.g.s + ' › ' + c.g.item + '」(' + c.g.rows.length + '줄)\n새 줄로 넣으면 같은 돈이 두 번 잡혀요. 그래도 새 줄로 넣을까요?\n(취소하고 위 줄을 골라 연결하는 것을 권해요)');
+  }
   function bindAllocs() {
     const el = $('#av-alloc'); if (!el) return;
     el.addEventListener('click', async (e) => {
       const go = e.target.closest('[data-alloc-go]'); const off = e.target.closest('[data-alloc-off]'); const all = e.target.closest('[data-alloc-all]');
       if (!go && !off && !all) return;
       const list = allocState();
-      if (go) { const i = +go.dataset.allocGo; await allocApply(list[i], $('[data-alloc-sel="' + i + '"]', el).value); }
+      if (go) { const i = +go.dataset.allocGo; const v = $('[data-alloc-sel="' + i + '"]', el).value; if (!allocSure(list[i], v)) return; await allocApply(list[i], v); }
       else if (off) { const x = list[+off.dataset.allocOff]; const ch = x.linked.map((r) => { const rest = rowAllocs(r).filter((n) => n !== x.a.n); return [r.id, { alloc: r.alloc || null, allocX: Array.isArray(r.allocX) ? r.allocX : [] }, { alloc: rest[0] || null, allocX: rest.slice(1) }]; }); try { await store.updateRows(st.year, ch.map(([id, , p]) => [id, p])); pushHist({ label: '통합교부 연결 풀기', rows: ch }); toast('연결을 풀었어요. 줄은 그대로 있어요.'); } catch (er) { fail(er); } }
       else { let n = 0; for (const x of list) { if (!x.linked.length && x.cand[0] && x.cand[0].sc >= 0.75 && (await allocApply(x, 'g:' + x.cand[0].g.id, true))) n++; } toast(n + '개 사업을 작년 줄에 연결했어요. 아래 표에서 맞는지 한 번 봐 주세요.'); }
       renderAllocs();
