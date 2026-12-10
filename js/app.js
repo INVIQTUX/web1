@@ -886,7 +886,6 @@
       return;
     }
     const matched = state.expense.filter((e) => prevMatch(e)).length;
-    const emptyPrev = state.expense.filter((e) => !(+e.prev) && prevMatch(e) && !isLocked(e.dept)).length;
     const miss = prevMissing().length;
     const made = state.expense.filter((e) => e.src === 'prev' && !String(e.reqF || '').trim()).length;
     el.innerHTML = '<div class="prev-main"><b>작년 예산 자료</b> <span class="pill">' + esc(pb.title + (pb.kind ? ' · ' + pb.kind : '')) + '</span>' +
@@ -894,7 +893,6 @@
       (pb.type === 'card' ? '<p class="small">작년 금액 기준 <span class="seg mini">' + [['cur', '예산현액(추경 반영)'], ['orig', '예산액(추경 전)']].map(([k, l]) => '<button data-prev="basis-' + k + '"' + (pb.basisOf === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</span> <span class="muted">사업관리카드에는 단가·수량이 없어서 산출내역 이름과 금액만 가져와요.</span></p>' : '') +
       '<p class="muted small">전년도 예산 칸에 마우스를 올리면 작년 산출기초가 보여요. 요구서 엑셀에는 "작년 예산" 시트가 함께 들어가요. ' + (pb.type === 'detail' ? '예산내역의 부서·사업담당자가 그대로 들어가요.' : '작년 파일에는 부서가 없어서, 새로 만든 행은 부서를 골라 주세요.') + '</p></div>' +
       '<div class="prev-acts">' +
-      '<button class="btn" data-prev="fill"' + (emptyPrev ? '' : ' disabled') + '>전년도 예산 채우기 (' + emptyPrev + ')</button>' +
       '<button class="btn primary" data-prev="make"' + (miss ? '' : ' disabled') + '>작년 항목으로 줄 만들기 (' + miss + ')</button>' +
       (made ? '<button class="btn ghost" data-prev="undo">만든 빈 행 지우기 (' + made + ')</button>' : '') +
       upload + '<label class="btn" title="에듀파인 부서별 사업관리카드(현액)의 정산재원 칸으로 목적사업비·수익자부담 줄을 가려내요">' + (state.fundMap ? '재원 구분 다시 올리기' : '재원 구분 파일 올리기') + '<input type="file" id="file-fund" accept=".xlsx,.xls" hidden></label>' +
