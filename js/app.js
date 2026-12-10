@@ -1645,7 +1645,7 @@
     } else if (c.go) showTab(c.go);
   }
   /* 검토·총괄 대시보드: ① 수지 한 줄 ② 재원 카드 ③ 순수 운영비 ④ 통합교부 배부액과 다른 사업 */
-  const expCat = (e) => { if (isDeferred(e)) return 'defer'; const f = e.fund || '일반재원'; if (f.indexOf('인건비') === 0) return 'pay'; if (f.indexOf('수익자부담') === 0) return 'fee'; if (f !== '일반재원') return 'etc'; if (e.alloc) return 'alloc'; return LABOR_RE.test((costByName[e.cost] || {}).code || '') ? 'labor' : 'pure'; };
+  const expCat = (e) => { if (isDeferred(e)) return 'defer'; const f = e.fund || '일반재원'; if (f.indexOf('인건비') === 0) return 'pay'; if (f.indexOf('수익자부담') === 0) return 'fee'; if (f !== '일반재원') return 'etc'; if (e.alloc) return 'alloc'; return /\(인건비\)\s*$/.test(e.dept || '') || LABOR_RE.test((costByName[e.cost] || {}).code || '') ? 'labor' : 'pure'; };
   function dashData() {
     const G = {}; ['pay', 'fee', 'etc', 'alloc', 'labor', 'pure', 'defer'].forEach((k) => { G[k] = { cur: 0, prev: 0, rows: [] }; });
     state.expense.forEach((e) => { const g = G[expCat(e)]; g.rows.push(e); if (g === G.defer) { g.cur += expReq(e); return; } g.cur += expCur(e); g.prev += prevB(e); });
@@ -1660,7 +1660,7 @@
     G.pure.rows.forEach((e) => { const d = e.dept || '부서 없음'; const x = dept[d] = dept[d] || { name: d, cur: 0, prev: 0, ids: [] }; x.cur += expCur(e); x.prev += prevB(e); if (e.onlineId) x.ids.push(e.onlineId);
       const k = d + ' › ' + (e.s || '미분류'); const y = subs[k] = subs[k] || { name: k, d: 0, ids: [] }; y.d += expCur(e) - prevB(e); if (e.onlineId) y.ids.push(e.onlineId); });
     return { G, R, al, aTot, aExp, aUsed: aExp - over, under, over, ownRev, ownExp, overOwn, pureCap: ownRev - G.labor.cur - overOwn,
-      depts: Object.values(dept).filter((x) => x.cur || x.prev).sort((a, b) => b.cur - a.cur), subs: Object.values(subs).filter((x) => x.d).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)),
+      depts: (() => { const od = state.deptOrder || state.depts.map((d) => d.name); const ix = (n) => { const i = od.indexOf(n); return i < 0 ? 999 : i; }; return Object.values(dept).filter((x) => x.cur || x.prev).sort((a, b) => ix(a.name) - ix(b.name) || b.cur - a.cur); })(), subs: Object.values(subs).filter((x) => x.d).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)),
       rt: revTotal(), et: expTotal(), prevT: sum(state.expense, prevB) };
   }
   let dashIds = [];
@@ -1687,7 +1687,7 @@
     const hero = '<div class="card dash-hero ' + (d ? 'bad' : 'ok') + '"><div class="dh-main"><span class="dh-kicker">' + esc(String(state.year || '')) + ' 본예산 · 세입과 세출 맞추기</span>' +
       '<h3>' + (d === 0 ? '<span class="dh-ic ok">' + ICON.check + '</span>세입과 세출이 딱 맞아요' : '<span class="dh-ic bad">!</span>세출을 <em>' + won(Math.abs(d)) + '</em> ' + (d > 0 ? '줄여야 맞아요' : '더 편성해야 맞아요')) + '</h3>' +
       '<p class="dh-why">' + (gaps.length ? '어디서 달라졌나: ' + gaps.join(' · ') : '재원별로도 모두 맞아요.') + '</p></div>' +
-      '<div class="dh-nums"><div><span>세입</span><b>' + fmt(x.rt) + '</b></div><div><span>세출 ' + (state.stage === 'adj' ? '조정' : '요구') + '</span><b>' + fmt(x.et) + '</b></div><div><span>작년 세출보다</span><b>' + (x.prevT ? (dy > 0 ? '+' : dy < 0 ? '−' : '') + fmt(Math.abs(dy)) + ' <small>' + ((dy / x.prevT) * 100).toFixed(1) + '%</small>' : '—') + '</b></div>' +
+      '<div class="dh-nums"><div><span>세입</span><b>' + fmt(x.rt) + '</b></div><div><span>세출 ' + (state.stage === 'adj' ? '조정' : '요구') + '</span><b>' + fmt(x.et) + '</b></div><div><span>작년보다</span><b>' + (x.prevT ? (dy > 0 ? '+' : dy < 0 ? '−' : '') + fmt(Math.abs(dy)) + ' <small>' + ((dy / x.prevT) * 100).toFixed(1) + '%</small>' : '—') + '</b></div>' +
       '<a class="dh-todo ' + (nBad ? 'bad' : nWarn ? 'warn' : 'ok') + '" href="#check-card"><span>제출 전에 고칠 것</span><b>' + (nBad ? '오류 ' + nBad + '건' : nWarn ? '확인 ' + nWarn + '건' : '없음') + ' ›</b></a></div>' +
       '<div class="dh-bar" role="img" aria-label="세출이 어느 재원으로 이루어졌는지">' + live.map((c) => '<i class="s-' + c.k + '" style="flex:' + Math.max(c.exp, x.et * 0.004) + '" title="' + esc(c.name) + ' ' + won(c.exp) + ' (' + (x.et ? ((c.exp / x.et) * 100).toFixed(1) : 0) + '%)"></i>').join('') + '</div></div>';
     const cards = '<div class="dash-src">' + live.map((c) => '<div class="card src"><div class="src-top"><span class="dot s-' + c.k + '"></span><b>' + esc(c.name) + '</b><span class="pct">' + (x.et ? ((c.exp / x.et) * 100).toFixed(1) : 0) + '%</span></div>' +
@@ -1696,7 +1696,7 @@
       (x.G.defer.cur ? '<p class="dash-note">목적사업비(교부 예정) ' + won(x.G.defer.cur) + '은 교부되면 성립전예산으로 잡을 돈이라 위 합계에서 빼 두었어요.</p>' : '');
     // 순수 운영비
     const P = x.G.pure; const pd = P.cur - P.prev; const pGap = P.cur - x.pureCap; const mx = Math.max(1, ...x.depts.map((t) => Math.max(t.cur, t.prev)));
-    const pure = '<div class="card dash-pure"><h3>순수 운영비 <small>학교 자체 운영비에서 인건비를 뺀 돈</small></h3>' +
+    const pure = '<div class="card dash-pure"><h3>순수 운영비 <small>' + esc(AS) + '·수익자부담·인건비를 뺀 돈 · 부서 현황의 "순수 운영비만"과 같은 기준</small></h3>' +
       '<div class="pu-head"><div><span>올해 편성</span><b>' + fmt(P.cur) + '</b></div><div><span>작년</span><b class="soft">' + fmt(P.prev) + '</b></div><div><span>작년보다</span><b>' + delta(pd) + (P.prev ? ' <small>' + (pd > 0 ? '+' : '') + ((pd / P.prev) * 100).toFixed(1) + '%</small>' : '') + '</b></div></div>' +
       '<div class="pu-eq"><div><span>자체 운영비로 쓸 수 있는 돈</span><b>' + fmt(x.ownRev) + '</b></div><i>−</i><div><span>자체 재원 인건비</span><b>' + fmt(x.G.labor.cur) + '</b></div>' + (x.overOwn ? '<i>−</i><div><span>' + esc(AS) + ' 배부액 넘긴 돈</span><b>' + fmt(x.overOwn) + '</b></div>' : '') + '<i>=</i><div class="res"><span>순수 운영비로 쓸 수 있는 돈</span><b>' + fmt(x.pureCap) + '</b></div>' +
       '<div class="act">' + (pGap === 0 ? '<span class="chip ok">' + ICON.check + ' 딱 맞아요</span>' : pGap > 0 ? '<span class="chip bad">! ' + fmt(pGap) + ' 감액 필요</span>' : '<span class="chip bad">! ' + fmt(-pGap) + ' 증액 필요</span>') + '</div></div>' +
@@ -1897,7 +1897,7 @@
       f.allocX = Array.isArray(x.allocX) ? x.allocX : [];
       if (x.price != null) Object.assign(f, { price: x.price, qty: x.qty, qtyU: x.qtyU || '', cnt: x.cnt, cntU: x.cntU || '회' });
       // 요구서에서 새로 만든 줄의 작년 금액은 요구서 값을 따라가요(예전 '전년도 예산 채우기'로 겹쳐 들어간 금액도 이때 바로잡혀요)
-      if (cur) { Object.assign(cur, f); if (full && cur.src === 'online') cur.prev = +x.prev || 0; nu++; } else { if (!full && isLocked(x.dept)) { nl++; return; } const ne = newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' })); state.expense.push(ne); applyFundMap([ne]); na++; }
+      if (cur) { Object.assign(cur, f); if (full && x.prev != null) cur.prev = +x.prev || 0; nu++; } else { if (!full && isLocked(x.dept)) { nl++; return; } const ne = newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' })); state.expense.push(ne); applyFundMap([ne]); na++; }
     });
     // 온라인 요구서에서 이미 부서 줄에 연결한 통합교부 사업: 세출 탭에 남아 있던 한 줄짜리는 뺀다(두면 이중으로 잡힘)
     const linkedAlloc = new Set(); h.rows.forEach((x) => { if (x.alloc) linkedAlloc.add(x.alloc); (Array.isArray(x.allocX) ? x.allocX : []).forEach((n) => linkedAlloc.add(n)); });
@@ -1931,6 +1931,7 @@
     const at = new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     if (full) Object.entries(h.status || {}).forEach(([name, s]) => { if (statusOf(name) !== s) state.reqStatus[name] = { status: s, by: s === 'confirmed' ? state.setup.officer || '행정실' : name, at }; });
     else Object.entries(h.status || {}).forEach(([name, s]) => { if (s === 'submitted' && statusOf(name) === 'draft') state.reqStatus[name] = { status: 'submitted', by: name, at }; if (s === 'confirmed' && statusOf(name) !== 'confirmed') state.reqStatus[name] = { status: 'confirmed', by: state.setup.officer || '행정실', at }; });
+    if (full && Array.isArray(h.heads) && h.heads.length) state.deptOrder = h.heads.map((x) => x.name); // 요구서 부서 현황의 순서
     (h.heads || []).forEach((x) => { const d = state.depts.find((y) => y.name === x.name); if (d && x.head) d.head = x.head; else if (!d && x.name) state.depts.push({ id: uid(), name: x.name, head: x.head || '' }); });
     if (full) {
       if (JSON.stringify([state.expense, state.revenue, state.reqStatus, state.depts]) === before) return;
