@@ -985,7 +985,13 @@ table.fs tr.fs-sub td:first-child { padding-left: 18px; }
 .al-list .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .al-list .nm small { display: block; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 /* ⑤ 고칠 것 */
-.checks li.minor, .checks.all li.more { display: none; }
+.checks li.minor { display: none; }
+.m-close, .all > li.more .m-open { display: none; }
+.all > li.more .m-close { display: inline; }
+.al-list li.extra { display: none; }
+.al-list.all li.extra { display: flex; }
+.al-list li.more { justify-content: center; color: var(--text-2); font-size: 12px; }
+@media print { .al-list li.extra { display: flex; } .al-list li.more { display: none; } }
 .checks.all li.minor { display: flex; }
 .checks li.more { justify-content: center; color: var(--text-2); font-size: 12px; cursor: pointer; background: none; }
 .dash-more summary { cursor: pointer; font-weight: 600; font-size: 15px; }
