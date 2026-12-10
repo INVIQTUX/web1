@@ -89,7 +89,8 @@
     const pl = allocPool(name); const d = pl.budget - pl.used; const many = pl.names.length > 1;
     // 같은 사업이 여러 세부항목에 나뉘어 연결돼 있으면, 이 묶음 몫과 다른 곳 줄 수를 같이 알려요(묶음마다 '딱 맞아요'로 보이지 않게)
     const ids = new Set((rs || []).map((r) => r.id)); const mine = pl.rows.filter((r) => ids.has(r.id)); const others = rs ? pl.rows.length - mine.length : 0;
-    const part = others > 0 ? '이 묶음 ' + fmt(mine.reduce((x, r) => x + amt(merged(r)), 0)) + ' + 다른 곳 ' + others + '줄 · 합쳐서 ' : '';
+    const loose = rs ? rs.length - mine.length : 0; const mineSum = fmt(mine.reduce((x, r) => x + amt(merged(r)), 0));
+    const part = (loose > 0 ? '연결된 ' + mine.length + '줄 ' + mineSum + ' · <b>연결 안 된 ' + loose + '줄</b>은 빼고 · ' : '') + (others > 0 ? (loose > 0 ? '' : '이 묶음 ' + mineSum + ' + ') + '다른 곳 ' + others + '줄 · 합쳐서 ' : '');
     return '<span class="alloc-note ' + (d === 0 ? 'ok' : d > 0 ? 'short' : 'over') + '" title="통합교부사업비 ' + esc(pl.names.map((n) => '「' + n + '」 ' + fmt((allocOf(n) || {}).a || 0) + '원').join(' + ')) + ': 교육청이 정해 준 돈' + (many ? '을 합쳐서' : '과') + ' 여기 적은 금액을 견줘요">통합교부 ' + (many ? pl.names.length + '개 사업 ' : '') + fmt(pl.budget) + ' · ' + part + (d === 0 ? '배부액과 딱 맞아요 ✓' : d > 0 ? '<b>' + fmt(d) + '원</b>을 더 증액하세요' : '<b>' + fmt(-d) + '원</b>을 감액하세요') + '</span>';
   }
   /** 비목 칸 아래 주의 문구: 목적사업업무추진비는 사업별 한도 확인, 한도를 아는 사업(점검 규칙의 ratioMax)은 '최대 ○원'까지 */
@@ -173,8 +174,22 @@
       const sc = Math.max(C.nameSim(x.a.n, g.item), ...g.rows.slice(0, 6).map((r) => C.nameSim(x.a.n, r.basis) * 0.9));
       return sc >= 0.34 || confirm('「' + x.a.n + '」을(를) 이름이 많이 다른 「' + g.s + ' › ' + g.item + '」(' + g.deptName + ')에 연결하려고 해요.\n맞으면 확인, 잘못 골랐으면 취소를 눌러 주세요.');
     }
-    const c = x.cand[0];
-    return !(c && c.sc >= 0.5 && !x.lump.length) || confirm('비슷한 줄이 이미 있어요: 「' + c.g.deptName + ' › ' + c.g.s + ' › ' + c.g.item + '」(' + c.g.rows.length + '줄)\n새 줄로 넣으면 같은 돈이 두 번 잡혀요. 그래도 새 줄로 넣을까요?\n(취소하고 위 줄을 골라 연결하는 것을 권해요)');
+    return true;
+  }
+  /** '새 줄로 넣기'를 골랐는데 비슷한 줄이 이미 있으면, 새 줄을 만들지 않고 그 줄을 고른 부서로 옮겨서 연결해요(같은 돈이 두 번 잡히지 않게). null: 해당 없음, 'cancel': 그만둠 */
+  function allocMoveInstead(x, v) {
+    if (!x || !v || !v.startsWith('d:') || x.lump.length) return null;
+    const c = x.cand[0]; if (!(c && c.sc >= 0.5)) return null;
+    const dept = v.slice(2); const where = '「' + c.g.deptName + ' › ' + c.g.s + ' › ' + c.g.item + '」(' + c.g.rows.length + '줄)';
+    const ok = confirm(c.g.dept === dept
+      ? '이 부서에 비슷한 줄이 이미 있어요: ' + where + '\n새 줄을 만들면 같은 돈이 두 번 잡혀요.\n\n확인: 새 줄을 만들지 않고 그 줄에 연결해요.'
+      : '비슷한 줄이 이미 있어요: ' + where + '\n새 줄을 만들면 같은 돈이 두 번 잡혀요.\n\n확인: 새 줄을 만들지 않고, 그 줄을 「' + deptName(dept) + '」(으)로 옮겨서 연결해요.');
+    return ok ? { g: c.g, dept } : 'cancel';
+  }
+  async function allocMove(x, mv) {
+    const base = Math.max(0, ...deptRows(mv.dept).map((r) => r.order || 0));
+    const ch = mv.g.rows.map((r, k) => (r.dept === mv.dept ? [r.id, pick(r, ['alloc']), { alloc: x.a.n }] : [r.id, pick(r, ['dept', 'alloc', 'order']), { dept: mv.dept, alloc: x.a.n, order: base + 1024 * (k + 1) }]));
+    try { await store.updateRows(st.year, ch.map(([id, , p]) => [id, p])); pushHist({ label: '통합교부: 있는 줄을 옮겨서 연결', rows: ch }); toast('새 줄을 만들지 않고 있는 줄 ' + ch.length + '개를 ' + deptName(mv.dept) + '에 두고 연결했어요.'); } catch (e) { fail(e); }
   }
   function bindAllocs() {
     const el = $('#av-alloc'); if (!el) return;
@@ -182,7 +197,7 @@
       const go = e.target.closest('[data-alloc-go]'); const off = e.target.closest('[data-alloc-off]'); const all = e.target.closest('[data-alloc-all]');
       if (!go && !off && !all) return;
       const list = allocState();
-      if (go) { const i = +go.dataset.allocGo; const v = $('[data-alloc-sel="' + i + '"]', el).value; if (!allocSure(list[i], v)) return; await allocApply(list[i], v); }
+      if (go) { const i = +go.dataset.allocGo; const v = $('[data-alloc-sel="' + i + '"]', el).value; const mv = allocMoveInstead(list[i], v); if (mv === 'cancel') return; if (mv) await allocMove(list[i], mv); else { if (!allocSure(list[i], v)) return; await allocApply(list[i], v); } }
       else if (off) { const x = list[+off.dataset.allocOff]; const ch = x.linked.map((r) => { const rest = rowAllocs(r).filter((n) => n !== x.a.n); return [r.id, { alloc: r.alloc || null, allocX: Array.isArray(r.allocX) ? r.allocX : [] }, { alloc: rest[0] || null, allocX: rest.slice(1) }]; }); try { await store.updateRows(st.year, ch.map(([id, , p]) => [id, p])); pushHist({ label: '통합교부 연결 풀기', rows: ch }); toast('연결을 풀었어요. 줄은 그대로 있어요.'); } catch (er) { fail(er); } }
       else { let n = 0; for (const x of list) { if (!x.linked.length && x.cand[0] && x.cand[0].sc >= 0.75 && (await allocApply(x, 'g:' + x.cand[0].g.id, true))) n++; } toast(n + '개 사업을 작년 줄에 연결했어요. 아래 표에서 맞는지 한 번 봐 주세요.'); }
       renderAllocs();
