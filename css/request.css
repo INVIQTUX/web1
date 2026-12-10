@@ -782,6 +782,15 @@ td.c-amt small.fee { display: block; margin-top: 1px; font-size: 10px; font-weig
 .rq-grid tbody.box > tr.deferred > td { background: linear-gradient(rgba(255,159,10,.13), rgba(255,159,10,.13)), var(--bx-bg); }
 .rq-grid tbody.box > tr.deferred[data-id] > td:first-child { box-shadow: inset 3px 0 0 rgba(255,159,10,.8); }
 
+/* 인건비 재정결함 줄: 옅은 보라(검토·총괄의 인건비 색). 운영비에서 나가는 인건비 줄은 색 없이 글자만 */
+tr.pay td { background: rgba(106,76,226,.06); }
+tr.pay td:first-child { box-shadow: inset 3px 0 0 rgba(106,76,226,.6); }
+.rq-grid tbody.box > tr.pay > td { background: linear-gradient(rgba(106,76,226,.09), rgba(106,76,226,.09)), var(--bx-bg); }
+.rq-grid tbody.box > tr.pay[data-id] > td:first-child { box-shadow: inset 3px 0 0 rgba(106,76,226,.65); }
+td.c-amt small.pay, td.c-amt small.opr { display: block; margin-top: 1px; font-size: 10px; font-weight: 600; letter-spacing: -.03em; white-space: nowrap; }
+td.c-amt small.pay { color: #7a60e6; }
+td.c-amt small.opr { color: var(--muted, #8e8e93); }
+
 /* '새로' 줄에 작년 금액 직접 적기 */
 .rq-grid td.c-prev button.prev-set { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
 .rq-grid td.c-prev button.newrow { font-size: 11px; color: var(--blue); text-decoration: underline dotted; text-underline-offset: 2px; }
