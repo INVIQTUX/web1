@@ -103,7 +103,8 @@
   /** 세부항목 묶음 목록(부서·세부사업·세부항목) */
   function itemGroups() {
     const out = [];
-    expDepts().forEach((d) => deptBoxes(d.id).forEach((b) => { if (b.key === '') return; const m = new Map(); b.rows.forEach((r) => { const k = C.key(r.item); if (!k) return; let g = m.get(k); if (!g) { m.set(k, (g = { dept: d.id, deptName: d.name, s: b.name, item: r.item, rows: [], id: d.id + '|' + b.key + '|' + k })); out.push(g); } g.rows.push(r); }); }));
+    const names = allocList().map((a) => a.n); // 세부사업을 아직 안 정한 줄(미분류)도 고를 수 있어요. 통합교부를 한 줄로 넣은 임시 줄만 빼요
+    expDepts().forEach((d) => deptBoxes(d.id).forEach((b) => { const m = new Map(); b.rows.forEach((r) => { const k = C.key(r.item); if (!k) return; if (b.key === '' && names.some((n) => isLump(r, n))) return; let g = m.get(k); if (!g) { m.set(k, (g = { dept: d.id, deptName: d.name, s: b.name || '미분류', item: r.item, rows: [], id: d.id + '|' + b.key + '|' + k })); out.push(g); } g.rows.push(r); }); }));
     return out;
   }
   function allocState() {
