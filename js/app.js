@@ -1817,7 +1817,8 @@
       if (x.alloc) f.alloc = x.alloc;
       f.allocX = Array.isArray(x.allocX) ? x.allocX : [];
       if (x.price != null) Object.assign(f, { price: x.price, qty: x.qty, qtyU: x.qtyU || '', cnt: x.cnt, cntU: x.cntU || '회' });
-      if (cur) { Object.assign(cur, f); nu++; } else { if (!full && isLocked(x.dept)) { nl++; return; } const ne = newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' })); state.expense.push(ne); applyFundMap([ne]); na++; }
+      // 요구서에서 새로 만든 줄의 작년 금액은 요구서 값을 따라가요(예전 '전년도 예산 채우기'로 겹쳐 들어간 금액도 이때 바로잡혀요)
+      if (cur) { Object.assign(cur, f); if (full && cur.src === 'online') cur.prev = +x.prev || 0; nu++; } else { if (!full && isLocked(x.dept)) { nl++; return; } const ne = newExp(Object.assign(f, { prev: +x.prev || 0, src: 'online' })); state.expense.push(ne); applyFundMap([ne]); na++; }
     });
     // 온라인 요구서에서 이미 부서 줄에 연결한 통합교부 사업: 세출 탭에 남아 있던 한 줄짜리는 뺀다(두면 이중으로 잡힘)
     const linkedAlloc = new Set(); h.rows.forEach((x) => { if (x.alloc) linkedAlloc.add(x.alloc); (Array.isArray(x.allocX) ? x.allocX : []).forEach((n) => linkedAlloc.add(n)); });
