@@ -1282,10 +1282,12 @@
     if (st.user && !list.some((x) => x.e === st.user.email) && (st.admin || myDepts().includes(id))) list.push({ e: st.user.email, n: (st.allowList.find((x) => x.email === st.user.email) || {}).name || '' });
     return list;
   };
-  const personName = (e) => { if (!e) return ''; for (const d of depts()) { const p = deptPeople(d.id).find((x) => x.e === e); if (p) return p.n || e.split('@')[0]; } return e.split('@')[0]; };
+  /** 이메일 → 이름. 부서 담당자 목록에 없는 사람(조정 권한만 있는 부장·교감 등)도 이름으로 보여요 */
+  const personName = (e) => { if (!e) return ''; const a = st.allowList.find((x) => x.email === e && x.name); if (a) return a.name; for (const d of depts()) { const p = deptPeople(d.id).find((x) => x.e === e && x.n); if (p) return p.n; } const m = ((st.config && st.config.deptPeople && st.config.deptPeople._mid) || []).find((x) => x.e === e && x.n); return m ? m.n : e.split('@')[0]; };
   function publishPeople() {
     if (!st.admin || !st.config || !st.allowList.length) return;
     const map = {}; depts().forEach((d) => (map[d.id] = peopleOf(d.id).map((x) => ({ e: x.email, n: x.name || '' }))));
+    map._mid = st.allowList.filter((x) => x.mid && x.name).map((x) => ({ e: x.email, n: x.name }));
     const sig = JSON.stringify(map);
     if (JSON.stringify(st.config.deptPeople || {}) === sig) return;
     store.saveConfig(st.year, { deptPeople: map }).catch(() => {});
