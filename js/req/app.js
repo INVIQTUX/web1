@@ -1331,10 +1331,11 @@
     const a = adminState(); const expense = (a && a.expense) || [];
     if (!expense.length) return { n: 0, loose: 0, total: 0 };
     const byName = {}; expDepts().forEach((d) => (byName[C.key(d.name)] = d.id));
-    const src = new Set(st.rows.map((r) => r.srcId).filter(Boolean));
+    const src = new Set(st.rows.map((r) => r.srcId).filter(Boolean)); const liveIds = new Set(st.rows.filter(live).map((r) => r.id));
     let n = 0; let loose = 0;
     expense.forEach((e) => {
       if (src.has(e.id) || !(e.s || e.item || e.basis) || allocDone(e)) return;
+      if (e.src === 'online' || (e.onlineId && liveIds.has(e.onlineId))) return; // 요구서에서 만든 줄은 이미 들어 있어요
       const d = byName[C.key(e.dept)];
       if (!d) { loose++; return; }
       if (statusOf(d) === 'draft') n++;
