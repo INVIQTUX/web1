@@ -1147,18 +1147,22 @@
   const prevCell = (r, a) => (r.prev ? (r.prevSet ? '<button class="prev-set has" data-act="prev-set" title="직접 적은 작년 금액이에요. 누르면 고칠 수 있어요">' + fmt(r.prev) + '</button>' : fmt(r.prev)) : a ? '<button class="newrow prev-set" data-act="prev-set" title="작년에도 있던 사업이면 눌러서 작년 금액을 적어요. 증감이 같이 나와요">새로</button>' : '') + (r.need ? '<small class="bad-text">다시 입력</small>' : r.prev ? diffHtml(a, +r.prev || 0) : '');
   /* 작년보다 얼마나 늘었는지를 재원별로 나눠 봐요: 통합교부에 연결된 줄 / 수익자부담 줄 / 그 밖(자체 운영비·인건비) */
   const sgn = (n) => (n > 0 ? '+' : '') + fmt(n); const udc = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : '');
+  /* 인건비 줄: 원가통계비목이 인건비(A10…)이거나, 이름이 '(인건비)'로 끝나는 부서의 줄(보험료·법정부담금도 인건비로 셈 — 2026-12-10 결정) */
+  let laborNames = null; let laborFor = null;
+  const isPayDept = (id) => /\(인건비\)\s*$/.test(deptName(id) || '');
+  const isLaborRow = (r) => { if (laborFor !== guide) { laborFor = guide; laborNames = new Set(((guide && guide.cost) || []).filter((c) => /^A10/.test(c.code || '')).map((c) => c.name)); } return isPayDept(r.dept) || laborNames.has(r.cost); };
   function diffParts(rows) {
-    const mk = () => ({ n: 0, t: 0, p: 0, newN: 0, newT: 0 }); const P = { alloc: mk(), fee: mk(), own: mk() }; const by = new Map(); const multi = new Set(rows.map((r) => r.dept)).size > 1;
-    rows.forEach((r) => { const t = amtB(r); const p0 = prevB(r); if (deferred(r)) return; const k = rowAllocs(r).length ? 'alloc' : feeOf(r) ? 'fee' : 'own'; const g = P[k]; g.n++; g.t += t; g.p += p0; if (!p0 && t) { g.newN++; g.newT += t; }
+    const mk = () => ({ n: 0, t: 0, p: 0, newN: 0, newT: 0 }); const P = { alloc: mk(), fee: mk(), labor: mk(), own: mk() }; const by = new Map(); const multi = new Set(rows.map((r) => r.dept)).size > 1;
+    rows.forEach((r) => { const t = amtB(r); const p0 = prevB(r); if (deferred(r)) return; const k = rowAllocs(r).length ? 'alloc' : feeOf(r) ? 'fee' : isLaborRow(r) ? 'labor' : 'own'; const g = P[k]; g.n++; g.t += t; g.p += p0; if (!p0 && t) { g.newN++; g.newT += t; }
       if (k === 'own' && t !== p0) { const nm = (multi ? deptName(r.dept) + ' › ' : '') + (r.s || '미분류') + (r.item ? ' › ' + r.item : ''); by.set(nm, (by.get(nm) || 0) + t - p0); } });
     const top = Array.from(by.entries()).filter((x) => x[1]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-    return { P, top, d: P.alloc.t + P.fee.t + P.own.t - P.alloc.p - P.fee.p - P.own.p };
+    return { P, top, d: P.alloc.t + P.fee.t + P.labor.t + P.own.t - P.alloc.p - P.fee.p - P.labor.p - P.own.p };
   }
   function diffStat(rows) {
-    st.diffRows = rows; const x = diffParts(rows); const AN = (st.config && st.config.allocShort) || '통합교부'; const own = x.P.own.t - x.P.own.p + x.P.fee.t - x.P.fee.p;
-    const split = x.P.alloc.n > 0;
+    st.diffRows = rows; const x = diffParts(rows); const own = x.P.own.t - x.P.own.p;
+    const split = x.P.alloc.n + x.P.fee.n + x.P.labor.n > 0 && x.P.own.n > 0;
     return '<div class="rq-stat diff' + (split ? ' two' : '') + '" role="button" tabindex="0" data-diff title="누르면 어디서 늘고 줄었는지 재원별로 나눠 보여요">' + (split
-      ? '<div><span>작년보다</span><b class="' + udc(x.d) + '">' + sgn(x.d) + '</b></div><div><span>' + esc(AN) + ' 빼면</span><b class="' + udc(own) + '">' + sgn(own) + '</b></div>'
+      ? '<div><span>작년보다</span><b class="' + udc(x.d) + '">' + sgn(x.d) + '</b></div><div title="통합교부·수익자부담·인건비 줄을 뺀 순수 운영비가 작년보다 얼마나 달라졌는지예요. 검토·총괄의 순수 운영비와 같은 기준이에요"><span>순수 운영비만</span><b class="' + udc(own) + '">' + sgn(own) + '</b></div>'
       : '<b><span class="' + udc(x.d) + '">' + sgn(x.d) + '</span></b><span>작년보다 ▾</span>') + '</div>';
   }
   function openDiffPop(btn) {
@@ -1168,8 +1172,8 @@
     const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop diff-pop';
     pop.innerHTML = '<p>작년보다 <b class="' + udc(x.d) + '">' + sgn(x.d) + '원</b>, 어디서 달라졌을까요?</p>' +
       '<table><thead><tr><th></th><th class="num">요구액</th><th class="num">작년</th><th class="num">증감</th></tr></thead><tbody>' +
-      line(esc(AN) + '에 연결된 줄', x.P.alloc, newNote(x.P.alloc)) + line('수익자부담 줄', x.P.fee, newNote(x.P.fee)) + line('그 밖 <small>(자체 운영비·인건비)</small>', x.P.own, newNote(x.P.own)) + '</tbody></table>' +
-      (x.top.length ? '<h6>그 밖에서 크게 달라진 곳</h6><ul>' + x.top.slice(0, 8).map((t) => '<li><span>' + esc(t[0]) + '</span><b class="' + udc(t[1]) + '">' + sgn(t[1]) + '</b></li>').join('') + (x.top.length > 8 ? '<li class="muted"><span>그 밖 ' + (x.top.length - 8) + '곳</span><b>' + sgn(x.top.slice(8).reduce((a, t) => a + t[1], 0)) + '</b></li>' : '') + '</ul>' : '<h6>그 밖의 줄은 작년과 같아요</h6>');
+      line(esc(AN) + '에 연결된 줄', x.P.alloc, newNote(x.P.alloc)) + line('수익자부담 줄', x.P.fee, newNote(x.P.fee)) + line('인건비 줄', x.P.labor, newNote(x.P.labor)) + line('순수 운영비 <small>(위 세 가지를 뺀 줄)</small>', x.P.own, newNote(x.P.own)) + '</tbody></table>' +
+      (x.top.length ? '<h6>순수 운영비에서 크게 달라진 곳</h6><ul>' + x.top.slice(0, 8).map((t) => '<li><span>' + esc(t[0]) + '</span><b class="' + udc(t[1]) + '">' + sgn(t[1]) + '</b></li>').join('') + (x.top.length > 8 ? '<li class="muted"><span>그 밖 ' + (x.top.length - 8) + '곳</span><b>' + sgn(x.top.slice(8).reduce((a, t) => a + t[1], 0)) + '</b></li>' : '') + '</ul>' : '<h6>순수 운영비 줄은 작년과 같아요</h6>');
     document.body.appendChild(pop); const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = (r.bottom + 6) + 'px';
     setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
   }
@@ -1503,7 +1507,7 @@
         const last = x.rows.map((r) => r.updatedAt || '').sort().slice(-1)[0];
         const lastBy = last ? (x.rows.find((r) => r.updatedAt === last) || {}).updatedBy : '';
         const who = lastBy ? (st.allowList.find((a) => a.email === lastBy) || {}).name || lastBy : '';
-        return '<tr data-d="' + x.d.id + '"' + (x.d.id === REV ? ' class="rev-row" title="세입은 위 요구 합계(세출)에 들어가지 않아요"' : '') + '><td><a href="#' + x.d.id + '"><b>' + esc(x.d.name) + '</b></a>' + (x.d.id === REV ? ' <span class="tag auto">세입</span>' : '') + (st.unread[x.d.id] ? ' <em class="badge" title="안 읽은 대화 ' + st.unread[x.d.id] + '개">💬 ' + st.unread[x.d.id] + '</em>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="who">' + who2(x.people) + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
+        return '<tr data-d="' + x.d.id + '"' + (x.d.id === REV ? ' class="rev-row" title="세입은 위 요구 합계(세출)에 들어가지 않아요"' : '') + '><td>' + (st.admin ? '<span class="dgrip" draggable="true" data-stop title="끌어서 부서 순서 바꾸기. 탭과 검토·총괄도 이 순서를 따라가요">⋮⋮</span>' : '') + '<a href="#' + x.d.id + '"><b>' + esc(x.d.name) + '</b></a>' + (x.d.id === REV ? ' <span class="tag auto">세입</span>' : '') + (st.unread[x.d.id] ? ' <em class="badge" title="안 읽은 대화 ' + st.unread[x.d.id] + '개">💬 ' + st.unread[x.d.id] + '</em>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="who">' + who2(x.people) + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
           '<td><span class="pill ' + STATUS[x.s][1] + '">' + STATUS[x.s][0] + '</span></td><td class="muted small">' + (last ? esc(who) + ' · ' + new Date(last).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</td>' +
           '<td class="' + (x.s === 'draft' ? 'td-empty' : 'actions') + '">' + (x.s === 'submitted' ? '<button class="btn small primary" data-act="confirm">확정</button><button class="btn small ghost" data-act="draft">돌려보내기</button>' : x.s === 'confirmed' ? '<button class="btn small ghost" data-act="draft">확정 취소</button>' : '') + '</td></tr>';
       }).join('') + '</tbody><tfoot><tr><td colspan="4">합계</td><td class="num"><b>' + fmt(T) + '</b></td><td class="num">' + fmt(P) + '</td><td class="num">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</td><td colspan="3"></td></tr></tfoot>';
@@ -1627,6 +1631,14 @@
 
   // 편성 도우미(index.html)로 보내기: 같은 사이트 브라우저 저장소를 통해 넘기고, 편성 도우미가 열릴 때 반영
   let syncT = null; let lastSync = '';
+  /** 부서 순서 바꾸기: 부서 현황 표에서 끌면 config.depts 순서가 바뀌고, 탭·검토·총괄이 같은 순서를 따라가요 */
+  function moveDept(from, to, before) {
+    const list = depts().map((d) => Object.assign({}, d)); const i = list.findIndex((d) => d.id === from); if (i < 0) return; const [m] = list.splice(i, 1);
+    let j = list.findIndex((d) => d.id === to); if (j < 0) return; if (!before) j++; list.splice(j, 0, m);
+    if (list.map((d) => d.id).join() === depts().map((d) => d.id).join()) return;
+    st.config = Object.assign({}, st.config, { depts: list }); renderView(); renderTabs(); queueSync();
+    store.saveConfig(st.year, { depts: list }).then(() => toast(m.name + ' 순서를 바꿨어요.'), fail);
+  }
   function queueSync() { if (!st.admin || !st.ready || !st.config) return; clearTimeout(syncT); syncT = setTimeout(() => sendToAdmin(true), 1200); }
   function sendToAdmin(auto) {
     if (auto !== true) flushAll();
@@ -2026,6 +2038,11 @@
     $('#dv-close').onclick = closeSheet;
     $('#rq-backdrop').onclick = closeSheet;
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('rq-sheet') && $('#pv-modal').hidden) closeSheet(); });
+    { const tb = $('#av-table'); let dragId = null; const clear = () => $$('tr.drop-up, tr.drop-down, tr.dragging', tb).forEach((t) => t.classList.remove('drop-up', 'drop-down', 'dragging'));
+      tb.addEventListener('dragstart', (e) => { const g = e.target.closest && e.target.closest('.dgrip'); if (!g || !st.admin) return; const tr = g.closest('tr'); dragId = tr.dataset.d; tr.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragId); e.dataTransfer.setDragImage(tr, 20, 16); } catch (er) { /* 무시 */ } });
+      tb.addEventListener('dragover', (e) => { if (!dragId) return; const tr = e.target.closest('tbody tr[data-d]'); if (!tr) return; e.preventDefault(); const r = tr.getBoundingClientRect(); const up = e.clientY < r.top + r.height / 2; $$('tr.drop-up, tr.drop-down', tb).forEach((t) => t.classList.remove('drop-up', 'drop-down')); if (tr.dataset.d !== dragId) tr.classList.add(up ? 'drop-up' : 'drop-down'); });
+      tb.addEventListener('drop', (e) => { if (!dragId) return; const tr = e.target.closest('tbody tr[data-d]'); const from = dragId; dragId = null; if (!tr || tr.dataset.d === from) { clear(); return; } e.preventDefault(); const r = tr.getBoundingClientRect(); const up = e.clientY < r.top + r.height / 2; clear(); moveDept(from, tr.dataset.d, up); });
+      tb.addEventListener('dragend', () => { dragId = null; clear(); }); }
     $('#av-table').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-act]');
       if (e.target.closest('[data-stop]')) return;
