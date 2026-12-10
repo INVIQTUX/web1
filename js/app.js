@@ -1544,7 +1544,7 @@
     const out = []; const rt = revTotal(); const et = expTotal(); const stageName = state.stage === 'adj' ? '조정액' : '요구액';
     if (!state.revenue.length) out.push({ lv: 'warn', msg: '세입이 비어 있어요.' });
     if (!state.expense.length) out.push({ lv: 'warn', msg: '세출이 비어 있어요.' });
-    if (rt !== et) out.push({ go: 'requests', lv: 'bad', msg: '세입(' + fmt(rt) + '원)과 세출 ' + stageName + '(' + fmt(et) + '원)이 달라요. 차액 ' + fmt(rt - et) + '원' + (rt > et ? '을 더 편성하거나 예비비로 두세요.' : '만큼 세출을 줄이거나, 빠진 세입(인건비 보조금·목적사업비·수익자부담금)이 없는지 보세요.') });
+    if (rt !== et) out.push({ go: 'requests', lv: 'bad', msg: '세입(' + fmt(rt) + '원)과 세출 ' + stageName + '(' + fmt(et) + '원)이 달라요. ' + (rt > et ? '세출 증액 필요 ' : '세출 감액 필요 ') + fmt(Math.abs(rt - et)) + '원' + (rt > et ? ': 그만큼 더 편성하거나 예비비로 두세요.' : ': 그만큼 세출을 줄이거나, 빠진 세입(인건비 보조금·목적사업비·수익자부담금)이 없는지 보세요.') });
     else if (rt) out.push({ lv: 'ok', msg: '세입과 세출 ' + stageName + '이 ' + fmt(rt) + '원으로 같아요.' });
     const fr = {}; const fe = {};
     state.revenue.forEach((r) => { const f = revFund(r); fr[f] = (fr[f] || 0) + revAmount(r); });
@@ -1647,7 +1647,7 @@
   function renderReview() {
     const rt = revTotal(); const et = expTotal(); const prevT = sum(state.expense, prevB);
     const lim = bizLimit(state.school, guide); const checks = runChecks(); const nBad = checks.filter((c) => c.lv === 'bad').length;
-    $('#kpis').innerHTML = [['세입 합계', fmt(rt)], ['세출 합계 · ' + (state.stage === 'adj' ? '조정' : '요구'), fmt(et)], ['차액', fmt(rt - et), rt === et ? 'ok' : 'bad'], ['전년 대비', prevT ? (((et - prevT) / prevT) * 100).toFixed(1) + '%' : '—'], ['확인 필요', nBad ? '오류 ' + nBad + '건' : '오류 없음', nBad ? 'bad' : 'ok']]
+    $('#kpis').innerHTML = [['세입 합계', fmt(rt)], ['세출 합계 · ' + (state.stage === 'adj' ? '조정' : '요구'), fmt(et)], [rt === et ? '세입·세출이 딱 맞아요' : et > rt ? '세출 감액 필요' : '세출 증액 필요', rt === et ? '0' : fmt(Math.abs(rt - et)), rt === et ? 'ok' : 'bad'], ['전년 대비', prevT ? (((et - prevT) / prevT) * 100).toFixed(1) + '%' : '—'], ['확인 필요', nBad ? '오류 ' + nBad + '건' : '오류 없음', nBad ? 'bad' : 'ok']]
       .map(([l, v, c]) => '<div class="stat ' + (c || '') + '"><b>' + v + '</b><span>' + l + '</span></div>').join('');
     const icon = { bad: '!', warn: '!', info: 'i', ok: ICON.check };
     lastChecks = checks;
