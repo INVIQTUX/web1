@@ -766,3 +766,4 @@ body.rq-embed .rq-tabs button[data-v="mid"], body.rq-embed .rq-tabs button[data-
 .dv-find .chip i { font-style: normal; opacity: .7; margin-left: 2px; }
 .dv-find .chip:hover { background: color-mix(in srgb, var(--blue) 30%, transparent); }
 .dv-find .dv-q { flex: 1; min-width: 150px; margin: 0; width: auto; border: 0; background: transparent; box-shadow: none; outline: none; }
+td.c-amt small.defer { letter-spacing: -.03em; font-size: 10px; }
