@@ -561,7 +561,7 @@
       unsubs.push(store.watchMine(y, u.email, (rows) => {
         extra = rows; mix();
         rows.forEach((r) => { if (r.dept && !stSub.has(r.dept)) { stSub.add(r.dept); unsubs.push(store.watchStatus(y, (s) => { Object.assign(st.status, s); renderView(); }, () => {}, r.dept)); } });
-        if (st.autoMe) { st.autoMe = false; if (myRows().length > 10) { go('me'); return; } }
+        if (st.autoMe) { st.autoMe = false; if (myRows().length > 10) { go(ALLR); return; } }
         if (!st.view && st.config) route(); else renderView();
       }, () => {}));
     }
@@ -593,10 +593,11 @@
 
   /* ---------------- 탭 ---------------- */
   function route() {
-    const h = (location.hash.match(/^#(d\w+|rev|all|rows|admin|me|mid)$/) || [])[1];
+    let h = (location.hash.match(/^#(d\w+|rev|all|rows|admin|me|mid)$/) || [])[1];
     const mine = myDepts(); const midOk = st.admin || st.mid;
-    let v = h && (h === 'all' || h === 'admin' || h === ALLR ? st.admin : h === 'mid' ? midOk : h === 'me' || mine.includes(h)) ? h : st.view;
-    if (!v || (v !== 'all' && v !== 'admin' && v !== ALLR && v !== 'me' && v !== 'mid' && !mine.includes(v))) v = st.admin ? 'all' : st.mid ? 'mid' : mine[0] || (myRows().length ? 'me' : null);
+    if (h === 'me') h = ALLR; // '내 담당'은 '전체 보기'(내 이름표)로 합쳤어요
+    let v = h && (h === 'all' || h === 'admin' ? st.admin : h === 'mid' ? midOk : h === ALLR || mine.includes(h)) ? h : st.view; if (v === 'me') v = ALLR;
+    if (!v || (v !== 'all' && v !== 'admin' && v !== ALLR && v !== 'me' && v !== 'mid' && !mine.includes(v))) v = st.admin ? 'all' : st.mid ? 'mid' : mine[0] || (myRows().length ? ALLR : null);
     if (v !== st.view) { st.view = v; st.subFilter = ''; watchChat(); }
     renderView();
   }
@@ -608,7 +609,7 @@
     const dot = (id) => { const s = statusOf(id); return s === 'confirmed' ? '<i class="dot ok"></i>' : s === 'submitted' ? '<i class="dot warn"></i>' : ''; };
     const unread = (id) => (st.unread[id] ? '<em class="badge">' + st.unread[id] + '</em>' : '');
     const nMe = myRows().length; tellParent({ rq: 'view', v: st.view, n: st.admin ? st.requests.length : 0 });
-    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '부서 현황') + tab(ALLR, '줄 찾기') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.slice().sort((x, y) => { const k = (id) => (/^행정실/.test(deptName(id)) ? 2 : isSubjId(id) ? 1 : 0); return k(x) - k(y); }).filter((id) => id !== REV && (!st.mid || id === st.view || !(cap().depts || []).includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.mid || st.admin ? tab('mid', '조정') : '') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
+    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '부서 현황') : '') + (st.admin || nMe || st.view === ALLR ? tab(ALLR, '전체 보기') : '') + mine.slice().sort((x, y) => { const k = (id) => (/^행정실/.test(deptName(id)) ? 2 : isSubjId(id) ? 1 : 0); return k(x) - k(y); }).filter((id) => id !== REV && (!st.mid || id === st.view || !(cap().depts || []).includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.mid || st.admin ? tab('mid', '조정') : '') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
   }
   function renderView() {
     if (!st.config || !st.user) return;
@@ -902,13 +903,18 @@
     if (!isAll) st.focusIds = null;
     const s = isMe ? 'draft' : statusOf(id); const can = editable(id);
     const allRows = isAll ? st.rows.filter((r) => live(r) && r.dept !== REV) : null;
-    const qEl = $('#dv-q'); if (qEl) { qEl.hidden = !isAll; if (!isAll) { st.q = ''; qEl.value = ''; } }
+    const qEl = $('#dv-q'); const fEl = $('#dv-find'); if (fEl) fEl.hidden = !isAll; if (qEl && !isAll) { st.q = ''; qEl.value = ''; }
+    // 전체 보기: 이름표(사람)로 걸러요. 처음엔 내 이름이 들어가 있고, ×로 끄면 모든 줄이 보여요
+    if (isAll && !st.who && st.user && st.rows.some((r) => live(r) && r.owner === st.user.email)) st.who = [st.user.email]; // 줄이 다 불러와진 뒤에 한 번만
+    const who = isAll && !st.focusIds ? (st.who || []) : [];
+    if (isAll) { const ch = $('#dv-chips'); if (ch) ch.innerHTML = (st.who || []).map((e) => '<button class="chip" data-who-x="' + esc(e) + '" title="누르면 이 사람 걸러 보기를 꺼요">' + esc(personName(e)) + ' <i>×</i></button>').join('');
+      const dl = $('#dl-who'); if (dl) dl.innerHTML = whoList().filter((p) => !(st.who || []).includes(p.e)).map((p) => '<option value="' + esc(p.n) + '">').join(''); }
     const qs = isAll ? String(st.q || '').trim().toLowerCase().split(/\s+/).filter(Boolean) : [];
     const qHit = (r) => { const t = [personName(r.owner), deptName(r.dept), r.s, r.item, r.cost, r.basis].join(' ').toLowerCase(); return qs.every((w) => t.indexOf(w) >= 0); };
-    const rows = (isAll ? (st.focusIds ? allRows.filter((r) => st.focusIds.ids.has(r.id)) : allRows).filter((r) => !qs.length || qHit(r)) : isMe ? myRows() : deptRows(id)).map(merged);
+    const rows = (isAll ? (st.focusIds ? allRows.filter((r) => st.focusIds.ids.has(r.id)) : allRows).filter((r) => (!who.length || who.includes(r.owner)) && (!qs.length || qHit(r))) : isMe ? myRows() : deptRows(id)).map(merged);
     const total = rows.reduce((a, r) => a + amtB(r), 0); const prev = rows.reduce((a, r) => a + prevB(r), 0);
-    $('#dv-title').textContent = isAll ? '줄 찾기' : isMe ? '내 담당' : d.name;
-    $('#dv-head').innerHTML = isAll ? (st.focusIds ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · 이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 부서 줄 다 보기</a>' : (qs.length ? '찾은 줄 ' + rows.length + '개 · 합계는 찾은 줄만 더한 값이에요' : '모든 부서의 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요')) : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, total);
+    $('#dv-title').textContent = isAll ? '전체 보기' : isMe ? '내 담당' : d.name;
+    $('#dv-head').innerHTML = isAll ? (st.focusIds ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · 이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 부서 줄 다 보기</a>' : (qs.length || who.length ? (who.length ? esc(who.map(personName).join(', ')) + ' 담당 ' : '찾은 줄 ') + rows.length + '줄 · 합계는 보이는 줄만 더한 값이에요' : '' + (st.admin ? '모든 부서의' : '내가 볼 수 있는') + ' 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요')) : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, total);
     $('#dv-status').style.display = isMe ? 'none' : ''; ['dv-mine', 'dv-chat-btn', 'dv-print', 'dv-submit'].forEach((x) => { $('#' + x).style.display = isMe ? 'none' : ''; }); $('#dv-add').style.display = 'none';
     $('#dv-status').textContent = STATUS[s][0]; $('#dv-status').className = 'pill ' + STATUS[s][1];
     $('#dv-stats').innerHTML = stat(fmt(total), '요구액(원)') + stat(fmt(prev), '작년(원)') + stat('<span class="' + (total - prev > 0 ? 'up' : total - prev < 0 ? 'down' : '') + '">' + (total - prev > 0 ? '+' : '') + fmt(total - prev) + '</span>', '작년보다') + stat(rows.length, '줄');
@@ -1311,6 +1317,8 @@
     return list;
   };
   /** 이메일 → 이름. 부서 담당자 목록에 없는 사람(조정 권한만 있는 부장·교감 등)도 이름으로 보여요 */
+  /** 이름표로 고를 수 있는 사람들: 명단 + 줄에 담당자로 적힌 사람 */
+  const whoList = () => { const m = new Map(); st.allowList.forEach((x) => { if (x.email) m.set(x.email, x.name || x.email.split('@')[0]); }); st.rows.forEach((r) => { if (live(r) && r.owner && !m.has(r.owner)) m.set(r.owner, personName(r.owner)); }); return [...m].map(([e, n]) => ({ e, n })).sort((a, b) => a.n.localeCompare(b.n, 'ko')); };
   const personName = (e) => { if (!e) return ''; const a = st.allowList.find((x) => x.email === e && x.name); if (a) return a.name; for (const d of depts()) { const p = deptPeople(d.id).find((x) => x.e === e && x.n); if (p) return p.n; } const m = ((st.config && st.config.deptPeople && st.config.deptPeople._mid) || []).find((x) => x.e === e && x.n); return m ? m.n : e.split('@')[0]; };
   function publishPeople() {
     if (!st.admin || !st.config || !st.allowList.length) return;
@@ -1755,6 +1763,13 @@
     const grid = $('#dv-grid');
     // 비목 목록은 누를 때 채워요(줄마다 미리 넣으면 줄이 많을 때 화면이 느려져요)
     ['pointerdown', 'mousedown', 'focusin', 'keydown'].forEach((t) => grid.addEventListener(t, (e) => { const el = e.target; if (el && el.tagName === 'SELECT' && el.dataset.lazy && el.dataset.k === 'cost' && st.costFull) { el.innerHTML = st.costFull(el.value); el.removeAttribute('data-lazy'); } }, true));
+    { const q = $('#dv-q'); const f = $('#dv-find');
+      const addWho = (txt) => { const t = String(txt || '').trim(); if (!t) return false; const hit = whoList().filter((p) => !(st.who || []).includes(p.e) && p.n === t); if (hit.length !== 1) return false; st.who = (st.who || []).concat(hit[0].e); st.q = ''; q.value = ''; renderView(); q.focus(); return true; };
+      if (q) { q.addEventListener('input', () => { addWho(q.value); });
+        q.addEventListener('keydown', (e) => { if (e.isComposing) return;
+          if (e.key === 'Enter') { const t = q.value.trim(); const L = whoList().filter((p) => !(st.who || []).includes(p.e) && t && p.n.indexOf(t) >= 0); if (L.length === 1) { e.preventDefault(); addWho(L[0].n); } }
+          else if (e.key === 'Backspace' && !q.value && (st.who || []).length) { st.who = st.who.slice(0, -1); renderView(); q.focus(); } }); }
+      if (f) f.addEventListener('click', (e) => { const x = e.target.closest('[data-who-x]'); if (x) { st.who = (st.who || []).filter((y) => y !== x.dataset.whoX); renderView(); } else if (e.target === f || e.target.id === 'dv-chips') q.focus(); }); }
     { let qT = null; const q = $('#dv-q'); if (q) q.addEventListener('input', () => { st.q = q.value; clearTimeout(qT); qT = setTimeout(() => { if (st.view === ALLR) renderView(); }, 200); }); }
     $('#dv-head').addEventListener('click', (e) => { if (e.target.closest('[data-focus-clear]')) { e.preventDefault(); st.focusIds = null; renderView(); } });
     grid.addEventListener('input', (e) => {
