@@ -857,7 +857,6 @@
   }
   function bindPay() {
     const el = $('#pay-body'); if (!el) return;
-    $('#pay-fold').addEventListener('toggle', () => { if ($('#pay-fold').open) renderPay(); });
     el.addEventListener('change', (e) => {
       const t = e.target;
       if (t.id === 'file-pay') { if (t.files[0]) loadPayFile(t.files[0]); t.value = ''; return; }
@@ -987,7 +986,7 @@
 
   function renderRequests() {
     if (window.ReqEmbed) window.ReqEmbed.show(state.year); // 온라인 요구서(같은 탭 안)
-    renderPrevCard(); if ($('#pay-fold') && $('#pay-fold').open) renderPay();
+    renderPrevCard();
     const ds = deptStats();
     const active = ds.filter((d) => d.rows.length || d.revRows.length);
     const conf = active.filter((d) => d.status === 'confirmed').length;
@@ -1983,7 +1982,7 @@
       const c = availCalc(); if (c.avail > 0) revSend({ rq: 'cap-set', amount: c.send });
     });
   }
-  const renders = { progress: renderProgress, requests: renderRequests, basicop: renderBasicOp, avail: renderAvail, revenue: renderRevenue, expense: renderExpense, review: renderReview, settings: renderSettings };
+  const renders = { progress: renderProgress, requests: renderRequests, basicop: renderBasicOp, avail: renderAvail, pay: renderPay, revenue: renderRevenue, expense: renderExpense, review: renderReview, settings: renderSettings };
   let curTab = 'progress';
   /** 예산요구서 탭의 '모든 줄'(또는 한 부서)을 열어요. 세출 탭이 하던 일은 요구서 안으로 옮겼어요 */
   function openRows(m) {
