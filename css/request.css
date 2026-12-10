@@ -775,3 +775,9 @@ tr.deferred td:first-child { box-shadow: inset 3px 0 0 rgba(255,159,10,.75); }
 tr.fee td { background: rgba(48,176,199,.09); }
 tr.fee td:first-child { box-shadow: inset 3px 0 0 rgba(48,176,199,.8); }
 td.c-amt small.fee { display: block; margin-top: 1px; font-size: 10px; font-weight: 600; letter-spacing: -.03em; color: #1f8fa3; white-space: nowrap; }
+
+/* 세부사업 박스 안에서는 박스 바탕이 이겨서 색이 안 보였어요 → 박스 바탕 위에 색을 얹어요 */
+.rq-grid tbody.box > tr.fee > td { background: linear-gradient(rgba(48,176,199,.13), rgba(48,176,199,.13)), var(--bx-bg); }
+.rq-grid tbody.box > tr.fee[data-id] > td:first-child { box-shadow: inset 3px 0 0 rgba(48,176,199,.85); }
+.rq-grid tbody.box > tr.deferred > td { background: linear-gradient(rgba(255,159,10,.13), rgba(255,159,10,.13)), var(--bx-bg); }
+.rq-grid tbody.box > tr.deferred[data-id] > td:first-child { box-shadow: inset 3px 0 0 rgba(255,159,10,.8); }
