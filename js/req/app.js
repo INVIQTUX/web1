@@ -1274,7 +1274,9 @@
   }
 
   /* ================= 전체 현황 ================= */
-  const peopleOf = (id) => st.allowList.filter((x) => !x.mid && (x.depts || []).includes(id));
+  // 조정 권한이 있는 사람은 모든 부서가 켜져 있어 담당자 목록에서 빼되, 그 부서의 부서장이면 넣어요
+  const isHead = (x, id) => { const d = depts().find((q) => q.id === id); const h = d && String(d.head || '').replace(/\s/g, ''); return !!h && String(x.name || '').replace(/\s/g, '') === h; };
+  const peopleOf = (id) => st.allowList.filter((x) => (x.depts || []).includes(id) && (!x.mid || isHead(x, id)));
   /** 부서 담당자(이름·이메일) — 선생님 화면에서 줄 담당자를 고를 때 써요. 파이어베이스 설정 문서에만 있어요 */
   const deptPeople = (id) => {
     const fromCfg = st.config && st.config.deptPeople && st.config.deptPeople[id];
@@ -1282,10 +1284,12 @@
     if (st.user && !list.some((x) => x.e === st.user.email) && (st.admin || myDepts().includes(id))) list.push({ e: st.user.email, n: (st.allowList.find((x) => x.email === st.user.email) || {}).name || '' });
     return list;
   };
-  const personName = (e) => { if (!e) return ''; for (const d of depts()) { const p = deptPeople(d.id).find((x) => x.e === e); if (p) return p.n || e.split('@')[0]; } return e.split('@')[0]; };
+  /** 이메일 → 이름. 부서 담당자 목록에 없는 사람(조정 권한만 있는 부장·교감 등)도 이름으로 보여요 */
+  const personName = (e) => { if (!e) return ''; const a = st.allowList.find((x) => x.email === e && x.name); if (a) return a.name; for (const d of depts()) { const p = deptPeople(d.id).find((x) => x.e === e && x.n); if (p) return p.n; } const m = ((st.config && st.config.deptPeople && st.config.deptPeople._mid) || []).find((x) => x.e === e && x.n); return m ? m.n : e.split('@')[0]; };
   function publishPeople() {
     if (!st.admin || !st.config || !st.allowList.length) return;
     const map = {}; depts().forEach((d) => (map[d.id] = peopleOf(d.id).map((x) => ({ e: x.email, n: x.name || '' }))));
+    map._mid = st.allowList.filter((x) => x.mid && x.name).map((x) => ({ e: x.email, n: x.name }));
     const sig = JSON.stringify(map);
     if (JSON.stringify(st.config.deptPeople || {}) === sig) return;
     store.saveConfig(st.year, { deptPeople: map }).catch(() => {});
