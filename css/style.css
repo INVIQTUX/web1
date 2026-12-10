@@ -871,3 +871,9 @@ tr.defer-sep b { color: #b36b00; margin-right: 4px; }
 /* v86: 목적사업비(교부 예정) 줄은 옅은 주황 바탕 + 왼쪽 띠 */
 tr.deferred td { opacity: 1; background: rgba(255,159,10,.09); }
 tr.deferred td:first-child { box-shadow: inset 3px 0 0 rgba(255,159,10,.75); }
+
+/* 수익자부담 줄: 목적사업비(주황)와 다른 청록 */
+tr.fee td { background: rgba(48,176,199,.09); }
+tr.fee td:first-child { box-shadow: inset 3px 0 0 rgba(48,176,199,.8); }
+.fee-tag { display: inline-block; margin-top: 2px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #1f8fa3; background: rgba(48,176,199,.16); white-space: nowrap; }
+.rev-from { margin-top: 2px; font-size: 11px; color: #1f8fa3; white-space: normal; }

@@ -770,3 +770,8 @@ td.c-amt small.defer { letter-spacing: -.03em; font-size: 10px; }
 /* v86: 목적사업비(교부 예정) 줄은 흐리게 하지 않고 옅은 주황 바탕 + 왼쪽 띠로 구분해요 */
 tr.deferred td { opacity: 1; background: rgba(255,159,10,.09); }
 tr.deferred td:first-child { box-shadow: inset 3px 0 0 rgba(255,159,10,.75); }
+
+/* 수익자부담 줄: 목적사업비(주황)와 다른 청록 */
+tr.fee td { background: rgba(48,176,199,.09); }
+tr.fee td:first-child { box-shadow: inset 3px 0 0 rgba(48,176,199,.8); }
+td.c-amt small.fee { display: block; margin-top: 1px; font-size: 10px; font-weight: 600; letter-spacing: -.03em; color: #1f8fa3; white-space: nowrap; }
