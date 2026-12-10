@@ -1560,7 +1560,7 @@
       const aExp = sum(state.allocs, (a) => linkedA[a.name] || 0); const aUsed = sum(state.allocs, (a) => Math.min(linkedA[a.name] || 0, +a.amount || 0));
       const aIds = state.expense.filter((e) => e.alloc).map((e) => e.id);
       if (aExp === aTot) out.push({ lv: 'ok', msg: AS + ' 총액: 세입(교부) ' + fmt(aTot) + '원과 세출이 딱 맞아요.' });
-      else if (aExp < aTot) out.push({ ids: aIds, lv: 'bad', msg: AS + ' 총액: 세입(교부) ' + fmt(aTot) + '원 · 세출 ' + fmt(aExp) + '원. ' + fmt(aTot - aExp) + '원을 더 증액하세요.' });
+      else if (aExp < aTot) out.push({ ids: aIds, lv: 'bad', msg: AS + ' 총액: 세입(교부) ' + fmt(aTot) + '원 · 세출 ' + fmt(aExp) + '원. 배부액보다 덜 편성한 사업에 ' + fmt(aTot - aUsed) + '원을 더 증액하세요.' + (aExp > aUsed ? ' (배부액을 넘겨 편성한 ' + fmt(aExp - aUsed) + '원은 학교 자체 운영비로 셈해요.)' : '') });
       else out.push({ ids: aIds, lv: 'warn', msg: AS + ' 총액: 세입(교부) ' + fmt(aTot) + '원 · 세출 ' + fmt(aExp) + '원. 배부액보다 ' + fmt(aExp - aTot) + '원 많아요. 자체 운영비로 더 쓰는 게 아니면 ' + fmt(aExp - aTot) + '원을 감액하세요.' });
       const gRev = fr['일반재원'] || 0; const gExp = fe['일반재원'] || 0;
       if (gRev) {
@@ -1644,11 +1644,59 @@
       focusIds = null;
     } else if (c.go) showTab(c.go);
   }
+  /* 재원별 현황: 통합교부사업비 / 학교 자체 운영비 / 인건비 / 수익자부담 … 로 나눠 세입·세출을 맞춰 봐요 */
+  function fundStatus() {
+    const fr = {}; const fe = {};
+    state.revenue.forEach((r) => { const f = revFund(r); fr[f] = (fr[f] || 0) + revAmount(r); });
+    state.expense.forEach((e) => { const f = e.fund || '일반재원'; fe[f] = (fe[f] || 0) + expCur(e); });
+    const linked = allocLinkedSums();
+    const al = state.allocs.map((a) => { const amt = +a.amount || 0; const exp = linked[a.name] || 0; return { name: a.name, amt, exp, under: Math.max(0, amt - exp), over: Math.max(0, exp - amt) }; });
+    const aTot = sum(al, (a) => a.amt); const aExp = sum(al, (a) => a.exp); const under = sum(al, (a) => a.under); const over = sum(al, (a) => a.over); const aUsed = aExp - over;
+    const gRev = fr['일반재원'] || 0; const gExp = fe['일반재원'] || 0;
+    const free = state.expense.filter((e) => (e.fund || '일반재원') === '일반재원' && !e.alloc);
+    const by = {}; free.forEach((e) => { const d = expCur(e) - prevB(e); if (d) { const k = (e.dept ? e.dept + ' › ' : '') + (e.s || '미분류'); by[k] = (by[k] || 0) + d; } });
+    const others = {}; Object.keys(fr).concat(Object.keys(fe)).forEach((f) => { if (f === '일반재원') return; const k = f.indexOf('수익자부담') === 0 ? '수익자부담' : f.indexOf('인건비') === 0 ? '인건비' : f; others[k] = others[k] || { rev: 0, exp: 0 }; });
+    Object.keys(fr).forEach((f) => { if (f === '일반재원') return; const k = f.indexOf('수익자부담') === 0 ? '수익자부담' : f.indexOf('인건비') === 0 ? '인건비' : f; others[k].rev += fr[f]; });
+    Object.keys(fe).forEach((f) => { if (f === '일반재원') return; const k = f.indexOf('수익자부담') === 0 ? '수익자부담' : f.indexOf('인건비') === 0 ? '인건비' : f; others[k].exp += fe[f]; });
+    return { al, aTot, aExp, aUsed, under, over, ownRev: gRev - aTot, ownExp: gExp - aUsed, freeCur: sum(free, expCur), freePrev: sum(free, prevB), top: Object.entries(by).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])), others, rt: revTotal(), et: expTotal() };
+  }
+  function renderFundStatus() {
+    const el = $('#fund-status'); if (!el) return; if (!state.allocs.length) { el.innerHTML = ''; return; }
+    const x = fundStatus();
+    // 세입이 많으면 세출 증액, 세출이 많으면 세출 감액
+    const act = (rev, exp) => (rev === exp ? '<span class="fs-ok">딱 맞아요 ✓</span>' : exp > rev ? '<span class="fs-bad">' + fmt(exp - rev) + ' 감액 필요</span>' : '<span class="fs-bad">' + fmt(rev - exp) + ' 증액 필요</span>');
+    const row = (nm, rev, exp, note) => '<tr><td>' + nm + (note ? '<small>' + note + '</small>' : '') + '</td><td class="num">' + fmt(rev) + '</td><td class="num">' + fmt(exp) + '</td><td class="num">' + act(rev, exp) + '</td></tr>';
+    const oth = Object.keys(x.others).filter((k) => x.others[k].rev || x.others[k].exp).sort();
+    const sg = (n) => (n > 0 ? '▲ ' + fmt(n) : n < 0 ? '▼ ' + fmt(-n) : '같음');
+    const bad = x.al.filter((a) => a.amt !== a.exp).sort((a, b) => (b.under + b.over) - (a.under + a.over)); const good = x.al.length - bad.length;
+    el.innerHTML = '<div class="card fs-card"><h3>재원별로 맞춰 보기</h3><div class="table-wrap flat"><table class="grid fs"><thead><tr><th>재원</th><th class="num">세입</th><th class="num">세출</th><th class="num">할 일</th></tr></thead><tbody>' +
+      row(esc(AS) + '비', x.aTot, x.aUsed, '세출은 사업마다 배부액까지만 셈해요') +
+      row('학교 자체 운영비', x.ownRev, x.ownExp, x.over ? esc(AS) + ' 배부액을 넘겨 편성한 ' + fmt(x.over) + '원 포함' : '기본운영비 등') +
+      oth.map((k) => row(esc(k), x.others[k].rev, x.others[k].exp)).join('') +
+      '</tbody><tfoot><tr><td>합계</td><td class="num">' + fmt(x.rt) + '</td><td class="num">' + fmt(x.et) + '</td><td class="num">' + act(x.rt, x.et) + '</td></tr></tfoot></table></div></div>' +
+      '<div class="two-col"><div class="card fs-card"><h3>' + esc(AS) + ' 현황 <small>' + x.al.length + '개 사업 · 배부 ' + fmt(x.aTot) + ' · 편성 ' + fmt(x.aExp) + '</small></h3>' +
+      (bad.length ? '<div class="table-wrap flat"><table class="grid fs"><thead><tr><th>배부액과 다른 사업 ' + bad.length + '개</th><th class="num">배부액</th><th class="num">편성액</th><th class="num">할 일</th></tr></thead><tbody>' +
+        bad.map((a) => '<tr><td>' + esc(a.name) + '</td><td class="num">' + fmt(a.amt) + '</td><td class="num">' + fmt(a.exp) + '</td><td class="num">' + (a.under ? '<span class="fs-bad">' + fmt(a.under) + ' 증액 필요</span>' : '<span class="fs-warn">' + fmt(a.over) + ' 넘음</span>') + '</td></tr>').join('') +
+        '</tbody><tfoot><tr><td>덜 편성한 금액 · 넘게 편성한 금액</td><td></td><td></td><td class="num">' + fmt(x.under) + ' · ' + fmt(x.over) + '</td></tr></tfoot></table></div>' : '') +
+      '<p class="hint">' + (good ? '나머지 ' + good + '개 사업은 배부액과 딱 맞아요. ' : '') + (x.over ? '넘게 편성한 금액은 학교 자체 운영비에서 나가는 돈이에요. 자체 예산으로 더 쓰는 게 아니면 그만큼 감액하세요.' : '') + '</p></div>' +
+      '<div class="card fs-card"><h3>학교 자체 운영비 현황 <small>' + esc(AS) + '·인건비·수익자부담을 뺀 순수 운영비</small></h3>' +
+      '<div class="table-wrap flat"><table class="grid fs"><tbody>' +
+      '<tr><td>쓸 수 있는 돈 <small>일반재원 세입 − ' + esc(AS) + ' 배부액</small></td><td class="num">' + fmt(x.ownRev) + '</td></tr>' +
+      '<tr><td>편성한 돈 <small>' + esc(AS) + '에 연결 안 된 줄</small></td><td class="num">' + fmt(x.freeCur) + '</td></tr>' +
+      (x.over ? '<tr><td>' + esc(AS) + ' 배부액을 넘겨 편성한 돈</td><td class="num">' + fmt(x.over) + '</td></tr>' : '') +
+      '</tbody><tfoot><tr><td>맞춰 보면</td><td class="num">' + act(x.ownRev, x.ownExp) + '</td></tr></tfoot></table></div>' +
+      '<h3 class="mt">작년과 견주기 <small>' + esc(AS) + '에 연결 안 된 줄만</small></h3><div class="table-wrap flat"><table class="grid fs"><tbody>' +
+      '<tr><td>작년</td><td class="num">' + fmt(x.freePrev) + '</td></tr><tr><td>올해</td><td class="num">' + fmt(x.freeCur) + '</td></tr><tr><td>증감</td><td class="num"><b>' + sg(x.freeCur - x.freePrev) + '</b></td></tr>' +
+      x.top.slice(0, 6).map((t) => '<tr class="fs-sub"><td>' + esc(t[0]) + '</td><td class="num">' + sg(t[1]) + '</td></tr>').join('') +
+      (x.top.length > 6 ? '<tr class="fs-sub"><td>그 밖 ' + (x.top.length - 6) + '곳</td><td class="num">' + sg(sum(x.top.slice(6), (t) => t[1])) + '</td></tr>' : '') +
+      '</tbody></table></div></div></div>';
+  }
   function renderReview() {
     const rt = revTotal(); const et = expTotal(); const prevT = sum(state.expense, prevB);
     const lim = bizLimit(state.school, guide); const checks = runChecks(); const nBad = checks.filter((c) => c.lv === 'bad').length;
     $('#kpis').innerHTML = [['세입 합계', fmt(rt)], ['세출 합계 · ' + (state.stage === 'adj' ? '조정' : '요구'), fmt(et)], [rt === et ? '세입·세출이 딱 맞아요' : et > rt ? '세출 감액 필요' : '세출 증액 필요', rt === et ? '0' : fmt(Math.abs(rt - et)), rt === et ? 'ok' : 'bad'], ['전년 대비', prevT ? (((et - prevT) / prevT) * 100).toFixed(1) + '%' : '—'], ['확인 필요', nBad ? '오류 ' + nBad + '건' : '오류 없음', nBad ? 'bad' : 'ok']]
       .map(([l, v, c]) => '<div class="stat ' + (c || '') + '"><b>' + v + '</b><span>' + l + '</span></div>').join('');
+    renderFundStatus();
     const icon = { bad: '!', warn: '!', info: 'i', ok: ICON.check };
     lastChecks = checks;
     $('#check-list').innerHTML = checks.map((c, i) => { const go = (c.ids && c.ids.length) || c.go;
