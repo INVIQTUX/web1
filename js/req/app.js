@@ -1274,7 +1274,9 @@
   }
 
   /* ================= 전체 현황 ================= */
-  const peopleOf = (id) => st.allowList.filter((x) => !x.mid && (x.depts || []).includes(id));
+  // 조정 권한이 있는 사람은 모든 부서가 켜져 있어 담당자 목록에서 빼되, 그 부서의 부서장이면 넣어요
+  const isHead = (x, id) => { const d = depts().find((q) => q.id === id); const h = d && String(d.head || '').replace(/\s/g, ''); return !!h && String(x.name || '').replace(/\s/g, '') === h; };
+  const peopleOf = (id) => st.allowList.filter((x) => (x.depts || []).includes(id) && (!x.mid || isHead(x, id)));
   /** 부서 담당자(이름·이메일) — 선생님 화면에서 줄 담당자를 고를 때 써요. 파이어베이스 설정 문서에만 있어요 */
   const deptPeople = (id) => {
     const fromCfg = st.config && st.config.deptPeople && st.config.deptPeople[id];
