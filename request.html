@@ -9,7 +9,7 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css?v=31">
-<link rel="stylesheet" href="css/request.css?v=49">
+<link rel="stylesheet" href="css/request.css?v=50">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -57,7 +57,7 @@
   <!-- 부서 요구서 -->
   <section id="view-dept" hidden>
     <div class="rq-bar">
-      <div class="rq-title"><h2 id="dv-title"></h2><span class="pill" id="dv-status"></span><span class="muted small" id="dv-head"></span><input type="search" id="dv-q" class="dv-q" placeholder="이름·사업·내역으로 찾기" autocomplete="off" hidden></div>
+      <div class="rq-title"><h2 id="dv-title"></h2><span class="pill" id="dv-status"></span><span class="muted small" id="dv-head"></span><span class="dv-find" id="dv-find" hidden><span id="dv-chips"></span><input type="search" id="dv-q" class="dv-q" placeholder="이름을 넣으면 그 사람 줄만 · 사업·내역도 찾아요" autocomplete="off" list="dl-who"><datalist id="dl-who"></datalist></span></div>
       <div class="rq-stats" id="dv-stats"></div>
       <div class="actions">
         <span class="undo-pair"><button class="btn" id="dv-undo" title="되돌리기 (Ctrl+Z)" disabled>↶ 되돌리기</button><button class="btn" id="dv-redo" title="다시 실행 (Ctrl+Shift+Z)" disabled>↷ 다시 실행</button></span>
@@ -192,9 +192,9 @@
 <script src="js/req/core.js?v=13"></script>
 <script src="js/req/stdformula.js?v=1"></script>
 <script src="js/req/store.js?v=6"></script>
-<script src="js/version.js?v=83"></script>
+<script src="js/version.js?v=84"></script>
 <script src="js/combo.js?v=1"></script>
 <script src="data/check-rules.js?v=4"></script>
-<script src="js/req/app.js?v=60"></script>
+<script src="js/req/app.js?v=61"></script>
 </body>
 </html>

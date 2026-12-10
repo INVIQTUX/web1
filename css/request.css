@@ -758,3 +758,11 @@ body.rq-embed .rq-tabs button[data-v="mid"], body.rq-embed .rq-tabs button[data-
 .send-pop .seg2 button.on { background: var(--card); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 .send-pop button small { color: var(--text-3); margin-left: 4px; }
 .send-pop p a { text-decoration: none; font-weight: 700; margin-right: 2px; }
+/* 전체 보기: 이름표(사람) + 검색 */
+.dv-find { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-left: 10px; padding: 3px 6px; min-width: 320px; max-width: 640px; background: var(--fill); border-radius: 10px; cursor: text; }
+.dv-find[hidden] { display: none; }
+.dv-find #dv-chips { display: contents; }
+.dv-find .chip { border: 0; font: inherit; font-size: 12.5px; font-weight: 600; padding: 3px 8px 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--blue) 18%, transparent); color: var(--blue); cursor: pointer; white-space: nowrap; }
+.dv-find .chip i { font-style: normal; opacity: .7; margin-left: 2px; }
+.dv-find .chip:hover { background: color-mix(in srgb, var(--blue) 30%, transparent); }
+.dv-find .dv-q { flex: 1; min-width: 150px; margin: 0; width: auto; border: 0; background: transparent; box-shadow: none; outline: none; }
