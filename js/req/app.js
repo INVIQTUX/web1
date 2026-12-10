@@ -1775,7 +1775,10 @@
       const gr = grid.getBoundingClientRect();
       if (d.kind === 'row') {
         const trs = $$('tr[data-id]', grid).filter((t) => t.dataset.id !== d.id);
-        for (const t of trs) { const r = t.getBoundingClientRect(); if (y < r.top + r.height / 2) return { box: t.closest('tbody').dataset.box, before: t.dataset.id, y: r.top, x: gr.left, w: gr.width }; }
+        // 끄는 줄이 속한 묶음의 소계 줄: 그 소계 바로 아래에 놓으면 줄은 묶음 끝(소계 위)으로 가니까 띠도 소계 위에 보여 줘요
+        let mySum = d.el.nextElementSibling; while (mySum && mySum.matches('tr[data-id]')) mySum = mySum.nextElementSibling; if (mySum && !mySum.matches('tr.item-sum')) mySum = null;
+        const lineY = (t, r) => { let ps = t.previousElementSibling; if (ps === d.el) ps = ps.previousElementSibling; return mySum && ps === mySum ? mySum.getBoundingClientRect().top : r.top; };
+        for (const t of trs) { const r = t.getBoundingClientRect(); if (y < r.top + r.height / 2) return { box: t.closest('tbody').dataset.box, before: t.dataset.id, y: lineY(t, r), x: gr.left, w: gr.width }; }
         // 박스 머리 위(접힌 박스 포함)·박스 끝
         const heads = $$('tbody.box', grid);
         for (let i = heads.length - 1; i >= 0; i--) { const r = heads[i].getBoundingClientRect(); if (y >= r.top) return { box: heads[i].dataset.box, before: null, y: r.bottom, x: gr.left, w: gr.width }; }
@@ -1828,6 +1831,7 @@
       move(e.clientX, e.clientY); raf = requestAnimationFrame(autoScroll);
     }
     function finish() {
+      if (!d) return;
       cancelAnimationFrame(raf); line.hidden = true; line.classList.remove('near');
       d.el.classList.remove('dragging'); (d.twins || []).forEach((x) => x.classList.remove('dragging')); document.body.classList.remove('rq-dragging');
       const t = d.t; const x = d; d = null;
@@ -1836,6 +1840,14 @@
       if (!t) return;
       if (x.kind === 'row') moveRow(x.id, t.box, t.before); else moveBox(x.key, t.before);
     }
+    /* 끌다가 창을 벗어나거나 다른 창으로 갔다 오면 손을 뗀 신호가 안 와서 띠가 화면에 남았어요 → 그럴 땐 옮기지 않고 끌기를 그만둬요 */
+    const cancelDrag = () => { if (!d) return; d.t = null; finish(); ghost.hidden = true; };
+    window.addEventListener('blur', cancelDrag); window.addEventListener('hashchange', cancelDrag);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) cancelDrag(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && d) { e.preventDefault(); e.stopPropagation(); cancelDrag(); } }, true);
+    // 손잡이가 화면에서 사라져(다시 그려짐) 손 뗀 신호를 못 받은 경우: 창 전체에서 한 번 더 받아요
+    ['pointerup', 'pointercancel'].forEach((t) => window.addEventListener(t, () => setTimeout(cancelDrag, 0)));
+    window.addEventListener('pointermove', (e) => { if (d && e.pointerType === 'mouse' && e.buttons === 0) cancelDrag(); });
     const boxInfo = (key) => { const b = deptBoxes(st.view).find((x) => x.key === key); return b ? [b.name || '(이름 없음)', fmt(b.rows.reduce((a, r) => a + amtB(r), 0)) + '원 · ' + b.rows.length + '줄'] : ['', '']; };
     grid.addEventListener('pointerdown', (e) => {
       const g = e.target.closest('.grip'); if (!g || e.button > 0) return;
