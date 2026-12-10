@@ -803,7 +803,9 @@
   const guideCost = (name) => { const k = pbKey(name); const c = guide.cost.find((y) => pbKey(y.name) === k); return c ? c.name : name; };
   function prevMissing() {
     const pb = state.prevBudget; if (!pb) return [];
-    return pb.items.filter((x) => x.amount > 0 && !state.expense.some((e) => pbKey(e.s) === pbKey(x.s) && pbKey(e.item) === pbKey(x.item) && pbKey(e.cost) === pbKey(x.cost)));
+    // 세부항목 이름을 바꾸거나 다른 세부사업으로 옮긴 줄도 '있는 줄'로 봐요(같은 비목 + 같은 작년 금액). 안 그러면 다시 만들어 줄이 겹쳐요
+    return pb.items.filter((x) => { if (!(x.amount > 0)) return false; const ks = pbKey(x.s); const ki = pbKey(x.item); const kc = pbKey(x.cost);
+      return !state.expense.some((e) => pbKey(e.cost) === kc && ((pbKey(e.s) === ks && pbKey(e.item) === ki) || ((+e.prev || 0) === x.amount && (pbKey(e.s) === ks || pbKey(e.item) === ki)))); });
   }
   /* ---------- 인건비 검산(A안): 사업관리카드의 지급액으로 내년 인건비 어림 ---------- */
   const PC = window.PayCalc;
@@ -886,14 +888,15 @@
       return;
     }
     const matched = state.expense.filter((e) => prevMatch(e)).length;
-    const miss = prevMissing().length;
+    const missL = prevMissing(); const miss = missL.length; const seeded = state.expense.some((e) => e.src === 'prev');
     const made = state.expense.filter((e) => e.src === 'prev' && !String(e.reqF || '').trim()).length;
     el.innerHTML = '<div class="prev-main"><b>작년 예산 자료</b> <span class="pill">' + esc(pb.title + (pb.kind ? ' · ' + pb.kind : '')) + '</span>' +
       '<p>항목 <b>' + pb.items.length + '</b>개 · 합계 <b>' + fmt(pb.total) + '</b>원 · 지금 줄과 맞는 항목 <b>' + matched + '</b>개</p>' +
       (pb.type === 'card' ? '<p class="small">작년 금액 기준 <span class="seg mini">' + [['cur', '예산현액(추경 반영)'], ['orig', '예산액(추경 전)']].map(([k, l]) => '<button data-prev="basis-' + k + '"' + (pb.basisOf === k ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</span> <span class="muted">사업관리카드에는 단가·수량이 없어서 산출내역 이름과 금액만 가져와요.</span></p>' : '') +
       '<p class="muted small">전년도 예산 칸에 마우스를 올리면 작년 산출기초가 보여요. 요구서 엑셀에는 "작년 예산" 시트가 함께 들어가요. ' + (pb.type === 'detail' ? '예산내역의 부서·사업담당자가 그대로 들어가요.' : '작년 파일에는 부서가 없어서, 새로 만든 행은 부서를 골라 주세요.') + '</p></div>' +
       '<div class="prev-acts">' +
-      '<button class="btn primary" data-prev="make"' + (miss ? '' : ' disabled') + '>작년 항목으로 줄 만들기 (' + miss + ')</button>' +
+      (seeded ? (miss ? '<button class="btn ghost" data-prev="make" title="' + esc('지금 줄에서 못 찾은 작년 항목이에요. 이름을 바꿨거나 일부러 지운 줄이면 누르지 마세요.\n' + missL.slice(0, 12).map((x) => x.s + ' › ' + x.item + ' ' + fmt(x.amount) + '원').join('\n')) + '">작년에만 있는 항목 ' + miss + '개 다시 만들기</button>' : '')
+        : '<button class="btn primary" data-prev="make"' + (miss ? '' : ' disabled') + '>작년 항목으로 줄 만들기 (' + miss + ')</button>') +
       (made ? '<button class="btn ghost" data-prev="undo">만든 빈 행 지우기 (' + made + ')</button>' : '') +
       upload + '<label class="btn" title="에듀파인 부서별 사업관리카드(현액)의 정산재원 칸으로 목적사업비·수익자부담 줄을 가려내요">' + (state.fundMap ? '재원 구분 다시 올리기' : '재원 구분 파일 올리기') + '<input type="file" id="file-fund" accept=".xlsx,.xls" hidden></label>' +
       '<button class="btn ghost" data-prev="clear">자료 지우기</button></div>' +
