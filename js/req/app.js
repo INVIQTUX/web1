@@ -584,7 +584,7 @@
     const tab = (v, label, extra) => '<button data-v="' + v + '" class="' + (st.view === v ? 'on' : '') + '">' + label + (extra || '') + '</button>';
     const dot = (id) => { const s = statusOf(id); return s === 'confirmed' ? '<i class="dot ok"></i>' : s === 'submitted' ? '<i class="dot warn"></i>' : ''; };
     const unread = (id) => (st.unread[id] ? '<em class="badge">' + st.unread[id] + '</em>' : '');
-    const nMe = myRows().length;
+    const nMe = myRows().length; tellParent({ rq: 'view', v: st.view, n: st.admin ? st.requests.length : 0 });
     $('#rq-tabs').innerHTML = (st.admin ? tab('all', '부서 현황') + tab(ALLR, '줄 찾기') : '') + (nMe || st.view === 'me' ? tab('me', '내 담당 <small class="me-n">' + nMe + '줄</small>') : '') + mine.slice().sort((x, y) => { const k = (id) => (/^행정실/.test(deptName(id)) ? 2 : isSubjId(id) ? 1 : 0); return k(x) - k(y); }).filter((id) => id !== REV && (!st.mid || id === st.view || !(cap().depts || []).includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.mid || st.admin ? tab('mid', '조정') : '') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
   }
   function renderView() {

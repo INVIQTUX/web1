@@ -864,3 +864,7 @@ tr.defer-sep b { color: #b36b00; margin-right: 4px; }
 .av-more { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px; }
 .av-ref { margin-top: 6px; }
 #avail-sum p .btn { margin-left: 8px; }
+[data-req-go][hidden] { display: none; }
+.req-switch [data-req-go].on { background: var(--fill); font-weight: 600; }
+.req-switch .req-n { font-style: normal; font-size: 10.5px; font-weight: 700; background: var(--red); color: #fff; border-radius: 999px; padding: 0 5px; line-height: 16px; margin-left: 4px; }
+.req-switch .req-n[hidden] { display: none; }

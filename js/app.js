@@ -2098,6 +2098,7 @@
     importOnline();
     window.addEventListener('storage', (e) => { if (e.key === HANDOFF_KEY && e.newValue) importOnline(); });
     // 온라인 요구서(같은 탭 안 창)가 보내는 부탁: 알림 띄우기, 세부사업별 부서 정하기
+    document.addEventListener('click', (e) => { const b = e.target.closest('[data-req-go]'); if (!b) return; const f = document.getElementById('req-frame'); try { if (f && f.contentWindow) f.contentWindow.location.hash = '#' + b.dataset.reqGo; } catch (er) { /* 무시 */ } });
     window.addEventListener('message', (e) => {
       if (e.origin !== location.origin || !e.data || !e.data.rq || !e.source) return;
       const reply = (m) => { try { e.source.postMessage(Object.assign({ rq: '' }, m), location.origin); } catch (er) { /* 무시 */ } };
@@ -2109,6 +2110,7 @@
         if (curTab === 'expense') renderExpense();
         reply({ rq: 'depts-set', n });
       }
+      if (e.data.rq === 'view') { document.querySelectorAll('[data-req-go]').forEach((b) => b.classList.toggle('on', b.dataset.reqGo === e.data.v)); const bn = document.getElementById('req-go-n'); if (bn) { bn.hidden = !e.data.n; bn.textContent = e.data.n || ''; } }
       if (e.data.rq === 'ready') { const f0 = document.getElementById('req-frame'); if (f0) f0.dataset.ready = '1'; }
       if (e.data.rq === 'fill-done') toast('행정실 요구서 ' + e.data.n + '줄을 이 산출식으로 바꿨어요. 되돌리려면 예산요구서 탭에서 되돌리기를 누르세요.');
       if (e.data.rq === 'cap-done') toast('교감선생님 조정 화면의 가용 예산을 ' + fmt(e.data.amount) + '원으로 정했어요.' + (e.data.prev ? ' (전에는 ' + fmt(e.data.prev) + '원)' : ''));

@@ -749,3 +749,5 @@ td.c-amt small.defer { display: block; margin-top: 1px; font-size: 10.5px; font-
 .rq-tabs { flex-wrap: wrap; overflow: visible; row-gap: 2px; }
 .rq-tabs button[data-v="mid"], .rq-tabs button[data-v="admin"] { margin-left: auto; }
 .rq-tabs button[data-v="mid"] + button[data-v="admin"] { margin-left: 0; }
+/* 편성 도우미 안에서는 조정·관리 단추가 위쪽 '새 창' 옆에 있어요 */
+body.rq-embed .rq-tabs button[data-v="mid"], body.rq-embed .rq-tabs button[data-v="admin"] { display: none; }
