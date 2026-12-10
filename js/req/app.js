@@ -35,10 +35,9 @@
   const REV = 'rev'; // 세입 칸(부서처럼 다루지만 세출 합계에는 넣지 않아요)
   const depts = () => ((st.config && st.config.depts) || []);
   const expDepts = () => depts().filter((d) => d.id !== REV);
-  /** 교과 부서(국어과·영어과처럼 이름이 '과'로 끝나는 편의용 부서): 통합교부 사업비는 넣지 않고 교과 운영비만 둬요(2026-12-10 원칙) */
+  /** 교과 부서(국어과·영어과처럼 이름이 '과'로 끝나는 편의용 부서): 탭을 공식 부서 뒤에 모아요 */
   const isSubj = (d) => /과$/.test(String((d && d.name) || '').trim());
   const isSubjId = (id) => isSubj(depts().find((d) => d.id === id));
-  const allocDepts = () => expDepts().filter((d) => !isSubj(d));
   const deptName = (id) => { const d = depts().find((x) => x.id === id); return d ? d.name : id; };
   const myDepts = () => (st.admin ? depts().map((d) => d.id) : ((st.allow && st.allow.depts) || []).filter((id) => depts().some((d) => d.id === id)));
   const roundUnit = () => (st.config && st.config.roundUnit) || 1000;
@@ -112,7 +111,7 @@
     return allocList().map((a) => {
       const linked = allocRows(a.n); const pool = allocPool(a.n);
       const lump = st.rows.filter((r) => isLump(r, a.n) && !linked.some((x) => x.id === r.id));
-      const cand = linked.length ? [] : groups.filter((g) => !isSubjId(g.dept) && !g.rows.some((r) => rowAllocs(r).length)).map((g) => ({ g, sc: Math.max(C.nameSim(a.n, g.item), ...g.rows.slice(0, 6).map((r) => C.nameSim(a.n, r.basis) * 0.9)) })).filter((x) => x.sc >= 0.34).sort((x, y) => y.sc - x.sc).slice(0, 4);
+      const cand = linked.length ? [] : groups.filter((g) => !g.rows.some((r) => rowAllocs(r).length)).map((g) => ({ g, sc: Math.max(C.nameSim(a.n, g.item), ...g.rows.slice(0, 6).map((r) => C.nameSim(a.n, r.basis) * 0.9)) })).filter((x) => x.sc >= 0.34).sort((x, y) => y.sc - x.sc).slice(0, 4);
       const used = pool.used; const budget = pool.budget; const mates = pool.names.filter((n) => n !== a.n);
       const where = [...new Set(linked.map((r) => deptName(r.dept) + ' › ' + (r.s || '미분류') + ' › ' + (r.item || '')))];
       return { a, linked, lump, cand, used, budget, mates, where, groups };
@@ -130,8 +129,8 @@
       list.map((x, i) => { const d = (x.linked.length ? x.budget : x.a.a) - x.used;
         if (x.linked.length) return '<tr class="on"><td>' + esc(x.a.n) + '</td><td class="num">' + fmt(x.a.a) + '</td><td>' + x.where.map((w) => '<a href="#' + x.linked[0].dept + '">' + esc(w) + '</a>').join('<br>') + ' <span class="muted small">' + x.linked.length + '줄</span>' + (x.mates.length ? '<br><span class="muted small" title="같은 줄을 함께 쓰는 사업이에요. 배부액을 합쳐서(' + fmt(x.budget) + '원) 견줘요">함께 견주는 사업: ' + esc(x.mates.join(', ')) + ' · 합쳐서 ' + fmt(x.budget) + '원</span>' : '') + '</td><td class="num">' + fmt(x.used) + '</td><td>' + (d === 0 ? '<span class="pill ok">맞음</span>' : d > 0 ? '<span class="pill warn">' + fmt(d) + '원 증액 필요</span>' : '<span class="pill warn">' + fmt(-d) + '원 감액 필요</span>') + '</td><td><button class="btn small ghost" data-alloc-off="' + i + '">연결 풀기</button></td></tr>';
         const opts = (x.cand.length ? '<optgroup label="추천: 작년 줄에 연결">' + x.cand.map((c, j) => '<option value="g:' + esc(c.g.id) + '"' + (j === 0 && c.sc >= 0.5 ? ' selected' : '') + '>' + esc(c.g.deptName + ' › ' + c.g.s + ' › ' + c.g.item) + ' (' + c.g.rows.length + '줄)</option>').join('') + '</optgroup>' : '') +
-          '<optgroup label="새 줄로 넣기">' + allocDepts().map((dd) => '<option value="d:' + dd.id + '"' + (x.lump[0] && x.lump[0].dept === dd.id && !(x.cand[0] && x.cand[0].sc >= 0.5) ? ' selected' : '') + '>' + esc(dd.name) + '에 새 줄</option>').join('') + '</optgroup>' +
-          allocDepts().map((dd) => { const gs = x.groups.filter((g) => g.dept === dd.id); return gs.length ? '<optgroup label="' + esc(dd.name) + '의 세부항목에 연결">' + gs.map((g) => '<option value="g:' + esc(g.id) + '">' + esc(g.s + ' › ' + g.item) + '</option>').join('') + '</optgroup>' : ''; }).join('');
+          '<optgroup label="새 줄로 넣기">' + expDepts().map((dd) => '<option value="d:' + dd.id + '"' + (x.lump[0] && x.lump[0].dept === dd.id && !(x.cand[0] && x.cand[0].sc >= 0.5) ? ' selected' : '') + '>' + esc(dd.name) + '에 새 줄</option>').join('') + '</optgroup>' +
+          expDepts().map((dd) => { const gs = x.groups.filter((g) => g.dept === dd.id); return gs.length ? '<optgroup label="' + esc(dd.name) + '의 세부항목에 연결">' + gs.map((g) => '<option value="g:' + esc(g.id) + '">' + esc(g.s + ' › ' + g.item) + '</option>').join('') + '</optgroup>' : ''; }).join('');
         return '<tr><td>' + esc(x.a.n) + (x.lump.length ? ' <span class="tag need" title="한 줄로 뭉뚱그려 들어와 있어요. 연결하면 이 줄은 정리돼요">한 줄로 있음</span>' : '') + '</td><td class="num">' + fmt(x.a.a) + '</td><td><select data-alloc-sel="' + i + '"><option value="">어디에 넣을지 골라요</option>' + opts + '</select></td><td class="num"></td><td><span class="pill">아직</span></td><td><button class="btn small" data-alloc-go="' + i + '">넣기</button></td></tr>'; }).join('') +
       '</tbody></table></div></details>';
   }
@@ -886,7 +885,7 @@
     const rows = (isAll ? (st.focusIds ? allRows.filter((r) => st.focusIds.ids.has(r.id)) : allRows).filter((r) => !qs.length || qHit(r)) : isMe ? myRows() : deptRows(id)).map(merged);
     const total = rows.reduce((a, r) => a + amtB(r), 0); const prev = rows.reduce((a, r) => a + prevB(r), 0);
     $('#dv-title').textContent = isAll ? '줄 찾기' : isMe ? '내 담당' : d.name;
-    $('#dv-head').innerHTML = isAll ? (st.focusIds ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · 이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 부서 줄 다 보기</a>' : (qs.length ? '찾은 줄 ' + rows.length + '개 · 합계는 찾은 줄만 더한 값이에요' : '모든 부서의 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요')) : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + (isSubj(d) ? ' <span class="muted small">· 교과 부서: 교과 운영비만 넣어요(' + ((st.config && st.config.allocShort) || '통합교부') + ' 사업비는 담당 부서에)</span>' : '') + limitNote(id, total);
+    $('#dv-head').innerHTML = isAll ? (st.focusIds ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · 이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 부서 줄 다 보기</a>' : (qs.length ? '찾은 줄 ' + rows.length + '개 · 합계는 찾은 줄만 더한 값이에요' : '모든 부서의 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요')) : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, total);
     $('#dv-status').style.display = isMe ? 'none' : ''; ['dv-mine', 'dv-chat-btn', 'dv-print', 'dv-submit'].forEach((x) => { $('#' + x).style.display = isMe ? 'none' : ''; }); $('#dv-add').style.display = 'none';
     $('#dv-status').textContent = STATUS[s][0]; $('#dv-status').className = 'pill ' + STATUS[s][1];
     $('#dv-stats').innerHTML = stat(fmt(total), '요구액(원)') + stat(fmt(prev), '작년(원)') + stat('<span class="' + (total - prev > 0 ? 'up' : total - prev < 0 ? 'down' : '') + '">' + (total - prev > 0 ? '+' : '') + fmt(total - prev) + '</span>', '작년보다') + stat(rows.length, '줄');
