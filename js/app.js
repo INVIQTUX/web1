@@ -270,6 +270,7 @@
   const revNameOf = (code) => { const g = guide.revenue.find((x) => x.code === code); return g ? g.name : ''; };
   /** 정산재원인 줄의 재원 이름: 이름에 수학여행·급식 같은 말이 있으면 수익자부담, 아니면 목적사업비 */
   function settleFundOf(e) {
+    const pick = state.feePick && state.feePick[fundKey(e.s, e.item)]; if (pick && revNameOf(pick)) return '수익자부담:' + revNameOf(pick); // 세입 탭에서 직접 고른 과목
     const t = (e.s || '') + ' ' + (e.item || '');
     const hit = FEE_WORDS.find(([re, code]) => re.test(t) && revNameOf(code));
     return hit ? '수익자부담:' + revNameOf(hit[1]) : '목적사업비';
@@ -321,7 +322,7 @@
       if (manual[f] || !sums[k]) return;
       let r = state.revenue.find((x) => x.src === 'fund' && rowK(x) === k);
       if (!r) { r = { id: uid(), code: fundCode(f), dept: '', basis: '', formula: '', prev: 0, src: 'fund', fundKey: f }; if (item != null) r.fundItem = item; state.revenue.push(r); }
-      r.code = fundCode(f); r.basis = item ? item + ' (세출 줄 합계 · 자동)' : '세출의 ' + f.replace(/^수익자부담:/, '') + ' 줄 합계(자동)'; r.formula = fmt(sums[k]) + '원';
+      r.code = fundCode(f); r.basis = item != null && state.revNote && state.revNote[pbKey(item)] ? state.revNote[pbKey(item)] : item ? item + ' (세출 줄 합계 · 자동)' : '세출의 ' + f.replace(/^수익자부담:/, '') + ' 줄 합계(자동)'; r.formula = fmt(sums[k]) + '원';
     });
   }
   async function loadFundFile(f) {
@@ -1195,6 +1196,19 @@
     const feeFrom = feeSrc.length ? '<div class="rev-from" title="' + esc(feeSrc.map((e) => (e.dept || '') + ' › ' + (e.s || '') + ' › ' + (e.item || '') + ' · ' + (e.basis || '') + ' ' + fmt(expCur(e)) + '원').join('\n')) + '">세출 ' + feeSrc.length + '줄에서: ' + esc([...new Set(feeSrc.map((e) => (e.dept || '') + ' › ' + (e.item || '')))].join(', ')) + '</div>' : '';
     const cp = (k, t) => (t ? '<button class="rev-cp" data-cp="' + k + '" title="에듀파인에 붙일 수 있게 복사해요">복사</button>' : '');
     const prev = +r.prev ? '<div class="amt2">작년 ' + fmt(r.prev) + ' ' + diffHtml(amt - (+r.prev || 0)) + '</div>' : '';
+    if (feeSrc.length) {
+      // 수익자부담 자동 줄: 과목·산출내역은 여기서 고치고, 산출식은 세출 줄이 하나면 여기서 고쳐도 요구서가 같이 바뀌어요
+      const one = feeSrc.length === 1 && feeSrc[0].onlineId ? feeSrc[0] : null;
+      const f1 = one && evalFormula(one.reqF) === amt ? String(one.reqF || '') : '';
+      const opts = guide.revenue.filter((x) => /^B12/.test(x.code)).map((x) => '<option value="' + x.code + '"' + (x.code === r.code ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
+      return '<tr data-id="' + r.id + '" data-fee="1"><td class="muted">' + (i + 1) + '</td>' +
+        '<td><select data-k="feecode" title="세입 과목을 바꾸면 이 세출 줄의 재원도 같이 바뀌어요">' + opts + '</select> ' + tag + feeFrom + '</td>' +
+        '<td><div class="rev-txt"><input data-k="feebasis" value="' + esc(r.basis) + '" placeholder="산출내역" title="' + esc(r.basis) + '">' + cp('basis', 1) + '</div></td>' +
+        '<td><div class="rev-txt">' + (one
+          ? '<input data-k="feeformula" value="' + esc(f1 || r.formula) + '" placeholder="30,000원×339명" title="여기서 고치면 예산요구서의 그 줄도 같이 바뀌어요">'
+          : '<span title="세출 ' + feeSrc.length + '줄을 더한 금액이라 예산요구서에서 고쳐요">' + esc(eduF(r)) + '</span>') + cp('formula', 1) + '</div></td>' +
+        '<td class="num"><div class="amt" data-c="amt">' + fmt(amt) + '</div>' + prev + '</td><td class="rev-act"></td></tr>';
+    }
     return '<tr data-id="' + r.id + '"' + (lock ? ' class="locked"' : '') + '><td class="muted">' + (i + 1) + '</td>' +
       (fixed
         ? '<td><b class="rev-item">' + esc(revName(r) || '(비목 없음)') + '</b> ' + tag + feeFrom + '</td>' +
@@ -1212,6 +1226,8 @@
     tbl.addEventListener('input', (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr || e.target.tagName === 'SELECT') return;
       const r = state.revenue.find((x) => x.id === tr.dataset.id); const k = e.target.dataset.k; if (!r || !k) return;
+      if (k === 'feebasis') { if (r.fundItem != null) { state.revNote = state.revNote || {}; const v = e.target.value.trim(); if (v) state.revNote[pbKey(r.fundItem)] = v; else delete state.revNote[pbKey(r.fundItem)]; } r.basis = e.target.value; save(); return; }
+      if (/^fee/.test(k)) return;
       r[k] = e.target.value; if (r.src === 'online') r.dirty = true;
       if (k === 'formula') e.target.classList.toggle('invalid', !!r.formula && evalFormula(r.formula) == null);
       $('[data-c=amt]', tr).textContent = fmt(revAmount(r));
@@ -1221,6 +1237,20 @@
       const tr = e.target.closest('tr[data-id]'); if (!tr) return;
       const r = state.revenue.find((x) => x.id === tr.dataset.id);
       const k = e.target.dataset.k;
+      if (/^fee/.test(k || '')) {
+        const src = state.expense.filter((x) => x.fund === r.fundKey && (r.fundItem == null || (x.item || '') === r.fundItem));
+        if (k === 'feecode') {
+          const nm = revNameOf(e.target.value); if (!nm) return;
+          state.feePick = state.feePick || {}; src.forEach((x) => { state.feePick[fundKey(x.s, x.item)] = e.target.value; x.fund = '수익자부담:' + nm; });
+          save(); renderRevenue(); toast('세입 과목을 「' + nm + '」(으)로 바꿨어요. 세출 ' + src.length + '줄의 재원도 같이 바뀌었어요.');
+        } else if (k === 'feeformula') {
+          const one = src.length === 1 && src[0].onlineId ? src[0] : null; const o = C.splitFormula(e.target.value);
+          if (!one) { renderRevenue(); return; }
+          if (!o || o.price == null) { toast('산출식은 단가×수량×횟수 꼴로 적어 주세요. 예: 5,000원×300명×12월'); renderRevenue(); return; }
+          revSend({ rq: 'payfill', label: '세입 탭', rows: [{ id: one.onlineId, price: o.price, qty: o.qty, qtyU: o.qtyU || '', cnt: o.cnt, cntU: o.cntU || '회' }] });
+        } else if (k === 'feebasis') renderRevenue();
+        return;
+      }
       if (r.src === 'online' && r.onlineId) {
         if (k === 'code') { r.code = e.target.value; const m = revByCode[r.code]; r.name = m ? m.name : ''; revSend({ rq: 'rev-set', id: r.onlineId, patch: { item: r.name } }); save(); renderRevenue(); return; }
         if (k === 'basis' || k === 'formula') { delete r.dirty; revSend({ rq: 'rev-set', id: r.onlineId, patch: k === 'basis' ? { basis: r.basis } : { formula: r.formula } }); if (k === 'formula') renderRevenue(); return; }
@@ -1232,7 +1262,8 @@
       const tr = e.target.closest('tr[data-id]'); if (!tr) return;
       const r = state.revenue.find((x) => x.id === tr.dataset.id); if (!r) return;
       if (e.target.dataset.cp) {
-        const t = e.target.dataset.cp === 'formula' ? eduF(r) : String(r.basis || '');
+        const fin = tr.querySelector('input[data-k="feeformula"]');
+        const t = e.target.dataset.cp === 'formula' ? (fin ? eduF({ formula: fin.value }) : eduF(r)) : String(r.basis || '');
         const done = () => { e.target.textContent = '복사됨'; e.target.classList.add('done'); setTimeout(() => { e.target.textContent = '복사'; e.target.classList.remove('done'); }, 1200); };
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, () => toast('복사하지 못했어요. 글자를 끌어서 복사해 주세요.')); else toast('복사하지 못했어요. 글자를 끌어서 복사해 주세요.');
         return;
