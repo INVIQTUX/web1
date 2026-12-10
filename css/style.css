@@ -877,3 +877,16 @@ tr.fee td { background: rgba(48,176,199,.09); }
 tr.fee td:first-child { box-shadow: inset 3px 0 0 rgba(48,176,199,.8); }
 .fee-tag { display: inline-block; margin-top: 2px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #1f8fa3; background: rgba(48,176,199,.16); white-space: nowrap; }
 .rev-from { margin-top: 2px; font-size: 11px; color: #1f8fa3; white-space: normal; }
+
+/* 검토·총괄: 재원별 현황 */
+#fund-status { margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px; }
+#fund-status .two-col { margin: 0; }
+.fs-card h3 small { font-weight: 400; font-size: 11.5px; color: var(--text-3); margin-left: 6px; }
+table.fs td small { display: block; font-size: 11px; color: var(--text-3); font-weight: 400; }
+table.fs td, table.fs th { padding-top: 6px; padding-bottom: 6px; }
+table.fs tfoot td { font-weight: 600; border-top: 1px solid var(--line-2, var(--line)); }
+table.fs tr.fs-sub td { font-size: 12px; color: var(--text-2); padding-top: 3px; padding-bottom: 3px; border: 0; }
+table.fs tr.fs-sub td:first-child { padding-left: 18px; }
+.fs-ok { color: var(--green, #248a3d); font-weight: 600; }
+.fs-bad { color: var(--red); font-weight: 600; }
+.fs-warn { color: var(--orange); font-weight: 600; }
