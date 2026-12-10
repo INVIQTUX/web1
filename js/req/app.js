@@ -1157,7 +1157,9 @@
   function diffStat(rows) {
     st.diffRows = rows; const x = diffParts(rows); const AN = (st.config && st.config.allocShort) || '통합교부'; const own = x.P.own.t - x.P.own.p + x.P.fee.t - x.P.fee.p;
     const split = x.P.alloc.n > 0;
-    return '<div class="rq-stat diff" role="button" tabindex="0" data-diff title="누르면 어디서 늘고 줄었는지 재원별로 나눠 보여요"><b><span class="' + udc(x.d) + '">' + sgn(x.d) + '</span></b><span>작년보다' + (split ? ' · ' + esc(AN) + ' 빼면 <i class="' + udc(own) + '">' + sgn(own) + '</i>' : '') + ' ▾</span></div>';
+    return '<div class="rq-stat diff' + (split ? ' two' : '') + '" role="button" tabindex="0" data-diff title="누르면 어디서 늘고 줄었는지 재원별로 나눠 보여요">' + (split
+      ? '<div><span>작년보다</span><b class="' + udc(x.d) + '">' + sgn(x.d) + '</b></div><div><span>' + esc(AN) + ' 빼면</span><b class="' + udc(own) + '">' + sgn(own) + '</b></div>'
+      : '<b><span class="' + udc(x.d) + '">' + sgn(x.d) + '</span></b><span>작년보다 ▾</span>') + '</div>';
   }
   function openDiffPop(btn) {
     closeCatPop(); const x = diffParts(st.diffRows || []); const AN = (st.config && st.config.allocShort) || '통합교부';
