@@ -1013,7 +1013,7 @@
         const inp = c.area && !revItem ? '<textarea data-k="' + c.k + '" rows="1"' + dis + '>' + esc(v) + '</textarea>'
           : '<input data-k="' + c.k + '" value="' + esc(c.num ? (v === '' || v == null ? '' : fmt(C.num(v))) : v) + '"' + (revItem ? ' list="dl-revcost" placeholder="세입 과목"' : c.list && !c.unit ? ' list="' + c.list + '"' : '') + (c.num ? ' inputmode="decimal" class="num"' : '') + (c.k === 's' && v ? ' title="' + esc(v) + '"' : '') + dis + '>';
         const uv = c.unit ? val(r, c.unit) : ''; const uok = C.unitOk(uv);
-        const u = c.unit ? '<input data-k="' + c.unit + '" class="unit' + (uok ? '' : ' unk') + '" lang="ko" autocomplete="off" value="' + esc(uv) + '" list="' + c.list + '" title="' + (uok ? '단위: 직접 치거나 목록에서 골라요 (영문 자판으로 쳐도 한글로 바뀌어요)' : '에듀파인 단위 목록에 없는 단위예요. 목록에서 골라 주세요') + '"' + dis + '>' : '';
+        const u = c.unit ? '<input data-k="' + c.unit + '" class="unit' + (uok ? '' : ' unk') + '" lang="ko" autocomplete="off" value="' + esc(uv) + '" data-units="' + c.list + '" title="' + (uok ? '단위: 직접 치거나 목록에서 골라요 (영문 자판으로 쳐도 한글로 바뀌어요)' : '에듀파인 단위 목록에 없는 단위예요. 목록에서 골라 주세요') + '"' + dis + '>' : '';
         const won = c.k === 'price' ? '<div class="won-wrap">' + inp + '<span class="won" aria-hidden="true">원</span></div>' : '';
         return '<td class="' + c.cls + (bad.includes(c.k) && r.touched ? ' bad' : '') + (c.k === 'item' && gf.rep ? ' rep' : '') + '"' + (c.k === 'item' && gf.rep ? ' title="위 줄과 같은 세부항목이에요 (누르면 이 줄만 바꿀 수 있어요)"' : c.k === 'item' && gf.head && gf.n > 1 && !isMe && !st.mine ? ' title="이름을 고치면 이 묶음 ' + gf.n + '줄이 함께 바뀌어요"' : '') + '>' + (u ? '<div class="pair">' + inp + u + '</div>' : won || inp) + '</td>';
       };
@@ -1849,6 +1849,18 @@
       if (next && next.dataset.id) { const el = $('[data-k="' + inp.dataset.k + '"]', next); if (el) el.focus(); }
       else { flush(tr.dataset.id); addRows([{}], 'item', tr.closest('tbody').dataset.box, tr.dataset.id); }
     });
+    // 단위 칸: 누르면 고를 수 있는 단위가 바로 아래에 다 나와요(브라우저 기본 목록은 이미 적힌 글자와 맞는 것만 보여서, 없는 단위를 적으면 목록이 안 떴어요)
+    { const pop = document.createElement('div'); pop.id = 'unit-pop'; pop.hidden = true; document.body.appendChild(pop); let cur = null;
+      const hide = () => { pop.hidden = true; cur = null; };
+      const show = (inp) => { const dl = $('#' + inp.dataset.units); if (!dl || inp.disabled) return; cur = inp; const v = inp.value.trim();
+        pop.innerHTML = (v && !C.unitOk(v) ? '<p>「' + esc(v) + '」은(는) 에듀파인 단위 목록에 없어요. 아래에서 골라 주세요.</p>' : '') + $$('option', dl).map((o) => '<button type="button" data-u="' + esc(o.value) + '"' + (o.value === v ? ' class="on"' : '') + '>' + esc(o.value) + '</button>').join('');
+        pop.hidden = false; const r = inp.getBoundingClientRect(); const w = pop.offsetWidth; pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; const below = r.bottom + 4 + pop.offsetHeight < window.innerHeight; pop.style.top = (below ? r.bottom + 4 : r.top - pop.offsetHeight - 4) + 'px'; };
+      grid.addEventListener('focusin', (e) => { if (e.target.classList && e.target.classList.contains('unit')) show(e.target); });
+      grid.addEventListener('click', (e) => { if (e.target.classList && e.target.classList.contains('unit') && pop.hidden) show(e.target); });
+      grid.addEventListener('focusout', (e) => { if (e.target === cur) hide(); });
+      grid.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) hide(); });
+      window.addEventListener('scroll', () => { if (!pop.hidden) hide(); }, true);
+      pop.addEventListener('mousedown', (e) => { e.preventDefault(); const b = e.target.closest('[data-u]'); if (!b || !cur) return; const inp = cur; inp.value = b.dataset.u; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); hide(); }); }
     grid.addEventListener('compositionstart', () => { st.composing = true; });
     grid.addEventListener('compositionend', () => { st.composing = false; });
     grid.addEventListener('paste', paste);
