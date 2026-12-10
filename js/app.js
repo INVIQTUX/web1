@@ -1644,63 +1644,81 @@
       focusIds = null;
     } else if (c.go) showTab(c.go);
   }
-  /* 재원별 현황: 통합교부사업비 / 학교 자체 운영비 / 인건비 / 수익자부담 … 로 나눠 세입·세출을 맞춰 봐요 */
-  function fundStatus() {
-    const fr = {}; const fe = {};
-    state.revenue.forEach((r) => { const f = revFund(r); fr[f] = (fr[f] || 0) + revAmount(r); });
-    state.expense.forEach((e) => { const f = e.fund || '일반재원'; fe[f] = (fe[f] || 0) + expCur(e); });
+  /* 검토·총괄 대시보드: ① 수지 한 줄 ② 재원 카드 ③ 순수 운영비 ④ 통합교부 배부액과 다른 사업 */
+  const expCat = (e) => { if (isDeferred(e)) return 'defer'; const f = e.fund || '일반재원'; if (f.indexOf('인건비') === 0) return 'pay'; if (f.indexOf('수익자부담') === 0) return 'fee'; if (f !== '일반재원') return 'etc'; if (e.alloc) return 'alloc'; return LABOR_RE.test((costByName[e.cost] || {}).code || '') ? 'labor' : 'pure'; };
+  function dashData() {
+    const G = {}; ['pay', 'fee', 'etc', 'alloc', 'labor', 'pure', 'defer'].forEach((k) => { G[k] = { cur: 0, prev: 0, rows: [] }; });
+    state.expense.forEach((e) => { const g = G[expCat(e)]; g.rows.push(e); if (g === G.defer) { g.cur += expReq(e); return; } g.cur += expCur(e); g.prev += prevB(e); });
+    const R = { pay: 0, fee: 0, etc: 0, gen: 0 };
+    state.revenue.forEach((r) => { const f = revFund(r); const k = f.indexOf('인건비') === 0 ? 'pay' : f.indexOf('수익자부담') === 0 ? 'fee' : f === '일반재원' ? 'gen' : 'etc'; R[k] += revAmount(r); });
     const linked = allocLinkedSums();
     const al = state.allocs.map((a) => { const amt = +a.amount || 0; const exp = linked[a.name] || 0; return { name: a.name, amt, exp, under: Math.max(0, amt - exp), over: Math.max(0, exp - amt) }; });
-    const aTot = sum(al, (a) => a.amt); const aExp = sum(al, (a) => a.exp); const under = sum(al, (a) => a.under); const over = sum(al, (a) => a.over); const aUsed = aExp - over;
-    const gRev = fr['일반재원'] || 0; const gExp = fe['일반재원'] || 0;
-    const free = state.expense.filter((e) => (e.fund || '일반재원') === '일반재원' && !e.alloc);
-    const by = {}; free.forEach((e) => { const d = expCur(e) - prevB(e); if (d) { const k = (e.dept ? e.dept + ' › ' : '') + (e.s || '미분류'); by[k] = (by[k] || 0) + d; } });
-    const others = {}; Object.keys(fr).concat(Object.keys(fe)).forEach((f) => { if (f === '일반재원') return; const k = f.indexOf('수익자부담') === 0 ? '수익자부담' : f.indexOf('인건비') === 0 ? '인건비' : f; others[k] = others[k] || { rev: 0, exp: 0 }; });
-    Object.keys(fr).forEach((f) => { if (f === '일반재원') return; const k = f.indexOf('수익자부담') === 0 ? '수익자부담' : f.indexOf('인건비') === 0 ? '인건비' : f; others[k].rev += fr[f]; });
-    Object.keys(fe).forEach((f) => { if (f === '일반재원') return; const k = f.indexOf('수익자부담') === 0 ? '수익자부담' : f.indexOf('인건비') === 0 ? '인건비' : f; others[k].exp += fe[f]; });
-    return { al, aTot, aExp, aUsed, under, over, ownRev: gRev - aTot, ownExp: gExp - aUsed, freeCur: sum(free, expCur), freePrev: sum(free, prevB), top: Object.entries(by).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])), others, rt: revTotal(), et: expTotal() };
+    const aTot = sum(al, (a) => a.amt); const aExp = sum(al, (a) => a.exp); const under = sum(al, (a) => a.under); const over = sum(al, (a) => a.over);
+    const ownRev = R.gen - aTot; const ownExp = G.pure.cur + G.labor.cur + G.alloc.cur - (aExp - over);
+    const overOwn = ownExp - G.pure.cur - G.labor.cur; // 통합교부 배부액을 넘겨 편성해 자체 운영비에서 나가는 돈
+    const dept = {}; const subs = {};
+    G.pure.rows.forEach((e) => { const d = e.dept || '부서 없음'; const x = dept[d] = dept[d] || { name: d, cur: 0, prev: 0, ids: [] }; x.cur += expCur(e); x.prev += prevB(e); if (e.onlineId) x.ids.push(e.onlineId);
+      const k = d + ' › ' + (e.s || '미분류'); const y = subs[k] = subs[k] || { name: k, d: 0, ids: [] }; y.d += expCur(e) - prevB(e); if (e.onlineId) y.ids.push(e.onlineId); });
+    return { G, R, al, aTot, aExp, aUsed: aExp - over, under, over, ownRev, ownExp, overOwn, pureCap: ownRev - G.labor.cur - overOwn,
+      depts: Object.values(dept).filter((x) => x.cur || x.prev).sort((a, b) => b.cur - a.cur), subs: Object.values(subs).filter((x) => x.d).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)),
+      rt: revTotal(), et: expTotal(), prevT: sum(state.expense, prevB) };
   }
-  function renderFundStatus() {
-    const el = $('#fund-status'); if (!el) return; if (!state.allocs.length) { el.innerHTML = ''; return; }
-    const x = fundStatus();
+  let dashIds = [];
+  function renderDash(checks) {
+    const el = $('#dash'); if (!el) return; const x = dashData(); dashIds = [];
+    const won = (n) => fmt(n) + '원';
+    const delta = (n) => (n > 0 ? '<span class="dl up">▲ ' + fmt(n) + '</span>' : n < 0 ? '<span class="dl down">▼ ' + fmt(-n) + '</span>' : '<span class="dl">같음</span>');
     // 세입이 많으면 세출 증액, 세출이 많으면 세출 감액
-    const act = (rev, exp) => (rev === exp ? '<span class="fs-ok">딱 맞아요 ✓</span>' : exp > rev ? '<span class="fs-bad">' + fmt(exp - rev) + ' 감액 필요</span>' : '<span class="fs-bad">' + fmt(rev - exp) + ' 증액 필요</span>');
-    const row = (nm, rev, exp, note) => '<tr><td>' + nm + (note ? '<small>' + note + '</small>' : '') + '</td><td class="num">' + fmt(rev) + '</td><td class="num">' + fmt(exp) + '</td><td class="num">' + act(rev, exp) + '</td></tr>';
-    const oth = Object.keys(x.others).filter((k) => x.others[k].rev || x.others[k].exp).sort();
-    const sg = (n) => (n > 0 ? '▲ ' + fmt(n) : n < 0 ? '▼ ' + fmt(-n) : '같음');
-    const bad = x.al.filter((a) => a.amt !== a.exp).sort((a, b) => (b.under + b.over) - (a.under + a.over)); const good = x.al.length - bad.length;
-    el.innerHTML = '<div class="card fs-card"><h3>재원별로 맞춰 보기</h3><div class="table-wrap flat"><table class="grid fs"><thead><tr><th>재원</th><th class="num">세입</th><th class="num">세출</th><th class="num">할 일</th></tr></thead><tbody>' +
-      row(esc(AS) + '비', x.aTot, x.aUsed, '세출은 사업마다 배부액까지만 셈해요') +
-      row('학교 자체 운영비', x.ownRev, x.ownExp, x.over ? esc(AS) + ' 배부액을 넘겨 편성한 ' + fmt(x.over) + '원 포함' : '기본운영비 등') +
-      oth.map((k) => row(esc(k), x.others[k].rev, x.others[k].exp)).join('') +
-      '</tbody><tfoot><tr><td>합계</td><td class="num">' + fmt(x.rt) + '</td><td class="num">' + fmt(x.et) + '</td><td class="num">' + act(x.rt, x.et) + '</td></tr></tfoot></table></div></div>' +
-      '<div class="two-col"><div class="card fs-card"><h3>' + esc(AS) + ' 현황 <small>' + x.al.length + '개 사업 · 배부 ' + fmt(x.aTot) + ' · 편성 ' + fmt(x.aExp) + '</small></h3>' +
-      (bad.length ? '<div class="table-wrap flat"><table class="grid fs"><thead><tr><th>배부액과 다른 사업 ' + bad.length + '개</th><th class="num">배부액</th><th class="num">편성액</th><th class="num">할 일</th></tr></thead><tbody>' +
-        bad.map((a) => '<tr><td>' + esc(a.name) + '</td><td class="num">' + fmt(a.amt) + '</td><td class="num">' + fmt(a.exp) + '</td><td class="num">' + (a.under ? '<span class="fs-bad">' + fmt(a.under) + ' 증액 필요</span>' : '<span class="fs-warn">' + fmt(a.over) + ' 넘음</span>') + '</td></tr>').join('') +
-        '</tbody><tfoot><tr><td>덜 편성한 금액 · 넘게 편성한 금액</td><td></td><td></td><td class="num">' + fmt(x.under) + ' · ' + fmt(x.over) + '</td></tr></tfoot></table></div>' : '') +
-      '<p class="hint">' + (good ? '나머지 ' + good + '개 사업은 배부액과 딱 맞아요. ' : '') + (x.over ? '넘게 편성한 금액은 학교 자체 운영비에서 나가는 돈이에요. 자체 예산으로 더 쓰는 게 아니면 그만큼 감액하세요.' : '') + '</p></div>' +
-      '<div class="card fs-card"><h3>학교 자체 운영비 현황 <small>' + esc(AS) + '·인건비·수익자부담을 뺀 순수 운영비</small></h3>' +
-      '<div class="table-wrap flat"><table class="grid fs"><tbody>' +
-      '<tr><td>쓸 수 있는 돈 <small>일반재원 세입 − ' + esc(AS) + ' 배부액</small></td><td class="num">' + fmt(x.ownRev) + '</td></tr>' +
-      '<tr><td>편성한 돈 <small>' + esc(AS) + '에 연결 안 된 줄</small></td><td class="num">' + fmt(x.freeCur) + '</td></tr>' +
-      (x.over ? '<tr><td>' + esc(AS) + ' 배부액을 넘겨 편성한 돈</td><td class="num">' + fmt(x.over) + '</td></tr>' : '') +
-      '</tbody><tfoot><tr><td>맞춰 보면</td><td class="num">' + act(x.ownRev, x.ownExp) + '</td></tr></tfoot></table></div>' +
-      '<h3 class="mt">작년과 견주기 <small>' + esc(AS) + '에 연결 안 된 줄만</small></h3><div class="table-wrap flat"><table class="grid fs"><tbody>' +
-      '<tr><td>작년</td><td class="num">' + fmt(x.freePrev) + '</td></tr><tr><td>올해</td><td class="num">' + fmt(x.freeCur) + '</td></tr><tr><td>증감</td><td class="num"><b>' + sg(x.freeCur - x.freePrev) + '</b></td></tr>' +
-      x.top.slice(0, 6).map((t) => '<tr class="fs-sub"><td>' + esc(t[0]) + '</td><td class="num">' + sg(t[1]) + '</td></tr>').join('') +
-      (x.top.length > 6 ? '<tr class="fs-sub"><td>그 밖 ' + (x.top.length - 6) + '곳</td><td class="num">' + sg(sum(x.top.slice(6), (t) => t[1])) + '</td></tr>' : '') +
-      '</tbody></table></div></div></div>';
+    const chip = (rev, exp) => (rev === exp ? '<span class="chip ok">' + ICON.check + ' 딱 맞아요</span>' : exp > rev ? '<span class="chip bad">! ' + fmt(exp - rev) + ' 감액 필요</span>' : '<span class="chip bad">! ' + fmt(rev - exp) + ' 증액 필요</span>');
+    const meter = (rev, exp, key) => { const m = Math.max(rev, exp, 1); const lim = Math.max(0, Math.min(100, (rev / m) * 100)); const w = Math.max(0, Math.min(100, (exp / m) * 100));
+      return '<div class="meter" title="세입 ' + won(rev) + ' · 세출 ' + won(exp) + '"><i class="s-' + key + '" style="width:' + Math.min(w, lim) + '%"></i>' + (exp > rev ? '<i class="over" style="left:' + lim + '%;width:' + (w - lim) + '%"></i>' : '') + (exp > rev ? '<u style="left:' + lim + '%"></u>' : '') + '</div>'; };
+    const go = (ids, label) => { dashIds.push({ ids, label }); return ' data-dash-go="' + (dashIds.length - 1) + '" role="button" tabindex="0" title="눌러서 이 줄들만 보기"'; };
+    const nBad = checks.filter((c) => c.lv === 'bad').length; const nWarn = checks.filter((c) => c.lv === 'warn').length;
+    const src = [
+      { k: 'pay', name: '인건비', sub: '인건비 재정결함보조금으로 주는 교직원 보수', rev: x.R.pay, exp: x.G.pay.cur, prev: x.G.pay.prev },
+      { k: 'alloc', name: AS + '비', sub: x.al.length + '개 사업 · 세출은 배부액까지만 셈해요', rev: x.aTot, exp: x.aUsed, prev: null },
+      { k: 'own', name: '학교 자체 운영비', sub: '기본운영비 등 학교가 정해서 쓰는 돈', rev: x.ownRev, exp: x.ownExp, prev: null },
+      { k: 'fee', name: '수익자부담', sub: '학부모가 내는 돈 (급식·체험학습 등)', rev: x.R.fee, exp: x.G.fee.cur, prev: x.G.fee.prev }
+    ];
+    if (x.R.etc || x.G.etc.cur) src.push({ k: 'etc', name: '그 밖의 재원', sub: '', rev: x.R.etc, exp: x.G.etc.cur, prev: x.G.etc.prev });
+    const live = src.filter((c) => c.rev || c.exp);
+    const gaps = live.filter((c) => c.rev !== c.exp).map((c) => '<b>' + esc(c.name) + '</b> ' + (c.exp > c.rev ? fmt(c.exp - c.rev) + ' 감액' : fmt(c.rev - c.exp) + ' 증액'));
+    const d = x.et - x.rt; const dy = x.et - x.prevT;
+    const hero = '<div class="card dash-hero ' + (d ? 'bad' : 'ok') + '"><div class="dh-main"><span class="dh-kicker">' + esc(String(state.year || '')) + ' 본예산 · 세입과 세출 맞추기</span>' +
+      '<h3>' + (d === 0 ? '<span class="dh-ic ok">' + ICON.check + '</span>세입과 세출이 딱 맞아요' : '<span class="dh-ic bad">!</span>세출을 <em>' + won(Math.abs(d)) + '</em> ' + (d > 0 ? '줄여야 맞아요' : '더 편성해야 맞아요')) + '</h3>' +
+      '<p class="dh-why">' + (gaps.length ? '어디서 달라졌나: ' + gaps.join(' · ') : '재원별로도 모두 맞아요.') + '</p></div>' +
+      '<div class="dh-nums"><div><span>세입</span><b>' + fmt(x.rt) + '</b></div><div><span>세출 ' + (state.stage === 'adj' ? '조정' : '요구') + '</span><b>' + fmt(x.et) + '</b></div><div><span>작년 세출보다</span><b>' + (x.prevT ? (dy > 0 ? '+' : dy < 0 ? '−' : '') + fmt(Math.abs(dy)) + ' <small>' + ((dy / x.prevT) * 100).toFixed(1) + '%</small>' : '—') + '</b></div>' +
+      '<a class="dh-todo ' + (nBad ? 'bad' : nWarn ? 'warn' : 'ok') + '" href="#check-card"><span>제출 전에 고칠 것</span><b>' + (nBad ? '오류 ' + nBad + '건' : nWarn ? '확인 ' + nWarn + '건' : '없음') + ' ›</b></a></div>' +
+      '<div class="dh-bar" role="img" aria-label="세출이 어느 재원으로 이루어졌는지">' + live.map((c) => '<i class="s-' + c.k + '" style="flex:' + Math.max(c.exp, x.et * 0.004) + '" title="' + esc(c.name) + ' ' + won(c.exp) + ' (' + (x.et ? ((c.exp / x.et) * 100).toFixed(1) : 0) + '%)"></i>').join('') + '</div></div>';
+    const cards = '<div class="dash-src">' + live.map((c) => '<div class="card src"><div class="src-top"><span class="dot s-' + c.k + '"></span><b>' + esc(c.name) + '</b><span class="pct">' + (x.et ? ((c.exp / x.et) * 100).toFixed(1) : 0) + '%</span></div>' +
+      '<p class="src-sub">' + esc(c.sub) + '</p>' + meter(c.rev, c.exp, c.k) +
+      '<dl><div><dt>세입</dt><dd>' + fmt(c.rev) + '</dd></div><div><dt>세출</dt><dd>' + fmt(c.exp) + '</dd></div></dl>' + chip(c.rev, c.exp) + '</div>').join('') + '</div>' +
+      (x.G.defer.cur ? '<p class="dash-note">목적사업비(교부 예정) ' + won(x.G.defer.cur) + '은 교부되면 성립전예산으로 잡을 돈이라 위 합계에서 빼 두었어요.</p>' : '');
+    // 순수 운영비
+    const P = x.G.pure; const pd = P.cur - P.prev; const pGap = P.cur - x.pureCap; const mx = Math.max(1, ...x.depts.map((t) => Math.max(t.cur, t.prev)));
+    const pure = '<div class="card dash-pure"><h3>순수 운영비 <small>학교 자체 운영비에서 인건비를 뺀 돈</small></h3>' +
+      '<div class="pu-head"><div><span>올해 편성</span><b>' + fmt(P.cur) + '</b></div><div><span>작년</span><b class="soft">' + fmt(P.prev) + '</b></div><div><span>작년보다</span><b>' + delta(pd) + (P.prev ? ' <small>' + (pd > 0 ? '+' : '') + ((pd / P.prev) * 100).toFixed(1) + '%</small>' : '') + '</b></div></div>' +
+      '<div class="pu-eq"><div><span>자체 운영비로 쓸 수 있는 돈</span><b>' + fmt(x.ownRev) + '</b></div><i>−</i><div><span>자체 재원 인건비</span><b>' + fmt(x.G.labor.cur) + '</b></div>' + (x.overOwn ? '<i>−</i><div><span>' + esc(AS) + ' 배부액 넘긴 돈</span><b>' + fmt(x.overOwn) + '</b></div>' : '') + '<i>=</i><div class="res"><span>순수 운영비로 쓸 수 있는 돈</span><b>' + fmt(x.pureCap) + '</b></div>' +
+      '<div class="act">' + (pGap === 0 ? '<span class="chip ok">' + ICON.check + ' 딱 맞아요</span>' : pGap > 0 ? '<span class="chip bad">! ' + fmt(pGap) + ' 감액 필요</span>' : '<span class="chip bad">! ' + fmt(-pGap) + ' 증액 필요</span>') + '</div></div>' +
+      (x.depts.length ? '<h4>부서별 <small>막대 = 올해 · 세로줄 = 작년 · 누르면 그 줄들만 보여요</small></h4><ul class="pu-list">' + x.depts.map((t) => '<li' + go(t.ids, '순수 운영비 · ' + t.name) + '><span class="nm">' + esc(t.name) + '</span><span class="bar2" title="올해 ' + won(t.cur) + ' · 작년 ' + won(t.prev) + '"><i class="s-own" style="width:' + (t.cur / mx) * 100 + '%"></i>' + (t.prev ? '<u style="left:' + (t.prev / mx) * 100 + '%"></u>' : '') + '</span><span class="amt">' + fmt(t.cur) + '</span>' + delta(t.cur - t.prev) + '</li>').join('') + '</ul>' : '<p class="hint">아직 순수 운영비 줄이 없어요.</p>') +
+      (x.subs.length ? '<h4>크게 달라진 세부사업</h4><ul class="pu-list sub">' + x.subs.slice(0, 5).map((t) => '<li' + go(t.ids, t.name) + '><span class="nm">' + esc(t.name) + '</span>' + delta(t.d) + '</li>').join('') + '</ul>' : '') + '</div>';
+    // 통합교부: 배부액과 다른 사업
+    const badA = x.al.filter((a) => a.amt !== a.exp).sort((a, b) => (b.under + b.over) - (a.under + a.over)); const good = x.al.length - badA.length;
+    const alloc = !x.al.length ? '' : '<div class="card dash-alloc"><h3>' + esc(AS) + ' <small>배부 ' + fmt(x.aTot) + ' · 편성 ' + fmt(x.aExp) + '</small></h3>' +
+      '<div class="al-sum"><div><span>배부액보다 덜 편성</span><b class="' + (x.under ? 'bad' : '') + '">' + fmt(x.under) + '</b><small>증액 필요</small></div><div><span>배부액보다 더 편성</span><b class="' + (x.over ? 'warn' : '') + '">' + fmt(x.over) + '</b><small>자체 운영비에서 나가요</small></div><div><span>딱 맞는 사업</span><b>' + good + '<small> / ' + x.al.length + '개</small></b></div></div>' +
+      (badA.length ? '<h4>배부액과 다른 사업 ' + badA.length + '개 <small>누르면 그 사업 줄만 보여요</small></h4><ul class="al-list">' + badA.map((a) => '<li data-alloc-go="' + esc(a.name) + '" role="button" tabindex="0"><span class="nm">' + esc(a.name) + '<small>배부 ' + fmt(a.amt) + ' · 편성 ' + fmt(a.exp) + '</small></span>' + (a.under ? '<span class="chip bad sm">' + fmt(a.under) + ' 증액 필요</span>' : '<span class="chip warn sm">' + fmt(a.over) + ' 넘음</span>') + '</li>').join('') + '</ul>' : '<p class="hint">모든 사업이 배부액과 딱 맞아요.</p>') + '</div>';
+    el.innerHTML = hero + cards; $('#dash-pure').innerHTML = pure; $('#dash-alloc').innerHTML = alloc;
   }
   function renderReview() {
     const rt = revTotal(); const et = expTotal(); const prevT = sum(state.expense, prevB);
     const lim = bizLimit(state.school, guide); const checks = runChecks(); const nBad = checks.filter((c) => c.lv === 'bad').length;
-    $('#kpis').innerHTML = [['세입 합계', fmt(rt)], ['세출 합계 · ' + (state.stage === 'adj' ? '조정' : '요구'), fmt(et)], [rt === et ? '세입·세출이 딱 맞아요' : et > rt ? '세출 감액 필요' : '세출 증액 필요', rt === et ? '0' : fmt(Math.abs(rt - et)), rt === et ? 'ok' : 'bad'], ['전년 대비', prevT ? (((et - prevT) / prevT) * 100).toFixed(1) + '%' : '—'], ['확인 필요', nBad ? '오류 ' + nBad + '건' : '오류 없음', nBad ? 'bad' : 'ok']]
-      .map(([l, v, c]) => '<div class="stat ' + (c || '') + '"><b>' + v + '</b><span>' + l + '</span></div>').join('');
-    renderFundStatus();
+    renderDash(checks);
     const icon = { bad: '!', warn: '!', info: 'i', ok: ICON.check };
     lastChecks = checks;
-    $('#check-list').innerHTML = checks.map((c, i) => { const go = (c.ids && c.ids.length) || c.go;
-      return '<li class="' + c.lv + (go ? ' go' : '') + '"' + (go ? ' data-check="' + i + '" role="button" tabindex="0" title="눌러서 고칠 곳으로 가기"' : '') + '><span class="ci">' + icon[c.lv] + '</span><span class="cm">' + esc(c.msg) + '</span>' + (go ? '<span class="go-arrow">' + (c.ids && c.ids.length ? c.ids.length + '행 보기 ' : '고치러 가기 ') + '›</span>' : '') + '</li>'; }).join('');
+    const nMinor = checks.filter((c) => c.lv === 'ok' || c.lv === 'info').length; const nMajor = checks.length - nMinor;
+    $('#check-title').innerHTML = '제출 전에 고칠 것 <small>' + (nMajor ? nMajor + '건' : '없어요 ✓') + '</small>';
+    $('#check-list').innerHTML = (nMajor ? '' : '<li class="ok"><span class="ci">' + ICON.check + '</span><span class="cm">고칠 것이 없어요.</span></li>') + checks.map((c, i) => [c, i]).sort((p, q) => ({ bad: 0, warn: 1, info: 2, ok: 3 }[p[0].lv] - { bad: 0, warn: 1, info: 2, ok: 3 }[q[0].lv])).map(([c, i], n, arr) => { const go = (c.ids && c.ids.length) || c.go; const minor = c.lv === 'ok' || c.lv === 'info';
+      return (minor && (n === 0 || !(arr[n - 1][0].lv === 'ok' || arr[n - 1][0].lv === 'info')) ? '<li class="more" data-more role="button" tabindex="0">맞게 된 것·참고 ' + nMinor + '개 보기 ▾</li>' : '') + '<li class="' + c.lv + (minor ? ' minor' : '') + (go ? ' go' : '') + '"' + (go ? ' data-check="' + i + '" role="button" tabindex="0" title="눌러서 고칠 곳으로 가기"' : '') + '><span class="ci">' + icon[c.lv] + '</span><span class="cm">' + esc(c.msg) + '</span>' + (go ? '<span class="go-arrow">' + (c.ids && c.ids.length ? c.ids.length + '행 보기 ' : '고치러 가기 ') + '›</span>' : '') + '</li>'; }).join('');
     const pol = guide.programs.map((p) => { const rows = state.expense.filter((e) => (subMeta(e.s) || {}).p === p.name); return { name: p.name, prev: sum(rows, prevB), req: sum(rows, expReq), adj: sum(rows, expAdj) }; });
     const unknown = state.expense.filter((e) => !subMeta(e.s));
     if (unknown.length) pol.push({ name: '(세부사업 미지정)', prev: sum(unknown, prevB), req: sum(unknown, expReq), adj: sum(unknown, expAdj) });
@@ -2133,7 +2151,14 @@
     $('#btn-export-req2').onclick = () => exportRequestForm();
     $('#file-req').addEventListener('change', (e) => { importRequests(Array.from(e.target.files)); e.target.value = ''; });
     $('#btn-rollover').onclick = rollover;
-    $('#check-list').addEventListener('click', (e) => { const li = e.target.closest('[data-check]'); if (li) goCheck(+li.dataset.check); });
+    $('#check-list').addEventListener('click', (e) => { if (e.target.closest('[data-more]')) { $('#check-list').classList.toggle('all'); return; } const li = e.target.closest('[data-check]'); if (li) goCheck(+li.dataset.check); });
+    const allocGo = (n) => { const ids = state.expense.filter((x) => x.onlineId && (x.alloc === n || (Array.isArray(x.allocX) && x.allocX.includes(n)))).map((x) => x.onlineId);
+      if (ids.length) openRows({ ids, label: n }); else { openRows({ view: 'all' }); toast('"' + n + '"은(는) 아직 연결된 줄이 없어요. 전체 화면 아래 통합교부사업 표에서 부서 줄에 연결해 주세요.'); } };
+    const dashGo = (e) => { const a = e.target.closest('[data-alloc-go]'); if (a) { allocGo(a.dataset.allocGo); return true; } const g = e.target.closest('[data-dash-go]'); if (g) { const m = dashIds[+g.dataset.dashGo]; if (m && m.ids.length) openRows({ ids: m.ids, label: m.label }); return true; } return false; };
+    ['#dash-pure', '#dash-alloc'].forEach((q) => { $(q).addEventListener('click', dashGo); $(q).addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-alloc-go],[data-dash-go]')) { e.preventDefault(); dashGo(e); } }); });
+    $('#dash').addEventListener('click', (e) => { const t = e.target.closest('.dh-todo'); if (t) { e.preventDefault(); const c = $('#check-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } dashGo(e); });
+    $('#dash').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-alloc-go],[data-dash-go]')) { e.preventDefault(); dashGo(e); } });
+    window.addEventListener('beforeprint', () => { document.querySelectorAll('#tab-review details').forEach((dt) => { dt.open = true; }); const cl = $('#check-list'); if (cl) cl.classList.add('all'); });
     $('#check-list').addEventListener('keydown', (e) => { const li = e.target.closest('[data-check]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); goCheck(+li.dataset.check); } });
     $('#sum-alloc').addEventListener('click', (e) => {
       const b = e.target.closest('[data-alloc-go]'); if (!b) return; const n = b.dataset.allocGo;

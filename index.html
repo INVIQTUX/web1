@@ -10,7 +10,7 @@
 <script>/* 테마: 화면이 그려지기 전에 정해서 깜빡임 없이 */(function(){try{var t=localStorage.getItem('honam-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();</script>
 <script src="data/firebase-config.js?v=2"></script>
 <script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honam-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
-<link rel="stylesheet" href="css/style.css?v=40">
+<link rel="stylesheet" href="css/style.css?v=41">
 </head>
 <body>
 <div class="app">
@@ -172,14 +172,16 @@
       <button class="btn primary" id="btn-export-xlsx">예산서 엑셀 받기</button>
     </div>
   </div>
-  <div class="stats-row" id="kpis"></div>
-  <div id="fund-status"></div>
-  <div class="two-col">
-    <div class="card"><h3>오류 · 확인 사항</h3><ul class="checks" id="check-list"></ul></div>
-    <div class="card"><h3>업무추진비 한도</h3><div id="biz-limit"></div><h3 class="mt">세입 관별 총괄</h3><div class="table-wrap flat"><table class="grid" id="sum-revenue"></table></div></div>
+  <div id="dash"></div>
+  <div class="two-col wide-left dash-two">
+    <div class="stack"><div id="dash-pure"></div><div class="card" id="check-card"><h3 id="check-title">제출 전에 고칠 것</h3><ul class="checks" id="check-list"></ul></div></div>
+    <div class="stack"><div id="dash-alloc"></div><div class="card"><h3>업무추진비 한도</h3><div id="biz-limit"></div></div></div>
   </div>
-  <div class="card"><h3>정책사업별 세출 총괄</h3><div class="table-wrap flat"><table class="grid" id="sum-policy"></table></div></div>
-  <div class="card"><h3 id="alloc-sum-title">총액배분사업 편성 현황</h3><div class="table-wrap flat"><table class="grid" id="sum-alloc"></table></div></div>
+  <details class="card dash-more"><summary>표로 자세히 보기 <small>세입 관별 · 정책사업별 세출 · <span id="alloc-sum-title">총액배분사업 편성 현황</span></small></summary>
+    <h3 class="mt">세입 관별 총괄</h3><div class="table-wrap flat"><table class="grid" id="sum-revenue"></table></div>
+    <h3 class="mt">정책사업별 세출 총괄</h3><div class="table-wrap flat"><table class="grid" id="sum-policy"></table></div>
+    <h3 class="mt">사업별 편성 현황</h3><div class="table-wrap flat"><table class="grid" id="sum-alloc"></table></div>
+  </details>
 </section>
 
 <!-- 설정 -->
@@ -252,9 +254,9 @@
 <script src="js/fixedcost.js?v=2"></script>
 <script src="js/reqform.js?v=19"></script>
 <script src="data/check-rules.js?v=5"></script>
-<script src="js/version.js?v=101"></script>
+<script src="js/version.js?v=102"></script>
 <script src="js/combo.js?v=1"></script>
-<script src="js/app.js?v=68"></script>
+<script src="js/app.js?v=69"></script>
 <script src="js/req/store.js?v=6"></script>
 <script src="js/gate.js?v=7"></script>
 </body>
