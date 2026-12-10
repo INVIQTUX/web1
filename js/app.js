@@ -1820,7 +1820,7 @@
       const f = { s: x.s, item: x.item, cost: x.cost, basis: x.basis, reqF: x.reqF, dept: x.dept, onlineId: x.id, p: m ? m.p : '', u: m ? m.u : '' };
       if (x.owner) f.owner = x.owner;
       // 세출 탭 3칸 산출식(price·qty·qtyU·cnt·cntU)과 같은 이름으로 넘긴다
-      if (x.alloc) f.alloc = x.alloc;
+      f.alloc = x.alloc || '';   // 요구서에서 연결을 풀면 여기서도 풀려요
       f.allocX = Array.isArray(x.allocX) ? x.allocX : [];
       if (x.price != null) Object.assign(f, { price: x.price, qty: x.qty, qtyU: x.qtyU || '', cnt: x.cnt, cntU: x.cntU || '회' });
       // 요구서에서 새로 만든 줄의 작년 금액은 요구서 값을 따라가요(예전 '전년도 예산 채우기'로 겹쳐 들어간 금액도 이때 바로잡혀요)
