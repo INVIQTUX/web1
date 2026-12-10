@@ -1389,6 +1389,7 @@
     publishPrevCosts();
     const byName = {}; expDepts().forEach((d) => (byName[C.key(d.name)] = d.id));
     const bySrc = {}; st.rows.forEach((r) => { if (r.srcId) bySrc[r.srcId] = r; });
+    const liveIds = new Set(st.rows.filter(live).map((r) => r.id));
     const list = []; const fills = []; let noDept = 0; let need = 0;
     // 작년 행 하나를 요구서 한 줄로: 세부사업·세부항목·산출내역·단가·수량·횟수·단위·원가통계비목까지
     const fromPrev = (e) => {
@@ -1406,6 +1407,8 @@
     };
     expense.forEach((e) => {
       if (allocDone(e) && !bySrc[e.id]) return;   // 이미 연결된 통합교부 사업의 한 줄짜리는 건너뜀
+      // 요구서에서 만들어져 편성 도우미에 비친 줄은 다시 넣지 않아요(넣으면 같은 줄이 두 개가 돼요)
+      if (!bySrc[e.id] && (e.src === 'online' || (e.onlineId && liveIds.has(e.onlineId)))) return;
       const dept = byName[C.key(e.dept)]; if (!dept) { noDept++; return; }
       const o = fromPrev(e);
       const cur = bySrc[e.id];
