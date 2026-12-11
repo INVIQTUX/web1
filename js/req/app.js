@@ -1237,12 +1237,12 @@
     if (!show && tipTr !== tr) return;
     const r0 = st.rows.find((x) => x.id === tr.dataset.id); if (!r0) return hideTip();
     const r = merged(r0); const p = +r.prev || 0; const a = amt(r);
-    if (!p && !r.prevF && !r.adjBy) return hideTip();
+    if (!p && !r.prevF && !r.adjBy && !a) return hideTip();
     let t = $('#prev-tip'); if (!t) { t = document.createElement('div'); t.id = 'prev-tip'; t.className = 'prev-tip'; t.setAttribute('role', 'tooltip'); document.body.appendChild(t); }
     const d = a - p;
-    t.innerHTML = '<span class="k">작년</span><b>' + esc(String(r.prevF || '').replace(/\s*=\s*$/, '') || '산출식 없음') + '</b><span class="eq">= ' + fmt(p) + '원</span>' +
+    t.innerHTML = (!p && !r.prevF ? '<span class="k">작년</span><b>없음(신규)</b><span class="eq"></span>' : '<span class="k">작년</span><b>' + esc(String(r.prevF || '').replace(/\s*=\s*$/, '') || '산출식 없음') + '</b><span class="eq">= ' + fmt(p) + '원</span>') +
       '<span class="k">올해</span><b>' + esc(C.formula(r) || '아직 안 적었어요') + '</b><span class="eq">= ' + fmt(a) + '원</span>' +
-      '<span class="k">증감</span><b class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (!p ? '작년에 없던 줄이에요' : d > 0 ? '▲ ' + fmt(d) + '원 늘었어요' : d < 0 ? '▼ ' + fmt(-d) + '원 줄었어요' : '작년과 같아요') + '</b><span></span>' +
+      '<span class="k">증감</span><b class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (!p ? '<span class="new-amt">신규 +' + fmt(a) + '원</span>' : d > 0 ? '▲ ' + fmt(d) + '원 늘었어요' : d < 0 ? '▼ ' + fmt(-d) + '원 줄었어요' : '작년과 같아요') + '</b><span></span>' +
       (r.adjBy ? '<span class="k">조정</span><b>' + esc(r.adjBy) + ' 님이 고쳤어요</b><span class="eq">처음 ' + fmt(+r.adjFrom || 0) + '원</span>' : '');
     t.hidden = false; tipTr = tr;
     const from = $('td.c-num', tr).getBoundingClientRect(); const to = $('td.c-prev', tr).getBoundingClientRect(); const w = t.offsetWidth; const h = t.offsetHeight;

@@ -1031,3 +1031,4 @@ tr:hover > td > .dgrip { opacity: 1; }
 .rq-grid tfoot .grand-narrow { display: none; margin-left: 10px; font-variant-numeric: tabular-nums; }
 @media (max-width: 1500px) { .rq-grid tfoot .grand-narrow { display: inline; } }
 #toast { cursor: pointer; }
+.prev-tip .new-amt { color: var(--green, #248a3d); } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .prev-tip .new-amt { color: #30d158; } } :root[data-theme="dark"] .prev-tip .new-amt { color: #30d158; }
