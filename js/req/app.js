@@ -497,10 +497,23 @@
   /** 교무 부서 화면 맨 위: 교무실이 쓸 수 있는 돈과 지금 요구 합계 */
   function gyoBar(el, deptId) {
     if (!el) return; const x = gyoShare(); const show = !!x && (!deptId || !isOffice(deptId)); el.hidden = !show; if (!show) return;
-    const res = x.left < 0 ? '<b class="bad-text">' + fmt(-x.left) + '원 감액 필요</b>' : x.left === 0 ? '<b class="ok-text">딱 맞아요 ✓</b>' : '<b>' + fmt(x.left) + '원 남아요</b>';
     const mine = deptId && x.dept[deptId] != null ? '<div class="gy-n"><span>우리 부서</span><b>' + fmt(x.dept[deptId]) + '</b></div>' : '';
-    el.innerHTML = '<div class="gy-n big"><span>교무실이 쓸 수 있는 돈</span><b>' + fmt(x.avail) + '</b></div><i>−</i><div class="gy-n"><span>교무 부서 요구 합계</span><b>' + fmt(x.gyo) + '</b></div><i>=</i><div class="gy-n res"><span>견주면</span>' + res + '</div>' + mine +
-      '<p class="muted small">학교 자체 운영비 ' + fmt(x.rev) + '원에서 행정실 몫 ' + fmt(x.office) + '원(공공요금·시설·용역 등)을 뺀 돈이에요. 교무 부서끼리 이 안에서 나눠요.' + (x.fixed ? ' 통합교부 지정 사업·수익자부담 줄(' + fmt(x.fixed) + '원)은 돈이 정해져 있어 따로 셈해요.' : '') + (x.alloc.n ? ' <b class="bad-text">통합교부 ' + x.alloc.n + '개 사업이 배부액과 달라요</b>(' + [x.alloc.under ? fmt(x.alloc.under) + '원 덜' : '', x.alloc.over ? fmt(x.alloc.over) + '원 더' : ''].filter(Boolean).join(' · ') + ' 편성). 이 차이는 교무실 몫과 상관없이 그 사업 줄에서 배부액에 맞춰 주세요.' : '') + ((st.admin || st.mid) && st.view !== MID ? ' <a href="#mid">부서별로 보기 ›</a>' : '') + '</p>';
+    const AN = (st.config && st.config.allocShort) || '통합교부'; const T = window.AdjEq ? window.AdjEq.term : null;
+    const res = T ? '<div class="adj-eq solo">' + T({ k: 'own', v: x.left, label: '견주면 (학교 자체 운영비)' }) + '</div>' : '<div class="gy-n res"><span>견주면</span><b>' + fmt(x.left) + '</b></div>';
+    const o0 = st.admin ? ownRevSnap() : null; const eqOn = !!(o0 && o0.p && T);
+    el.innerHTML = '<div class="gy-row"><div class="gy-n"><span>학교 자체 운영비</span><b>' + fmt(x.rev) + '</b></div><i>−</i><div class="gy-n"><span>행정실 몫</span><b>' + fmt(x.office) + '</b></div><i>=</i>' +
+      '<div class="gy-n big"><span>교무실이 쓸 수 있는 돈</span><b>' + fmt(x.avail) + '</b></div><i>−</i><div class="gy-n"><span>교무 부서 요구 합계</span><b>' + fmt(x.gyo) + '</b></div><i>=</i>' + res + mine +
+      ((st.admin || st.mid) && st.view !== MID ? '<a class="gy-go" href="#mid">부서별로 보기 ›</a>' : '') + '</div>' +
+      // 통합교부는 교무실 몫과 따로: 배부액과 다른 사업이 있으면 같은 모양 칸으로 한 줄(행정실은 아래 계산식에 같이 나와요)
+      (x.alloc.n && !eqOn ? '<div class="gy-row gy-alloc">' + (T ? '<div class="adj-eq solo">' + T({ k: 'alloc', v: x.alloc.under - x.alloc.over, sub: x.alloc.n + '개 사업 · 덜 ' + fmt(x.alloc.under) + ' · 더 ' + fmt(x.alloc.over) }, { an: AN }) + '</div>' : '') +
+        '<span class="gy-al-t">' + esc(AN) + ' ' + x.alloc.n + '개 사업이 배부액과 달라요. 교무실 몫과는 따로예요.</span>' + (st.admin ? '<button class="btn small" type="button" data-gy-alloc>사업별 보기 ›</button>' : '') + '</div>' : '');
+    // 행정실: 세입·검토·총괄과 똑같은 계산식(통합교부 맞추기 + 학교 자체 운영비 맞추기 = 조정대상). 자체 운영비 칸은 위 '견주면'과 같은 숫자예요
+    const o = o0;
+    if (eqOn) {
+      el.insertAdjacentHTML('beforeend', '<div class="gy-eq">' + window.AdjEq.html(o.p.map((q) => (q.k === 'own' ? { k: 'own', v: x.left } : q.k === 'alloc' ? { k: 'alloc', v: x.alloc.under - x.alloc.over, sub: x.alloc.n ? x.alloc.n + '개 사업 · 덜 ' + fmt(x.alloc.under) + ' · 더 ' + fmt(x.alloc.over) : '' } : q)), { an: AN, total: +o.rt - +o.et, go: { alloc: 'data-gy-alloc', own: (st.admin || st.mid) && st.view !== MID ? 'data-gy-mid' : '' } }) + '</div>');
+    }
+    el.onclick = (e) => { if (e.target.closest('[data-gy-mid]')) { location.hash = '#mid'; return; }
+      if (!e.target.closest('[data-gy-alloc]')) return; location.hash = '#all'; setTimeout(() => { const t = $('#av-alloc'); if (t) { const dt = t.querySelector('details'); if (dt) dt.open = true; t.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, 300); };
   }
   const midIds = () => (gyoShare() ? gyoDepts().map((d) => d.id) : cap().depts || []);
   const midDepts = () => { const c = midIds(); return expDepts().filter((d) => c.includes(d.id) && (st.admin || myDepts().includes(d.id))); };
@@ -706,9 +719,10 @@
   }
   function go(v) { location.hash = v; }
   /** 행정실: 에듀파인 세출예산관리처럼 세입예산 · 세출예산 · 조정대상을 위쪽에 늘 보여요(편성 도우미가 계산한 값) */
+  /** 편성 도우미가 계산해 둔 세입·세출·조정대상 계산식(같은 브라우저). 올해 것이 아니면 null */
+  function ownRevSnap() { let o = null; try { o = JSON.parse(localStorage.getItem(OWNREV_KEY)); } catch (e) { o = null; } return o && +o.y === st.year && o.rt != null && o.et != null ? o : null; }
   function sumBox() {
-    if (!st.admin) return ''; let o = null; try { o = JSON.parse(localStorage.getItem(OWNREV_KEY)); } catch (e) { o = null; }
-    if (!o || +o.y !== st.year || o.rt == null || o.et == null) return ''; const d = +o.rt - +o.et;
+    if (!st.admin) return ''; const o = ownRevSnap(); if (!o) return ''; const d = +o.rt - +o.et;
     return '<span class="rq-sum-top" title="세입예산 − 세출예산. 0이 되어야 해요"><span>세입예산</span><b>' + fmt(o.rt) + '</b><span>세출예산</span><b>' + fmt(o.et) + '</b><span>조정대상</span><b class="' + (d ? 'bad-text' : 'ok-text') + '">' + (d > 0 ? '+' : '') + fmt(d) + '</b></span>';
   }
   function renderTabs() {
@@ -1225,7 +1239,7 @@
     st.diffRows = rows; const x = diffParts(rows); const own = x.P.own.t - x.P.own.p;
     const split = x.P.alloc.n + x.P.fee.n + x.P.labor.n > 0 && x.P.own.n > 0;
     return '<div class="rq-stat diff' + (split ? ' two' : '') + '" role="button" tabindex="0" data-diff title="누르면 어디서 늘고 줄었는지 재원별로 나눠 보여요">' + (split
-      ? '<div class="dm" title="통합교부·수익자부담·인건비 줄을 뺀 순수 운영비가 작년보다 얼마나 달라졌는지예요. 검토·총괄의 순수 운영비와 같은 기준이에요"><span>순수 운영비 작년보다</span><b class="' + udc(own) + '">' + sgn(own) + '</b></div><div class="ds" title="통합교부(교육청이 정해 준 돈)·수익자부담·인건비까지 모두 합친 증감이에요. 눌러서 어디서 달라졌는지 보세요"><span>통합교부 등 포함</span><b class="' + udc(x.d) + '">' + sgn(x.d) + '</b></div>'
+      ? '<div class="dm" title="통합교부·수익자부담·인건비 줄을 뺀 순수 운영비가 작년보다 얼마나 달라졌는지예요. 검토·총괄의 순수 운영비와 같은 기준이에요"><span>순수 운영비 작년보다</span><b class="' + udc(own) + '">' + sgn(own) + '</b></div><div class="ds" title="통합교부(교육청이 정해 준 돈)·수익자부담·인건비까지 모두 합친 증감이에요. 눌러서 어디서 달라졌는지 보세요"><span>통합교부 포함 작년보다</span><b class="' + udc(x.d) + '">' + sgn(x.d) + '</b></div>'
       : '<b><span class="' + udc(x.d) + '">' + sgn(x.d) + '</span></b><span>작년보다 ▾</span>') + '</div>';
   }
   function openDiffPop(btn) {
@@ -1241,7 +1255,15 @@
     setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
   }
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-diff]'); if (b) openDiffPop(b); });
+  const adjGo = () => { const t = $('#av-gyo .gy-eq') || $('#av-gyo'); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); } };
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-adj-go]')) adjGo(); });
+  document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-adj-go]')) { e.preventDefault(); adjGo(); } });
   document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-diff]')) { e.preventDefault(); openDiffPop(e.target); } });
+  /** 부서 현황 카드 줄 끝: 조정대상(세입 − 세출). 누르면 아래 계산식으로 */
+  function adjStat() {
+    const o = st.admin ? ownRevSnap() : null; if (!o) return ''; const d = +o.rt - +o.et;
+    return '<div class="rq-stat adj ' + (d ? 'off' : 'ok') + '" role="button" tabindex="0" data-adj-go title="누르면 어디서 생긴 차이인지 계산식으로 보여요"><b>' + (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d)) + '</b><span>조정대상 (세입 − 세출) ›</span></div>';
+  }
   const stat = (v, l) => '<div class="rq-stat"><b>' + v + '</b><span>' + l + '</span></div>';
 
   // 세부항목·산출내역: 긴 글은 칸 안에서 줄을 바꿔 다 보여요
@@ -1570,7 +1592,7 @@
     const list = expDepts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; });
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0);
     gyoBar($('#av-gyo'));
-    $('#av-stats').innerHTML = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + diffStat(list.reduce((a, x) => a.concat(x.rows), []));
+    $('#av-stats').innerHTML = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + diffStat(list.reduce((a, x) => a.concat(x.rows), [])) + adjStat();
     renderPeople(list); renderAllocs();
     const who2 = (ps) => ps.length ? '<span title="' + esc(ps.map((x) => (x.name || '') + ' ' + x.email).join('\n')) + '">' + esc(ps.slice(0, 2).map((x) => x.name || x.email.split('@')[0]).join(', ')) + (ps.length > 2 ? ' 외 ' + (ps.length - 2) : '') + '</span>' : '<a class="pill need" href="#admin" data-stop="1">미지정</a>';
     $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th>담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
