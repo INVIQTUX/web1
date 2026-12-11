@@ -1567,7 +1567,7 @@
   function renderPeople(list) {
     const el = $('#av-people'); if (!el) return;
     const miss = list.filter((x) => !x.people.length);
-    el.hidden = !miss.length; if (!miss.length) { el.innerHTML = ''; return; } // 다 정했으면 알릴 것이 없어요
+    el.hidden = !miss.length; if (!miss.length) { el.innerHTML = ''; el.className = 'rq-people'; return; } // 다 정했으면 알릴 것이 없어요
     el.className = 'rq-people' + (miss.length ? ' warn' : '');
     el.innerHTML = '<div><b>담당자</b> ' + (list.length - miss.length) + '/' + list.length + '개 부서 지정됨' +
       (miss.length ? ' · <span class="bad-text">아직 없는 부서: ' + miss.map((x) => esc(x.d.name)).join(', ') + '</span>' : '') +

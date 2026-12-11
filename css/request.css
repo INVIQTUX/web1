@@ -967,3 +967,4 @@ tr:hover > td > .dgrip { opacity: 1; }
 .rq-stat.diff.two { flex-direction: row; }
 .gyo-bar .gg.gy-n { align-self: end; }
 .gyo-bar .gy-grid > .gg-op[style*="grid-row:1"] { align-self: end; padding-bottom: 4px; }
+.rq-people[hidden], .rq-seedbar[hidden], .gyo-bar[hidden] { display: none !important; }
