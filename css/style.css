@@ -1218,3 +1218,8 @@ button.hub-head b { font-size: 14px; flex: 1; min-width: 0; }
 .rev-sum .adj-eq { flex: 1 1 100%; padding-top: 10px; border-top: 1px solid var(--line, rgba(128,128,128,.18)); }
 .dash-hero .adj-eq { margin-top: 12px; }
 .rev-sum > .adj-eq { align-items: stretch; gap: 8px; }
+/* 학교 돈 보탬(통합교부에 학교 자체 운영비를 일부러 보탠 사업): 자체 운영비와 같은 파랑 */
+.chip.mix, .pill.mix { background: color-mix(in srgb, var(--s-own) 14%, transparent); color: var(--s-own); }
+.al-sum:has(.mix) { grid-template-columns: repeat(4, 1fr); }
+.al-sum .mix b { color: var(--s-own); }
+.al-list li [data-mix] { margin-left: 6px; white-space: nowrap; }

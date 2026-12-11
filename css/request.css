@@ -917,3 +917,15 @@ tr:hover > td > .dgrip { opacity: 1; }
 :root[data-theme="dark"] .rq-grid tr.item-sum i.sig, :root[data-theme="dark"] .rq-grid tr.item-sum i.sub-tag { color: #ffb340; }
 /* 맨 아래 붙어 다니는 전체 합계: 표 줄과 섞이지 않게 위 그림자·굵은 선 */
 .rq-grid tfoot tr.grand td { background: color-mix(in srgb, var(--blue) 14%, var(--card)); border-top: 2px solid var(--blue); box-shadow: 0 -6px 10px -6px rgba(0,0,0,.35); font-weight: 700; }
+/* 부서 현황 카드 줄: 통합교부 카드(초록) — 교무실 몫과 따로 */
+.rq-stat.al-card { justify-content: center; gap: 2px; padding: 5px 16px; box-shadow: var(--shadow), inset 4px 0 0 var(--s-alloc); }
+.rq-stat.al-card[role="button"] { cursor: pointer; }
+.rq-stat.al-card[role="button"]:hover { box-shadow: var(--shadow), inset 4px 0 0 var(--s-alloc), 0 0 0 1.5px var(--s-alloc); }
+.rq-stat.al-card .al-top { display: flex; align-items: baseline; gap: 8px; }
+.rq-stat.al-card .al-k { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--text); }
+.rq-stat.al-card .al-k i { width: 8px; height: 8px; border-radius: 50%; background: var(--s-alloc); }
+.rq-stat.al-card .al-top b { font-size: 19px; font-weight: 700; color: var(--s-alloc); }
+.rq-stat.al-card.ok .al-top b { color: var(--text-2); }
+.rq-stat.al-card .al-top em { font-style: normal; font-size: 11.5px; color: var(--text-2); }
+.rq-stat.al-card .al-sub { font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.rq-stat.al-card .al-sub b { font-size: 11px; color: var(--text); font-weight: 700; }

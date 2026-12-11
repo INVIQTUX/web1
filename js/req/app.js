@@ -62,7 +62,7 @@
   const statusOf = (id) => (st.status[id] && st.status[id].state) || 'draft';
   const prevCosts = () => (st.config && st.config.prevCosts) || [];
   /* 통합교부사업비: 사업마다 교육청이 정해 준 돈(배부액). 줄에 alloc(사업 이름)을 달아 두면 소계 옆에서 배부액과 맞는지 보여요 */
-  const allocList = () => { const c = st.config && st.config.allocs; if (c && c.length) return c; const a = st.admin && adminState(); if (a && a.allocs && a.allocs.length) return a.allocs.map((x) => ({ n: x.name, a: +x.amount || 0 })); const d = st.year >= 2027 && window.SCHOOL_DEFAULT && window.SCHOOL_DEFAULT.allocs; return (d || []).map((x) => ({ n: x.name, a: +x.amount || 0 })); };
+  const allocList = () => { const c = st.config && st.config.allocs; if (c && c.length) return c; const a = st.admin && adminState(); if (a && a.allocs && a.allocs.length) return a.allocs.map((x) => (x.mix ? { n: x.name, a: +x.amount || 0, m: 1 } : { n: x.name, a: +x.amount || 0 })); const d = st.year >= 2027 && window.SCHOOL_DEFAULT && window.SCHOOL_DEFAULT.allocs; return (d || []).map((x) => ({ n: x.name, a: +x.amount || 0 })); };
   const allocOf = (name) => allocList().find((x) => x.n === name);
   /** 줄에 달린 사업들: alloc(첫 사업) + allocX(같은 줄에 함께 연결한 사업들) */
   const rowAllocs = (r) => [r.alloc].concat(Array.isArray(r.allocX) ? r.allocX : []).filter(Boolean);
@@ -92,7 +92,7 @@
   }
   function publishAllocs() {
     const a = adminState(); if (!st.admin || !st.config || !a || !a.allocs || !a.allocs.length || +a.year !== st.year) return;
-    const t = a.allocs.map((x) => ({ n: x.name, a: +x.amount || 0 })); const sig = JSON.stringify(t);
+    const t = a.allocs.map((x) => (x.mix ? { n: x.name, a: +x.amount || 0, m: 1 } : { n: x.name, a: +x.amount || 0 })); const sig = JSON.stringify(t);
     if (JSON.stringify(st.config.allocs || []) !== sig) store.saveConfig(st.year, { allocs: t }).catch(() => {});
   }
   /** 배부액과 편성액 비교 글 */
@@ -150,7 +150,7 @@
       '<p class="hint small">사업마다 쓸 부서·세부항목을 골라 <b>연결</b>하거나 <b>새 줄</b>로 넣어요.' + (sure.length ? ' <button class="btn small primary" data-alloc-all>추천이 확실한 ' + sure.length + '개 한꺼번에 연결</button>' : '') + '</p>' +
       '<div class="table-wrap flat"><table class="grid rq-alloc"><thead><tr><th>사업</th><th class="num">배부액</th><th>어디에</th><th class="num">적은 금액</th><th>상태</th><th></th></tr></thead><tbody>' +
       list.map((x, i) => { const d = (x.linked.length ? x.budget : x.a.a) - x.used;
-        if (x.linked.length) return '<tr class="on"><td>' + esc(x.a.n) + '</td><td class="num">' + fmt(x.a.a) + '</td><td>' + x.places.map((w) => '<a href="#' + w.dept + '">' + esc(w.t) + '</a> <span class="muted small">' + w.n + '줄</span>').join('<br>') + (x.mates.length ? '<br><span class="muted small" title="같은 줄을 함께 쓰는 사업이에요. 배부액을 합쳐서(' + fmt(x.budget) + '원) 견줘요">함께 견주는 사업: ' + esc(x.mates.join(', ')) + ' · 합쳐서 ' + fmt(x.budget) + '원</span>' : '') + '</td><td class="num">' + fmt(x.used) + '</td><td>' + (d === 0 ? '<span class="pill ok">맞음</span>' : d > 0 ? '<span class="pill warn">' + fmt(d) + '원 증액 필요</span>' : '<span class="pill warn">' + fmt(-d) + '원 감액 필요</span>') + '</td><td><button class="btn small ghost" data-alloc-off="' + i + '">연결 풀기</button></td></tr>';
+        if (x.linked.length) return '<tr class="on"><td>' + esc(x.a.n) + '</td><td class="num">' + fmt(x.a.a) + '</td><td>' + x.places.map((w) => '<a href="#' + w.dept + '">' + esc(w.t) + '</a> <span class="muted small">' + w.n + '줄</span>').join('<br>') + (x.mates.length ? '<br><span class="muted small" title="같은 줄을 함께 쓰는 사업이에요. 배부액을 합쳐서(' + fmt(x.budget) + '원) 견줘요">함께 견주는 사업: ' + esc(x.mates.join(', ')) + ' · 합쳐서 ' + fmt(x.budget) + '원</span>' : '') + '</td><td class="num">' + fmt(x.used) + '</td><td>' + (d === 0 ? '<span class="pill ok">맞음</span>' : d > 0 ? '<span class="pill warn">' + fmt(d) + '원 증액 필요</span>' : x.mates.concat([x.a.n]).some((n) => (allocOf(n) || {}).m) ? '<span class="pill mix" title="배부액을 넘긴 돈은 학교 자체 운영비로 셈해요">학교 돈 보탬 ' + fmt(-d) + '원</span>' + (EMBED ? ' <button class="link small" data-alloc-mix="' + esc(x.a.n) + '" data-on="0">되돌리기</button>' : '') : '<span class="pill warn">' + fmt(-d) + '원 감액 필요</span>' + (EMBED ? ' <button class="link small" data-alloc-mix="' + esc(x.a.n) + '" data-on="1" title="일부러 학교 돈을 보태 쓰는 사업이면 눌러요. 넘는 돈을 학교 자체 운영비로 셈해요">학교 돈 보탬이에요</button>' : '')) + '</td><td><button class="btn small ghost" data-alloc-off="' + i + '">연결 풀기</button></td></tr>';
         const opts = (x.cand.length ? '<optgroup label="추천: 작년 줄에 연결">' + x.cand.map((c, j) => '<option value="g:' + esc(c.g.id) + '"' + (j === 0 && c.sc >= 0.5 ? ' selected' : '') + '>' + esc(c.g.deptName + ' › ' + c.g.s + ' › ' + c.g.item) + ' (' + c.g.rows.length + '줄)</option>').join('') + '</optgroup>' : '') +
           '<optgroup label="새 줄로 넣기">' + expDepts().map((dd) => '<option value="d:' + dd.id + '"' + (x.lump[0] && x.lump[0].dept === dd.id && !(x.cand[0] && x.cand[0].sc >= 0.5) ? ' selected' : '') + '>' + esc(dd.name) + '에 새 줄</option>').join('') + '</optgroup>' +
           expDepts().map((dd) => { const gs = x.groups.filter((g) => g.dept === dd.id); return gs.length ? '<optgroup label="' + esc(dd.name) + '의 세부항목에 연결">' + gs.map((g) => '<option value="g:' + esc(g.id) + '">' + esc(g.s + ' › ' + g.item) + '</option>').join('') + '</optgroup>' : ''; }).join('');
@@ -206,6 +206,7 @@
   function bindAllocs() {
     const el = $('#av-alloc'); if (!el) return;
     el.addEventListener('click', async (e) => {
+      const mx = e.target.closest('[data-alloc-mix]'); if (mx) { const x = allocState().find((q) => q.a.n === mx.dataset.allocMix); tellParent({ rq: 'alloc-mix', ns: x ? [x.a.n].concat(x.mates) : [mx.dataset.allocMix], on: mx.dataset.on === '1' }); return; }
       const go = e.target.closest('[data-alloc-go]'); const off = e.target.closest('[data-alloc-off]'); const all = e.target.closest('[data-alloc-all]');
       if (!go && !off && !all) return;
       const list = allocState();
@@ -483,16 +484,23 @@
   const gyoDepts = () => expDepts().filter((d) => !isOffice(d.id));
   /** 줄이 어느 돈에서 나가나: own(학교 자체 운영비) · alloc(통합교부 지정) · fee(수익자부담) · pay(인건비 보조금) · ''(목적사업비 교부 예정) */
   const ownKind = (r) => (deferred(r) ? '' : rowAllocs(r).length ? 'alloc' : feeOf(r) ? 'fee' : payOf(r) ? 'pay' : 'own');
+  /** 통합교부 묶음별로 배부액과 편성액을 견줘요. 학교 돈 보탬(행정실 표시)으로 넘긴 돈은 따로(mix) */
+  function allocSummary() {
+    const x = { n: 0, under: 0, over: 0, budget: 0, used: 0, mixN: 0, mix: 0, all: 0 }; const seen = new Set();
+    allocList().forEach((al) => { const pl = allocPool(al.n); const key = pl.names.slice().sort().join('|'); if (seen.has(key)) return; seen.add(key);
+      x.all++; x.budget += pl.budget; x.used += pl.used; const d = pl.budget - pl.used; if (!d) return;
+      if (d < 0 && pl.names.some((n) => (allocOf(n) || {}).m)) { x.mixN++; x.mix -= d; return; }
+      x.n++; if (d > 0) x.under += d; else x.over -= d; });
+    return x;
+  }
   function gyoShare() {
     const R0 = st.config && st.config.ownRev; if (R0 == null || !+R0) return null;
     const x = { rev: +R0, office: 0, gyo: 0, fixed: 0, dept: {} };
     // 통합교부는 배부액대로 편성된다고 보고 교무실 몫과 완전히 따로 셈해요. 배부액과 다른 사업은 따로 알려요(그 부서 화면에서 맞추기)
     st.rows.forEach((r) => { if (!live(r) || r.dept === REV) return; const k = ownKind(r); if (!k) return; const a = amtB(r); const off = isOffice(r.dept);
       if (k === 'own') { if (off) x.office += a; else { x.gyo += a; x.dept[r.dept] = (x.dept[r.dept] || 0) + a; } } else if (!off && k !== 'pay') x.fixed += a; });
-    x.alloc = { n: 0, under: 0, over: 0 }; const seen = new Set();
-    allocList().forEach((al) => { const pl = allocPool(al.n); const key = pl.names.slice().sort().join('|'); if (seen.has(key)) return; seen.add(key);
-      const d = pl.budget - pl.used; if (d) { x.alloc.n++; if (d > 0) x.alloc.under += d; else x.alloc.over -= d; } });
-    x.avail = x.rev - x.office; x.left = x.avail - x.gyo; return x;
+    // 학교 돈 보탬(행정실이 표시한 사업): 배부액을 넘긴 돈은 그 줄이 있는 쪽(행정실/교무실) 몫에서 빼요
+    x.alloc = allocSummary(); x.mix = x.alloc.mix; x.avail = x.rev - x.office - x.mix; x.left = x.avail - x.gyo; return x;
   }
   /** 교무 부서 화면 맨 위: 교무실이 쓸 수 있는 돈과 지금 요구 합계 */
   function gyoBar(el, deptId) {
@@ -501,16 +509,14 @@
     const AN = (st.config && st.config.allocShort) || '통합교부'; const T = window.AdjEq ? window.AdjEq.term : null;
     const res = T ? '<div class="adj-eq solo">' + T({ k: 'own', v: x.left, label: '견주면 (학교 자체 운영비)' }) + '</div>' : '<div class="gy-n res"><span>견주면</span><b>' + fmt(x.left) + '</b></div>';
     const o0 = st.admin ? ownRevSnap() : null; const eqOn = !!(o0 && o0.p && T);
-    el.innerHTML = '<div class="gy-row"><div class="gy-n"><span>학교 자체 운영비</span><b>' + fmt(x.rev) + '</b></div><i>−</i><div class="gy-n"><span>행정실 몫</span><b>' + fmt(x.office) + '</b></div><i>=</i>' +
+    el.innerHTML = '<div class="gy-row"><div class="gy-n"><span>학교 자체 운영비</span><b>' + fmt(x.rev) + '</b></div><i>−</i><div class="gy-n"><span>행정실 몫</span><b>' + fmt(x.office) + '</b></div>' + (x.mix ? '<i>−</i><div class="gy-n"><span>' + esc(AN) + '에 학교 돈 보탬</span><b>' + fmt(x.mix) + '</b></div>' : '') + '<i>=</i>' +
       '<div class="gy-n big"><span>교무실이 쓸 수 있는 돈</span><b>' + fmt(x.avail) + '</b></div><i>−</i><div class="gy-n"><span>교무 부서 요구 합계</span><b>' + fmt(x.gyo) + '</b></div><i>=</i>' + res + mine +
       ((st.admin || st.mid) && st.view !== MID ? '<a class="gy-go" href="#mid">부서별로 보기 ›</a>' : '') + '</div>' +
-      // 통합교부는 교무실 몫과 따로: 배부액과 다른 사업이 있으면 같은 모양 칸으로 한 줄(행정실은 아래 계산식에 같이 나와요)
-      (x.alloc.n && !eqOn ? '<div class="gy-row gy-alloc">' + (T ? '<div class="adj-eq solo">' + T({ k: 'alloc', v: x.alloc.under - x.alloc.over, sub: x.alloc.n + '개 사업 · 덜 ' + fmt(x.alloc.under) + ' · 더 ' + fmt(x.alloc.over) }, { an: AN }) + '</div>' : '') +
-        '<span class="gy-al-t">' + esc(AN) + ' ' + x.alloc.n + '개 사업이 배부액과 달라요. 교무실 몫과는 따로예요.</span>' + (st.admin ? '<button class="btn small" type="button" data-gy-alloc>사업별 보기 ›</button>' : '') + '</div>' : '');
+      '';
     // 행정실: 세입·검토·총괄과 똑같은 계산식(통합교부 맞추기 + 학교 자체 운영비 맞추기 = 조정대상). 자체 운영비 칸은 위 '견주면'과 같은 숫자예요
     const o = o0;
     if (eqOn) {
-      el.insertAdjacentHTML('beforeend', '<div class="gy-eq">' + window.AdjEq.html(o.p.map((q) => (q.k === 'own' ? { k: 'own', v: x.left } : q.k === 'alloc' ? { k: 'alloc', v: x.alloc.under - x.alloc.over, sub: x.alloc.n ? x.alloc.n + '개 사업 · 덜 ' + fmt(x.alloc.under) + ' · 더 ' + fmt(x.alloc.over) : '' } : q)), { an: AN, total: +o.rt - +o.et, go: { alloc: 'data-gy-alloc', own: (st.admin || st.mid) && st.view !== MID ? 'data-gy-mid' : '' } }) + '</div>');
+      el.insertAdjacentHTML('beforeend', '<div class="gy-eq">' + window.AdjEq.html(o.p.map((q) => (q.k === 'own' ? { k: 'own', v: x.left, sub: x.mix ? AN + '에 학교 돈 보탬 ' + fmt(x.mix) + ' 포함' : '' } : q.k === 'alloc' ? { k: 'alloc', v: x.alloc.under - x.alloc.over, sub: x.alloc.n ? x.alloc.n + '개 사업 · 덜 ' + fmt(x.alloc.under) + ' · 더 ' + fmt(x.alloc.over) : '' } : q)), { an: AN, total: +o.rt - +o.et, go: { alloc: 'data-gy-alloc', own: (st.admin || st.mid) && st.view !== MID ? 'data-gy-mid' : '' } }) + '</div>');
     }
     el.onclick = (e) => { if (e.target.closest('[data-gy-mid]')) { location.hash = '#mid'; return; }
       if (!e.target.closest('[data-gy-alloc]')) return; location.hash = '#all'; setTimeout(() => { const t = $('#av-alloc'); if (t) { const dt = t.querySelector('details'); if (dt) dt.open = true; t.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, 300); };
@@ -1256,10 +1262,19 @@
   }
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-diff]'); if (b) openDiffPop(b); });
   const adjGo = () => { const t = $('#av-gyo .gy-eq') || $('#av-gyo'); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); } };
-  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-adj-go]')) adjGo(); });
-  document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-adj-go]')) { e.preventDefault(); adjGo(); } });
+  const alGo = () => { const t = $('#av-alloc'); if (!t) return; t.hidden = false; const dt = t.querySelector('details'); if (dt) dt.open = true; t.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  document.addEventListener('click', (e) => { if (!e.target.closest) return; if (e.target.closest('[data-adj-go]')) adjGo(); if (e.target.closest('[data-al-go]')) alGo(); });
+  document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-adj-go],[data-al-go]')) { e.preventDefault(); if (e.target.matches('[data-al-go]')) alGo(); else adjGo(); } });
   document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-diff]')) { e.preventDefault(); openDiffPop(e.target); } });
   /** 부서 현황 카드 줄 끝: 조정대상(세입 − 세출). 누르면 아래 계산식으로 */
+  /** 부서 현황 카드 줄: 통합교부는 교무실 몫과 따로 — 배부 · 편성 · 맞추기(+ 증액 / − 감액) */
+  function allocStat() {
+    if (!allocList().length) return ''; const x = allocSummary(); const AN = (st.config && st.config.allocShort) || '통합교부'; const v = x.under - x.over;
+    const sg = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n));
+    return '<div class="rq-stat al-card' + (v ? '' : ' ok') + '"' + (st.admin ? ' role="button" tabindex="0" data-al-go title="누르면 사업별로 보여요"' : '') + '>' +
+      '<div class="al-top"><span class="al-k"><i></i>' + esc(AN) + ' 맞추기</span><b>' + sg(v) + '</b><em>' + (v > 0 ? '증액 필요' : v < 0 ? '감액 필요' : '딱 맞아요 ✓') + '</em></div>' +
+      '<div class="al-sub">배부 ' + fmt(x.budget) + ' · 편성 ' + fmt(x.used) + (x.n ? ' · <b>' + x.n + '개 사업 다름' + (st.admin ? ' ›' : '') + '</b>' : '') + (x.mix ? ' · 학교 돈 보탬 ' + fmt(x.mix) : '') + '</div></div>';
+  }
   function adjStat() {
     const o = st.admin ? ownRevSnap() : null; if (!o) return ''; const d = +o.rt - +o.et;
     return '<div class="rq-stat adj ' + (d ? 'off' : 'ok') + '" role="button" tabindex="0" data-adj-go title="누르면 어디서 생긴 차이인지 계산식으로 보여요"><b>' + (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d)) + '</b><span>조정대상 (세입 − 세출) ›</span></div>';
@@ -1549,10 +1564,11 @@
   function renderPeople(list) {
     const el = $('#av-people'); if (!el) return;
     const miss = list.filter((x) => !x.people.length);
+    el.hidden = !miss.length; if (!miss.length) { el.innerHTML = ''; return; } // 다 정했으면 알릴 것이 없어요
     el.className = 'rq-people' + (miss.length ? ' warn' : '');
     el.innerHTML = '<div><b>담당자</b> ' + (list.length - miss.length) + '/' + list.length + '개 부서 지정됨' +
       (miss.length ? ' · <span class="bad-text">아직 없는 부서: ' + miss.map((x) => esc(x.d.name)).join(', ') + '</span>' : '') +
-      '<div class="muted small">담당자만 그 부서 요구서를 쓸 수 있어요. </div></div>' +
+      '</div>' +
       '<div class="actions">' + (miss.length ? '<a class="btn small primary" href="#admin">관리에서 정하기</a>' : '') +
       '</div>';
   }
@@ -1592,7 +1608,7 @@
     const list = expDepts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; });
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0);
     gyoBar($('#av-gyo'));
-    $('#av-stats').innerHTML = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + diffStat(list.reduce((a, x) => a.concat(x.rows), [])) + adjStat();
+    $('#av-stats').innerHTML = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + diffStat(list.reduce((a, x) => a.concat(x.rows), [])) + allocStat() + adjStat();
     renderPeople(list); renderAllocs();
     const who2 = (ps) => ps.length ? '<span title="' + esc(ps.map((x) => (x.name || '') + ' ' + x.email).join('\n')) + '">' + esc(ps.slice(0, 2).map((x) => x.name || x.email.split('@')[0]).join(', ')) + (ps.length > 2 ? ' 외 ' + (ps.length - 2) : '') + '</span>' : '<a class="pill need" href="#admin" data-stop="1">미지정</a>';
     $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th>담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
@@ -2158,7 +2174,7 @@
     $('#av-seed').onclick = () => seedFromAdmin(false);
     $('#av-seedbar').addEventListener('click', (e) => { const h = e.target.closest('[data-seed-hide]'); if (h) { st.seedHide = +h.dataset.seedHide; renderSeedBar(); return; } if (e.target.closest('[data-seed]')) seedFromAdmin(false); });
     // 편성 도우미에서 작년 자료가 바뀌면 안내 막대도 다시
-    window.addEventListener('storage', (e) => { if (e.key === OWNREV_KEY && st.admin) { publishOwnRev(); renderTabs(); } if (e.key === ADMIN_KEY && st.admin) publishDefer(); if (e.key === ADMIN_KEY && st.admin && st.view === 'all') renderSeedBar(); });
+    window.addEventListener('storage', (e) => { if (e.key === OWNREV_KEY && st.admin) { publishOwnRev(); renderTabs(); } if (e.key === ADMIN_KEY && st.admin) { publishDefer(); publishAllocs(); } if (e.key === ADMIN_KEY && st.admin && st.view === 'all') renderSeedBar(); });
     $('#av-people').addEventListener('click', (e) => {
       const b = e.target.closest('[data-pp]'); if (!b) return;
       const t = peopleTable();
