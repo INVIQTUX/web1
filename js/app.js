@@ -2259,7 +2259,7 @@
     $('#btn-theme').addEventListener('click', () => { let m = 'system'; try { m = localStorage.getItem('honam-theme') || 'system'; } catch (er) { /* 무시 */ } const nx = { system: 'light', light: 'dark', dark: 'system' }[m] || 'light'; applyTheme(nx); toast('화면 테마: ' + { light: '라이트', dark: '다크', system: '시스템 설정 따라가기' }[nx]); });
     $('#size-seg').addEventListener('click', (e) => { const b = e.target.closest('[data-size]'); if (!b) return; try { localStorage.setItem('budget-ui-size', b.dataset.size); } catch (er) { /* 무시 */ } window.applyUiSize && window.applyUiSize(); sizeSegOn(); });
   }
-  function sizeSegOn() { let v = 'auto'; try { v = localStorage.getItem('budget-ui-size') || 'auto'; } catch (e) { /* 무시 */ } $$('#size-seg button').forEach((b) => { const on = b.dataset.size === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); }
+  function sizeSegOn() { let v = '1'; try { v = localStorage.getItem('budget-ui-size') || '1'; if (v === 'auto') v = '1'; } catch (e) { /* 무시 */ } $$('#size-seg button').forEach((b) => { const on = b.dataset.size === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); }
 
   /* ================= 처음 설정(다른 학교용) =================
    * 학교를 고르면 교육청 현황표(전북 사립중)의 학급·학생·기본운영비·통합교부사업비가 그대로 들어가요.
