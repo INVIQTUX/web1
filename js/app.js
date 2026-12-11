@@ -203,6 +203,12 @@
     state.savedAt = new Date().toISOString();
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     dirty = false;
+    pubOwnRev();
+  }
+  /** 학교 자체 운영비 세입(일반재원 세입 − 통합교부 배부액)을 예산요구서에 알려요 → 교무실 몫 = 이 돈 − 행정실 몫 */
+  function pubOwnRev() {
+    try { if (!state.revenue || !state.revenue.length) return; const v = Math.round(dashData().ownRev); const s = JSON.stringify({ y: +state.year, v, rt: revTotal(), et: expTotal() });
+      if (localStorage.getItem('honam-own-rev') !== s) localStorage.setItem('honam-own-rev', s); } catch (e) { /* 무시 */ }
   }
   /** 다른 탭(창)이 더 새로 저장했으면 그 값을 받아들인다. 이 탭의 예전 화면이 새 값을 덮어쓰지 않게 하려는 것 */
   function adoptNewer(raw, quiet) {
@@ -2505,4 +2511,5 @@
   }
   window.__app = { get state() { return state; }, runChecks, boResult, revTotal, expTotal, deptStats, progress };
   init();
+  pubOwnRev();
 })();
