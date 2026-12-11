@@ -914,7 +914,8 @@
   /* ================= 행정실 도구: 자료 올리기 =================
    * 에듀파인에서 받는 파일을 칸마다 하나씩 올려요. 칸마다 무엇을, 어디서 받는지 적어 두고
    * 올린 뒤에는 한 줄 상태만 보여 줘요(자세한 건 '자세히'를 눌러야 보여요). */
-  let hubInfo = { cat: null, heads: null };
+  // 세부항목 목록·부서장은 요구서 화면이 다 열린 뒤에 알려 줘요. 그 전에는 지난번에 받은 값으로 그려서 '남은 칸' 숫자가 잠깐 튀지 않게
+  let hubInfo = (() => { try { return JSON.parse(localStorage.getItem('honam-hub-info') || 'null') || { cat: null, heads: null }; } catch (er) { return { cat: null, heads: null }; } })();
   const hubOpen = new Set();
   /** 온라인 요구서 쪽 자료(세부사업 목록·업무분장표)는 파일을 요구서로 넘겨 저장해요. 화면은 그대로 */
   async function hubSend(kind, file) {
@@ -2573,7 +2574,7 @@
       }
       if (e.data.rq === 'view') { document.querySelectorAll('[data-req-go]').forEach((b) => b.classList.toggle('on', b.dataset.reqGo === e.data.v)); ['req-go-n', 'tool-admin-n'].forEach((id) => { const bn = document.getElementById(id); if (bn) { bn.hidden = !e.data.n; bn.textContent = e.data.n || ''; bn.title = '승인을 기다리는 로그인 요청 ' + (e.data.n || 0) + '건'; } }); }
       if (e.data.rq === 'ready') { const f0 = document.getElementById('req-frame'); if (f0) f0.dataset.ready = '1'; hubAsk(); }
-      if (e.data.rq === 'hub-state') { hubInfo = { cat: e.data.cat || null, heads: Array.isArray(e.data.heads) ? e.data.heads : null }; if (curTab === 'progress') renderPrevCard(); }
+      if (e.data.rq === 'hub-state') { hubInfo = { cat: e.data.cat || null, heads: Array.isArray(e.data.heads) ? e.data.heads : null }; try { localStorage.setItem('honam-hub-info', JSON.stringify(hubInfo)); } catch (er) { /* 무시 */ } if (curTab === 'progress') renderPrevCard(); }
       if (e.data.rq === 'fill-done') toast('행정실 요구서 ' + e.data.n + '줄을 이 산출식으로 바꿨어요. 되돌리려면 예산요구서 탭에서 되돌리기를 누르세요.');
       if (e.data.rq === 'cap-done') toast('교감선생님 조정 화면의 가용 예산을 ' + fmt(e.data.amount) + '원으로 정했어요.' + (e.data.prev ? ' (전에는 ' + fmt(e.data.prev) + '원)' : ''));
       if (e.data.rq === 'show-prev') { showTab('progress'); $('#prework').classList.remove('folded'); const c = $('#hub-prev'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); } }
