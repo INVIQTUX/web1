@@ -890,7 +890,7 @@
     const keyed = rows.map((r, i) => {
       const ik = itemKey(r); const gk = ik === '' ? '#' + i : ik;
       let g = gi.get(gk); if (!g) gi.set(gk, (g = { i: gi.size, c: new Map() }));
-      const ck = ik !== '' && r.cost ? r.cost : '#' + i;
+      const ck = '#' + i; // 같은 세부항목 안에서는 사람이 정한 순서 그대로(비목끼리 강제로 모으지 않아요)
       if (!g.c.has(ck)) g.c.set(ck, g.c.size);
       return [g.i, g.c.get(ck), i, r];
     });
