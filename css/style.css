@@ -1133,10 +1133,20 @@ main:has(#tab-progress.active), main:has(#tab-tools.active), main:has(#tab-setti
 .tab-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 2px; border-radius: 9px; background: var(--blue-soft); color: var(--blue); font-size: 11px; font-weight: 700; font-style: normal; line-height: 1; }
 .tab-count[hidden] { display: none; }
 /* 사전 작업 '파일 올리기' 팝업: 받는 곳 1·2·3 → 끌어놓기 */
-.hp-card { max-width: 620px; }
+.hp-card { max-width: 900px; width: 100%; } .hp-card .wiz-body { max-height: calc(100vh - 160px); overflow: auto; }
 .hp-steps { margin: 0 0 12px; padding-left: 22px; display: grid; gap: 8px; font-size: 14px; line-height: 1.55; }
 .hp-steps .pill { font-size: 11px; vertical-align: 1px; }
-.hp-shot { border: 1px dashed var(--line-2); border-radius: 12px; padding: 22px; text-align: center; color: var(--text-3); font-size: 12.5px; margin-bottom: 12px; }
+.hp-shot { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 12px; }
+.hp-shot[hidden] { display: none; }
+.hp-shot img { min-width: 0; max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+.hp-shot img:first-child:not(:last-child) { width: 150px; }
+.hp-shot img:last-child { width: 100%; }
 .hp-warn { margin: 10px 0 6px; padding: 8px 12px; border-radius: 10px; background: var(--orange-soft); color: var(--text); font-size: 13px; }
 #hp-msg .btn { margin-top: 4px; }
 .hub-file .pill { font-size: 10.5px; padding: 1px 6px; margin-left: 2px; }
+.hub-ok { display: inline-flex; align-items: center; gap: 3px; color: var(--green); font-weight: 600; }
+.hub-ok svg { width: 13px; height: 13px; }
+.hub-grid.mini .hub-head { cursor: default; }
+.hub-grid.mini .hub-head:hover b { color: inherit; }
+.hub-grid.mini .hub-slot.s-done:not(.open) .hub-acts { display: flex; }
+.hub-grid.mini .hub-slot.s-done .hub-acts .btn { padding: 3px 10px; font-size: 12px; }

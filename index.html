@@ -11,7 +11,7 @@
 <script src="data/firebase-config.js?v=3"></script>
 <script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honam-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
 <script>/* 글자 크기: 기본은 보통(1배). 행정실 도구 › 글자 크기에서 원할 때만 키워요(2026-12-11 사용자: 자동 확대는 너무 큼) */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'1',z=+v||1;document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
-<link rel="stylesheet" href="css/style.css?v=50">
+<link rel="stylesheet" href="css/style.css?v=53">
 </head>
 <body>
 <div class="app">
@@ -50,10 +50,10 @@
 <!-- 편성 진행 -->
 <section class="tab-panel" id="tab-progress">
   <section class="card prework" id="prework">
-    <div class="pw-head"><i class="pw-n">0</i><b>사전 작업</b><span class="muted small" id="pw-sum">에듀파인에서 받은 파일을 처음에 한 번 올려요</span><button class="link small" id="pw-toggle" type="button">접기</button></div>
+    <div class="pw-head"><i class="pw-n">0</i><b>사전 작업</b><span class="muted small" id="pw-sum"></span><button class="link small" id="pw-toggle" type="button">접기</button></div>
     <div class="pw-body">
       <label class="hub-drop mini" id="hub-drop"><input type="file" id="hub-files" accept=".xlsx,.xls,.hwpx" multiple hidden>
-        <b>파일을 여기에 한꺼번에 끌어다 놓기</b><span>또는 눌러서 여러 개 고르기 · 도우미가 종류를 알아보고 칸에 넣어요. <b>사업관리카드(현액)</b> 하나면 ①②⑥이 함께 채워져요.</span>
+        <b>받은 파일을 여기에 한꺼번에 끌어다 놓아도 돼요</b><span>알아서 맞는 칸에 들어가요</span>
         <ul class="hub-result" id="hub-result" hidden></ul>
       </label>
       <div class="hub-grid mini" id="data-hub"></div>
@@ -270,8 +270,8 @@
     <div class="wiz-top"><div><b id="hp-title">파일 올리기</b><span class="muted small">에듀파인에서 이렇게 받아서 올려요</span></div><button class="icon-btn" id="hp-close" aria-label="닫기">×</button></div>
     <div class="wiz-body">
       <ol class="hp-steps" id="hp-steps"></ol>
-      <div class="hp-shot">에듀파인 화면 사진 자리(나중에 넣어요)</div>
-      <label class="hub-drop" id="hp-drop"><input type="file" id="hp-file" accept=".xlsx,.xls" hidden><b>받은 파일을 여기에 끌어다 놓기</b><span>또는 눌러서 파일 고르기 · 다른 종류 파일이면 바로 알려 드려요</span></label>
+      <div class="hp-shot" id="hp-shot" hidden></div>
+      <label class="hub-drop" id="hp-drop"><input type="file" id="hp-file" accept=".xlsx,.xls" hidden><b>받은 파일을 여기에 끌어다 놓기</b><span>또는 눌러서 파일 고르기</span></label>
       <div id="hp-msg"></div>
     </div>
   </div>
@@ -302,9 +302,9 @@
 <script src="js/fixedcost.js?v=2"></script>
 <script src="js/reqform.js?v=19"></script>
 <script src="data/check-rules.js?v=5"></script>
-<script src="js/version.js?v=121"></script>
+<script src="js/version.js?v=123"></script>
 <script src="js/combo.js?v=1"></script>
-<script src="js/app.js?v=80"></script>
+<script src="js/app.js?v=82"></script>
 <script src="js/req/store.js?v=6"></script>
 <script src="js/gate.js?v=9"></script>
 </body>
