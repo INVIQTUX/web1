@@ -592,7 +592,7 @@
     t.innerHTML = '<span>' + esc(msg) + '</span>' + (action ? '<button class="link">' + esc(action.label) + '</button>' : '');
     t.classList.add('show');
     if (action) $('button', t).onclick = () => { action.fn(); t.classList.remove('show'); };
-    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), action ? 7000 : 2800);
+    t.onclick = (e) => { if (!e.target.closest('button')) t.classList.remove('show'); }; clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), action ? 7000 : 2800);
   }
   function saving(on, err) {
     const el = $('#rq-save');
@@ -973,7 +973,7 @@
     if (from !== to && row.costAuto !== false && !row.cost) { const sg = suggest(Object.assign({}, row, boxFields(to))); if (sg && sg.cost) Object.assign(extra[rowId], { cost: sg.cost, costCheck: sg.check, costWhy: sg.why, costAuto: true }); }
     await applyOrder(id, desired, [rowId], extra, from === to ? '줄 순서 바꿈' : '줄을 다른 세부사업으로 옮김');
     if (adopt) toast('세부항목을 「' + adopt + '」(으)로 바꿨어요.', { label: '되돌리기', fn: undoOp });
-    else if (orderedRows(id).map((r) => r.id).join(',') !== desired.join(',')) toast('같은 세부항목·비목끼리 모아서 보여 줘요. 다른 묶음으로 보내려면 그 묶음 줄 사이에 놓으세요.');
+    else if (orderedRows(id).map((r) => r.id).join(',') !== desired.join(',')) toast('같은 세부항목끼리 모여요. 다른 묶음 줄 사이에 놓아 주세요.');
   }
   function moveBox(key, beforeKey) {
     const id = st.view; if (!editable(id)) return;
@@ -1156,7 +1156,7 @@
         '<td class="c-prev num">' + prevCell(r, a) + '</td>' +
         '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button>' + (st.admin && !isRev ? '<button class="icon send" data-act="send" title="다른 세부사업·다른 부서로 보내기">⇄</button>' : '') + '<button class="icon" data-act="del" title="이 줄 지우기">×</button>' : '') + '</td></tr>';
     };
-    const foot = '<tr class="grand"><td></td><td colspan="6">이 화면 전체 합계</td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td class="c-prev num">' + fmt(prev) + diffHtml(total, prev) + '</td><td></td></tr>';
+    const foot = '<tr class="grand"><td></td><td colspan="6">이 화면 전체 합계 <b class="grand-narrow">' + fmt(total) + '원</b></td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td class="c-prev num">' + fmt(prev) + diffHtml(total, prev) + '</td><td></td></tr>';
     const boxHead = (b) => { const t = bSum(b); const p0 = bPrev(b); const f = st.fold.has(b.key);
       return '<tr class="box-head" data-box="' + esc(b.key) + '"><td class="c-no">' + (can && b.key !== '' ? '<span class="grip" data-grip="box" tabindex="0" title="끌어서 세부사업 순서 바꾸기 (Alt+↑↓)" aria-label="세부사업 순서 바꾸기">⋮⋮</span>' : '') + '</td>' +
         '<td colspan="3" class="tab"><div class="box-title"><button class="fold-btn" data-act="fold" title="' + (f ? '펼치기' : '접기') + '" aria-expanded="' + !f + '">' + (f ? '▸' : '▾') + '</button>' +
