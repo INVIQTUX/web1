@@ -486,8 +486,14 @@
   function gyoShare() {
     const R0 = st.config && st.config.ownRev; if (R0 == null || !+R0) return null;
     const x = { rev: +R0, office: 0, gyo: 0, fixed: 0, dept: {} };
+    // 통합교부 사업을 배부액보다 더 편성한 몫은 학교 자체 운영비에서 나가요(검토·총괄과 같은 셈). 그 사업 줄들에 금액 비율로 나눠 붙여요
+    const extra = new Map(); const seen = new Set();
+    st.rows.forEach((r) => { if (!live(r) || r.dept === REV || ownKind(r) !== 'alloc') return; const pl = allocPool(rowAllocs(r)[0]); const key = pl.names.slice().sort().join('|'); if (seen.has(key)) return; seen.add(key);
+      const over = pl.used - pl.budget; if (over <= 0 || !pl.used) return; pl.rows.forEach((y) => { if (live(y)) extra.set(y.id, (extra.get(y.id) || 0) + over * amt(merged(y)) / pl.used); }); });
+    const addOwn = (dept, a) => { if (isOffice(dept)) x.office += a; else { x.gyo += a; x.dept[dept] = (x.dept[dept] || 0) + a; } };
     st.rows.forEach((r) => { if (!live(r) || r.dept === REV) return; const k = ownKind(r); if (!k) return; const a = amtB(r); const off = isOffice(r.dept);
-      if (k === 'own') { if (off) x.office += a; else { x.gyo += a; x.dept[r.dept] = (x.dept[r.dept] || 0) + a; } } else if (!off && k !== 'pay') x.fixed += a; });
+      if (k === 'own') addOwn(r.dept, a); else if (k === 'alloc') { const e = extra.get(r.id) || 0; if (e) addOwn(r.dept, e); if (!off) x.fixed += a - e; } else if (!off && k !== 'pay') x.fixed += a; });
+    x.office = Math.round(x.office); x.gyo = Math.round(x.gyo); Object.keys(x.dept).forEach((k) => { x.dept[k] = Math.round(x.dept[k]); });
     x.avail = x.rev - x.office; x.left = x.avail - x.gyo; return x;
   }
   /** 교무 부서 화면 맨 위: 교무실이 쓸 수 있는 돈과 지금 요구 합계 */
@@ -496,7 +502,7 @@
     const res = x.left < 0 ? '<b class="bad-text">' + fmt(-x.left) + '원 감액 필요</b>' : x.left === 0 ? '<b class="ok-text">딱 맞아요 ✓</b>' : '<b>' + fmt(x.left) + '원 남아요</b>';
     const mine = deptId && x.dept[deptId] != null ? '<div class="gy-n"><span>우리 부서</span><b>' + fmt(x.dept[deptId]) + '</b></div>' : '';
     el.innerHTML = '<div class="gy-n big"><span>교무실이 쓸 수 있는 돈</span><b>' + fmt(x.avail) + '</b></div><i>−</i><div class="gy-n"><span>교무 부서 요구 합계</span><b>' + fmt(x.gyo) + '</b></div><i>=</i><div class="gy-n res"><span>견주면</span>' + res + '</div>' + mine +
-      '<p class="muted small">학교 자체 운영비 ' + fmt(x.rev) + '원에서 행정실 몫 ' + fmt(x.office) + '원(공공요금·시설·용역 등)을 뺀 돈이에요. 교무 부서끼리 이 안에서 나눠요.' + (x.fixed ? ' 통합교부 지정 사업·수익자부담 줄(' + fmt(x.fixed) + '원)은 돈이 정해져 있어 따로 셈해요.' : '') + ((st.admin || st.mid) && st.view !== MID ? ' <a href="#mid">부서별로 보기 ›</a>' : '') + '</p>';
+      '<p class="muted small">학교 자체 운영비 ' + fmt(x.rev) + '원에서 행정실 몫 ' + fmt(x.office) + '원(공공요금·시설·용역 등)을 뺀 돈이에요. 교무 부서끼리 이 안에서 나눠요.' + (x.fixed ? ' 통합교부 지정 사업·수익자부담 줄(' + fmt(Math.round(x.fixed)) + '원)은 돈이 정해져 있어 따로 셈해요. 통합교부를 배부액보다 더 쓴 몫은 요구 합계에 넣었어요.' : '') + ((st.admin || st.mid) && st.view !== MID ? ' <a href="#mid">부서별로 보기 ›</a>' : '') + '</p>';
   }
   const midIds = () => (gyoShare() ? gyoDepts().map((d) => d.id) : cap().depts || []);
   const midDepts = () => { const c = midIds(); return expDepts().filter((d) => c.includes(d.id) && (st.admin || myDepts().includes(d.id))); };
@@ -513,7 +519,7 @@
     const c = cap(); const G = gyoShare(); const A0 = G ? G.avail : +c.amount || 0;
     // 교무실 몫과 견주는 건 학교 자체 운영비 줄만(통합교부 지정·수익자부담·목적사업비·인건비 보조금 줄은 따로)
     const isOwn = (r) => !G || ownKind(r) === 'own';
-    const list = midDepts().map((d) => { const rows = deptRows(d.id); const own = rows.filter(isOwn); return { d, t: own.reduce((a, r) => a + amtB(r), 0), p: own.reduce((a, r) => a + prevB(r), 0), f: rows.filter((r) => !isOwn(r)).reduce((a, r) => a + amtB(r), 0), l: limitOf(d.id), s: statusOf(d.id), adj: rows.filter((r) => r.adjBy).length }; });
+    const list = midDepts().map((d) => { const rows = deptRows(d.id); const own = rows.filter(isOwn); const os = own.reduce((a, r) => a + amtB(r), 0); const t = G ? G.dept[d.id] || 0 : os; return { d, t, p: own.reduce((a, r) => a + prevB(r), 0), f: rows.filter((r) => !isOwn(r) && ownKind(r) !== 'pay').reduce((a, r) => a + amtB(r), 0) - (t - os), l: limitOf(d.id), s: statusOf(d.id), adj: rows.filter((r) => r.adjBy).length }; });
     gyoBar($('#mv-gyo'));
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0); const L = list.reduce((a, x) => a + (x.l || 0), 0);
     const left = A0 - T;
