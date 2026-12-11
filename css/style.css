@@ -1095,3 +1095,37 @@ table.fs tr.fs-sub td:first-child { padding-left: 18px; }
 .btn[hidden], .tool[hidden] { display: none; }
 /* 편성 진행·행정실 도구·설정은 글 위주라 좁게(교행e 길라잡이 1120px보다 약간 넓게, 사용자 2026-12-11). 표가 있는 탭은 1680px 그대로 */
 main:has(#tab-progress.active), main:has(#tab-tools.active), main:has(#tab-settings.active) { max-width: 1240px; }
+/* 편성 진행 0단계 '사전 작업': 처음에 한 번 올리는 파일을 미니 카드로. 올린 칸은 납작하고 연하게 + ✓ */
+.prework { padding: 14px 18px; margin-bottom: 14px; }
+.pw-head { display: flex; align-items: center; gap: 10px; }
+.pw-head > b { font-size: 16px; }
+.pw-head #pw-sum { flex: 1; }
+.pw-n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; background: var(--blue); color: #fff; }
+.prework.all-done .pw-n { background: var(--green); }
+.pw-left { color: var(--orange, #c76a00); }
+.pw-ok { display: inline-flex; align-items: center; gap: 4px; color: var(--green); font-weight: 600; }
+.pw-ok svg { width: 14px; height: 14px; }
+.pw-body { margin-top: 12px; }
+.prework.folded .pw-body { display: none; }
+.hub-drop.mini { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 10px 16px; margin-bottom: 10px; }
+.hub-drop.mini b { font-size: 13.5px; }
+.hub-drop.mini > span { font-size: 12.5px; }
+.hub-drop.mini .hub-result { flex-basis: 100%; }
+.hub-grid.mini { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; align-items: start; }
+.hub-grid.mini .hub-slot { padding: 10px 12px; gap: 5px; box-shadow: none; background: var(--card-2); }
+.hub-grid.mini .hub-head { cursor: pointer; }
+.hub-grid.mini .hub-head:hover b { color: var(--blue); }
+.hub-grid.mini .hub-use, .hub-grid.mini .hub-more { display: none; }
+.hub-grid.mini .hub-slot.open { grid-column: 1 / -1; background: var(--card); box-shadow: var(--shadow); }
+.hub-grid.mini .hub-slot.open .hub-use, .hub-grid.mini .hub-slot.open .hub-more { display: block; }
+.hub-grid.mini .hub-file { font-size: 12px; }
+.hub-grid.mini .hub-status { padding: 4px 8px; font-size: 12px; }
+.hub-grid.mini .hub-slot.s-done:not(.open) { opacity: .62; padding: 7px 12px; }
+.hub-grid.mini .hub-slot.s-done:not(.open) .hub-file, .hub-grid.mini .hub-slot.s-done:not(.open) .hub-acts { display: none; }
+.hub-grid.mini .hub-slot.s-soon:not(.open) .hub-file { display: none; }
+#tabs [data-tab="progress"] { position: relative; }
+/* 행정실 도구: 위 오른쪽 톱니(예전 설정 자리). 승인 기다리는 로그인 요청 수는 빨간 숫자 */
+.tools-gear { position: relative; }
+
+.tools-gear .req-n { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--red); color: #fff; font-size: 10.5px; font-style: normal; font-weight: 700; display: grid; place-items: center; }
+.tools-gear .req-n[hidden] { display: none; }
