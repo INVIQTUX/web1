@@ -56,7 +56,7 @@
         classes: sd.classes, students: sd.students, area: sd.area, staff: sd.staff, committee: sd.committee, committeeQuota: sd.committeeQuota, committeeBasis: sd.committeeBasis, quotaBasisSet: true,
         wage: sd.wage, safety: sd.safety, utility: sd.utility || 0, secretary: 1, priceFactor: guide.basicOp.priceFactor, roundUnit: 1
       },
-      setup: { chairman: '', principal: '', vice: '', adminChief: '', officer: '', place: '본관 회의실', adjusters: '교감, 각 부장교사, 행정실장' },
+      setup: { chairman: '', principal: '', vice: '', adminChief: '', officer: '', place: '본관 회의실', placeAdj: '본관 회의실', placeCouncil: '본관 회의실', adjusters: '교감, 각 부장교사, 행정실장' },
       setupOpen: true,
       depts: (Array.isArray(sd.depts) && sd.depts.length ? sd.depts : DEFAULT_DEPTS).map((n) => ({ id: uid(), name: n, head: '' })),
       reqStatus: {},
@@ -84,7 +84,10 @@
     s.school = Object.assign({}, d.school, s.school || {});
     ['staff', 'committee', 'committeeQuota'].forEach((k) => { if (!+s.school[k]) s.school[k] = d.school[k]; });
     if (!s.school.corp || /○○/.test(s.school.corp)) s.school.corp = d.school.corp;
+    const hadAdj = s.setup && 'placeAdj' in s.setup;
     s.setup = Object.assign({}, d.setup, s.setup || {});
+    // 회의 장소를 셋으로 나눔(2026-12-11): 예전 한 칸 값을 세 칸 모두에 그대로
+    if (!hadAdj) { s.setup.placeAdj = s.setup.place; s.setup.placeCouncil = s.setup.place; }
     if (s.setupOpen == null) s.setupOpen = true;
     s.depts = s.depts || d.depts;
     // 예전 기본 부서를 손대지 않고 쓰던 경우에만 업무분장표 부서로 바꾼다
@@ -394,7 +397,7 @@
       '학교': state.school.name, '법인': state.school.corp, '이사장': blank(su.chairman), '교장': blank(su.principal), '교감': blank(su.vice),
       '행정실장': blank(su.adminChief), '예산담당': blank(su.officer), '관련': state.refDoc, '교육청': state.school.office,
       '학년도': Y, '다음해': Y + 1, '세입합계': revTotal() ? fmt(revTotal()) : '○○○', '세출합계': expTotal() ? fmt(expTotal()) : '○○○',
-      '기본운영비': fmt(bo.transfer), '배분사업비': AN, '부서목록': state.depts.map((d) => d.name).join(', '), '조정위원': su.adjusters, '회의장소': su.place
+      '기본운영비': fmt(bo.transfer), '배분사업비': AN, '부서목록': state.depts.map((d) => d.name).join(', '), '조정위원': su.adjusters, '회의장소': su.place, '연수장소': su.place, '조정장소': su.placeAdj || su.place, '운영위장소': su.placeCouncil || su.place
     };
     S.STEPS.forEach((st) => {
       v['계획:' + st.id] = S.korDate(planDate(st.id));
@@ -439,7 +442,7 @@
   /* ================= ① 편성 진행 ================= */
   const SETUP_FIELDS = [
     ['school', 'name', '학교명'], ['school', 'corp', '학교법인'], ['setup', 'chairman', '이사장'], ['setup', 'principal', '교장'],
-    ['setup', 'vice', '교감'], ['setup', 'adminChief', '행정실장'], ['setup', 'officer', '예산 담당'], ['setup', 'place', '회의 장소 (교직원 연수·예산조정위원회·학교운영위원회)', '예: 본관 교장실 · 회의마다 다르면 그 단계에서 따로 고쳐요'],
+    ['setup', 'vice', '교감'], ['setup', 'adminChief', '행정실장'], ['setup', 'officer', '예산 담당'], ['setup', 'place', '교직원 연수 장소', '예: 본관 회의실'], ['setup', 'placeAdj', '예산조정위원회 장소', '예: 본관 교장실'], ['setup', 'placeCouncil', '학교운영위원회 장소', '예: 본관 회의실'],
     ['setup', 'adjusters', '예산조정위원'], ['root', 'refDoc', '관련 지침 공문']
   ];
   function getField(scope, k) { return scope === 'root' ? state[k] : state[scope][k]; }
@@ -989,7 +992,7 @@
       $('#pw-sum').innerHTML = left ? '<b class="pw-left">' + left + '개 남았어요</b> · 에듀파인에서 받은 파일을 처음에 한 번 올려요' : '<span class="pw-ok">' + ICON.check + '필요한 자료를 모두 올렸어요</span>';
     }
     const tb = document.querySelector('#tabs [data-tab="progress"]');
-    if (tb) { let bd = tb.querySelector('.tab-badge'); if (!bd) { bd = document.createElement('em'); bd.className = 'tab-badge'; tb.appendChild(bd); } bd.textContent = left; bd.hidden = !left; bd.title = '사전 작업 ' + left + '개 남음'; }
+    if (tb) { let bd = tb.querySelector('.tab-count'); if (!bd) { bd = document.createElement('em'); bd.className = 'tab-count'; tb.querySelector('span').after(bd); } bd.textContent = left; bd.hidden = !left; bd.title = '사전 작업 ' + left + '개 남음'; }
     const nb = $('#req-nudge');
     if (nb) { nb.hidden = !!pb; nb.innerHTML = pb ? '' : '작년 예산 파일을 아직 안 올렸어요. <a href="#progress" data-tab-go="progress">사전 작업에서 올리기 ›</a>'; }
   }

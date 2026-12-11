@@ -1129,3 +1129,6 @@ main:has(#tab-progress.active), main:has(#tab-tools.active), main:has(#tab-setti
 
 .tools-gear .req-n { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--red); color: #fff; font-size: 10.5px; font-style: normal; font-weight: 700; display: grid; place-items: center; }
 .tools-gear .req-n[hidden] { display: none; }
+/* 편성 진행 탭의 '사전 작업 남은 개수': 글자 오른쪽에 차분한 파란 알약(빨간 배지 대신) */
+.tab-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 2px; border-radius: 9px; background: var(--blue-soft); color: var(--blue); font-size: 11px; font-weight: 700; font-style: normal; line-height: 1; }
+.tab-count[hidden] { display: none; }
