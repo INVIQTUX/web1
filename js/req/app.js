@@ -1217,7 +1217,7 @@
     st.diffRows = rows; const x = diffParts(rows); const own = x.P.own.t - x.P.own.p;
     const split = x.P.alloc.n + x.P.fee.n + x.P.labor.n > 0 && x.P.own.n > 0;
     return '<div class="rq-stat diff' + (split ? ' two' : '') + '" role="button" tabindex="0" data-diff title="누르면 어디서 늘고 줄었는지 재원별로 나눠 보여요">' + (split
-      ? '<div><span>작년보다</span><b class="' + udc(x.d) + '">' + sgn(x.d) + '</b></div><div title="통합교부·수익자부담·인건비 줄을 뺀 순수 운영비가 작년보다 얼마나 달라졌는지예요. 검토·총괄의 순수 운영비와 같은 기준이에요"><span>순수 운영비만</span><b class="' + udc(own) + '">' + sgn(own) + '</b></div>'
+      ? '<div class="dm" title="통합교부·수익자부담·인건비 줄을 뺀 순수 운영비가 작년보다 얼마나 달라졌는지예요. 검토·총괄의 순수 운영비와 같은 기준이에요"><span>순수 운영비 작년보다</span><b class="' + udc(own) + '">' + sgn(own) + '</b></div><div class="ds" title="통합교부(교육청이 정해 준 돈)·수익자부담·인건비까지 모두 합친 증감이에요. 눌러서 어디서 달라졌는지 보세요"><span>통합교부 등 포함</span><b class="' + udc(x.d) + '">' + sgn(x.d) + '</b></div>'
       : '<b><span class="' + udc(x.d) + '">' + sgn(x.d) + '</span></b><span>작년보다 ▾</span>') + '</div>';
   }
   function openDiffPop(btn) {
