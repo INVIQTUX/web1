@@ -924,11 +924,11 @@
       steps: ['교무실에서 쓰는 <b>2027 업무분장표</b> 한글 파일(.hwpx)을 준비해요.', '부서 이름은 에듀파인 <b>기준정보 › 부서코드관리</b>의 부서 이름과 같게 맞춰 두면 좋아요.', '아래에 올리면 부서와 부서장이 들어가요. 부서장만 고칠 때는 \'부서장 직접 고치기\'를 눌러요.'] },
     spend: { title: '⑤ 지난 학년도 지출', where: '에듀파인 <b>지출장부 › 지출실적조회</b>(지출결의 탭)', kinds: ['spend', 'con'],
       steps: ['에듀파인 <b>지출장부</b> › <b>지출실적조회</b>를 열고 <b>지출결의</b> 탭을 골라요.', '기간을 작년 학년도 전체(3월 1일 ~ 다음 해 2월 말)로 두고 조회해요.', '[파일]로 내려받아 아래에 올려요. 올해 것과 <b>지출관리 › 공공요금및용역관리</b> 목록도 함께 올리면 더 정확해요.'] },
-    pay: { title: '⑥ 인건비 지급액', where: '에듀파인 <b>사업관리카드(현액)</b> — ②와 같은 파일 ' + Q, kinds: ['card'],
+    pay: { title: '⑤ 인건비 지급액', where: '에듀파인 <b>사업관리카드(현액)</b> — ②와 같은 파일 ' + Q, kinds: ['card'],
       steps: ['②와 같은 <b>사업관리카드(현액)</b> 파일이면 돼요. ' + Q, '②에 이미 올렸다면 이 칸도 함께 채워져 있어요.', '따로 올릴 때는 아래에 올려요.'] }
   };
   const KIND_NAME = { prev: '작년 예산서(예산내역·세출예산명세서)', card: '사업관리카드', spend: '지출결의목록', con: '공공요금및용역 목록', cat: '세부사업·세부항목 목록', duty: '업무분장표', rev: '에듀파인 세입 목록', revbook: '세입예산서' };
-  const KIND_SLOT = { prev: '①', card: '①②⑥', spend: '⑤', con: '⑤', cat: '③', duty: '④' };
+  const KIND_SLOT = { prev: '①', card: '①②⑤', spend: '⑤', con: '⑤', cat: '③', duty: '④' };
   /** 파일 종류 알아보기(머리글·시트 이름으로) */
   async function detectFile(file) {
     if (/\.hwpx$/i.test(file.name)) return { k: 'duty' };
@@ -1029,17 +1029,12 @@
       status: hh.length + '개 부서 · 부서장 ' + hh.filter((d) => d.head).length + '명 지정',
       file: HUB_HOW.duty.where,
       use: '부서장 이름이 결재란·첨부문서에 들어가요. 부서 이름은 에듀파인 부서와 같아야 나중에 옮길 때 편해요.', acts: upAny('file-duty', '업무분장표 올리기', !hh.some((d) => d.head), '.hwpx') + look('admin', '부서장 직접 고치기') });
-    // ⑤ 가용 예산용 지출 자료, ⑥ 인건비 지급액
-    const f = fx(); const hasEx = !!(f.prev && f.prev.lines);
-    slots.push({ id: 'spend', n: 5, title: '지난 학년도 지출', need: '선택', state: hasEx ? 'done' : 'todo',
-      status: hasEx ? '고정비 ' + f.prev.lines.length + '가지를 추렸어요' + (f.contracts ? ' · 공공요금·용역 ' + f.contracts.length + '건' : '') : '',
-      file: HUB_HOW.spend.where,
-      use: '전기·수도·용역 같은 고정비를 뽑아 교무 쪽에 줄 수 있는 돈(가용 예산)을 계산해요.', acts: upAny('file-spend', hasEx ? '다시 올리기' : '파일 올리기', !hasEx) + (hasEx ? look('avail', '가용 예산 보기') : '') });
-    slots.push({ id: 'pay', n: 6, title: '인건비 지급액', need: '선택', state: state.pay ? 'done' : 'todo',
+    // ⑤ 인건비 지급액 (가용 예산 화면은 없앴어요: 교무실 몫은 예산요구서가 저절로 계산)
+    slots.push({ id: 'pay', n: 5, title: '인건비 지급액', need: '선택', state: state.pay ? 'done' : 'todo',
       file: HUB_HOW.pay.where,
       use: '인건비 줄의 올해 지급액으로 내년 인건비를 어림해요(검산용). 개인별 자료는 쓰지 않아요.', acts: upAny('file-pay', state.pay ? '다시 올리기' : '파일 올리기', false) + (state.pay ? look('pay', '인건비 검산 보기') : '') });
     // ⑦ 에듀파인 예산 업로드 양식(작년 자료 복사 뒤 내려받은 파일): 아직 기능 없음 → 파일을 받으면 만들어요
-    slots.push({ id: 'upload', n: 7, title: '에듀파인 예산 업로드 양식', need: '준비 중', state: 'soon',
+    slots.push({ id: 'upload', n: 6, title: '에듀파인 예산 업로드 양식', need: '준비 중', state: 'soon',
       file: '에듀파인 예산 업로드 창에서 <b>작년 자료 복사 뒤 내려받은 양식</b>',
       use: '이 양식에 요구서 내용을 그대로 채운 파일을 만들어, 에듀파인에 한 번에 올리게 하려고 해요(두 번 입력하지 않게). 빈 양식 파일을 한 번 보내 주시면 만들 수 있어요.' });
     el.innerHTML = slots.map((o) => hubSlot(o).replace('class="hub-slot ', 'class="hub-slot' + (hubOpen.has(o.id) ? ' open' : '') + ' ')).join('');
@@ -2321,6 +2316,7 @@
   }
   function showTab(t) {
     if (t === 'expense') { openRows({}); return; }
+    if (t === 'avail') t = 'requests'; // 가용 예산 화면은 없앴어요(교무실 몫은 예산요구서가 저절로 계산)
     // 기본운영비는 세입 화면 안으로 합쳤어요(펼친 상태로 열기)
     if (t === 'basicop') { t = 'revenue'; const f = $('#bo-fold'); if (f) f.open = true; }
     if (!renders[t]) t = 'progress';
