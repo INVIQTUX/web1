@@ -1001,3 +1001,4 @@ tr:hover > td > .dgrip { opacity: 1; }
 .gyo-bar .gy-mine { display: flex; align-items: baseline; gap: 8px; padding: 4px 12px; border-radius: 10px; background: color-mix(in srgb, var(--text) 5%, transparent); }
 .gyo-bar .gy-mine span { font-size: 12px; font-weight: 600; color: var(--text-2); }
 .gyo-bar .gy-mine b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.rq-grid tbody.box > tr.item-sum.note-only > td { padding-top: 3px; padding-bottom: 3px; }
