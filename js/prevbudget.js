@@ -1,6 +1,7 @@
 /* 작년 예산 자료(K-에듀파인 엑셀) 읽기
  * ① 세출예산명세서: 정책 > 단위 > 세부사업 > 세부항목 > 원가통계비목 계층과 예산액, 산출기초
- * ② 사업관리카드(현액): 세부사업 > 세부항목 > 원가통계비목 > 산출내역 줄마다 예산액·예산현액(산출기초·부서는 없음)
+ * ② 사업관리카드(현액): 세부사업 > 세부항목 > 원가통계비목 > 산출내역 줄마다 예산액·예산현액(산출식은 없음).
+ *    사업관리카드(전체) › [현액일괄조회] › 부서별·담당자 로 받으면 부서·담당자 칸도 있어요
  * ③ 예산내역(세출예산관리 → 예산내역 다운로드): 부서·세부사업·세부항목·비목·산출내역·산출식·사업담당자까지 줄마다
  * 읽은 내용은 이 브라우저와 작업파일에만 저장하고 어디에도 보내지 않는다.
  */
@@ -24,7 +25,7 @@
     for (let i = 0; i < Math.min(rows.length, 30); i++) {
       const r = rows[i].map((c) => clean(c).replace(/\s/g, ''));
       const f = (re) => r.findIndex((c) => re.test(c));
-      const h = { s: f(/^세부사업$/), item: f(/^세부항목$/), cost: f(/원가통계/), label: f(/^산출내역$/), cur: f(/^예산현액/), orig: f(/^예산액$/), diff: f(/^증감액$/) };
+      const h = { s: f(/^세부사업$/), item: f(/^세부항목$/), cost: f(/원가통계/), label: f(/^산출내역$/), cur: f(/^예산현액/), orig: f(/^예산액$/), diff: f(/^증감액$/), dept: f(/^부서(명)?$/), owner: f(/^(사업)?담당자$/) };
       if (h.s >= 0 && h.item >= 0 && h.cost >= 0 && h.label >= 0 && (h.cur >= 0 || h.orig >= 0)) return { row: i, h };
     }
     return null;
@@ -33,16 +34,18 @@
   /** basis: 'cur' 예산현액(추경 반영, 기본) | 'orig' 예산액 */
   function parseCard(X, ws, rows, found) {
     const { h } = found;
-    const cur = { s: '', item: '' }; const items = []; let total = null;
+    const cur = { s: '', item: '', dept: '', owner: '' }; const items = []; let total = null;
     rows.slice(found.row + 1).forEach((raw) => {
       const r = raw.map(clean);
       const sub = r.find((c) => SUBTOTAL.test(c));
       if (sub) { if (/총\s*계/.test(sub)) total = { cur: num(raw[h.cur]), orig: num(raw[h.orig]) }; return; }
+      if (h.dept >= 0 && r[h.dept]) { cur.dept = r[h.dept]; cur.owner = ''; }
+      if (h.owner >= 0 && r[h.owner]) cur.owner = r[h.owner];
       if (r[h.s]) { cur.s = stripNo(r[h.s]); cur.item = ''; }
       if (r[h.item]) cur.item = stripNo(r[h.item]);
       const vCur = h.cur >= 0 ? num(raw[h.cur]) : null; const vOrig = h.orig >= 0 ? num(raw[h.orig]) : null;
       if (!r[h.cost] || (vCur == null && vOrig == null) || !cur.s) return;
-      items.push({ p: '', u: '', s: cur.s, item: cur.item, cost: stripNo(r[h.cost]), label: r[h.label] || '', cur: Math.round(vCur != null ? vCur : vOrig), orig: Math.round(vOrig != null ? vOrig : vCur), amount: 0, basis: [] });
+      items.push({ p: '', u: '', s: cur.s, item: cur.item, cost: stripNo(r[h.cost]), label: r[h.label] || '', cur: Math.round(vCur != null ? vCur : vOrig), orig: Math.round(vOrig != null ? vOrig : vCur), amount: 0, basis: [], dept: cur.dept, owner: cur.owner });
     });
     if (!items.length) throw new Error('사업관리카드에서 읽을 수 있는 줄이 없어요.');
     const title = clean((rows[0] || []).find((c) => clean(c)) || '사업관리카드');

@@ -11,7 +11,7 @@
 <script src="data/firebase-config.js?v=3"></script>
 <script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honam-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
 <script>/* 글자 크기: 기본은 보통(1배). 행정실 도구 › 글자 크기에서 원할 때만 키워요(2026-12-11 사용자: 자동 확대는 너무 큼) */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'1',z=+v||1;document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
-<link rel="stylesheet" href="css/style.css?v=53">
+<link rel="stylesheet" href="css/style.css?v=54">
 </head>
 <body>
 <div class="app">
@@ -40,7 +40,7 @@
       <button data-theme-set="system" role="radio" title="시스템 설정 따라가기"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></svg></button>
     </div>
     <span class="acct" id="acct" hidden><span id="acct-email"></span><button class="btn small ghost" id="acct-out">로그아웃</button></span>
-    <button class="icon-btn gear tools-gear" id="btn-tools" data-tab="tools" title="행정실 도구 (요구서 관리 · 교감 조정 · 가용 예산 · 인건비 · 설정 · 작업 파일)" aria-label="행정실 도구"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><em class="req-n" id="req-go-n" hidden></em></button>
+    <button class="icon-btn gear tools-gear" id="btn-tools" data-tab="tools" title="행정실 도구" aria-label="행정실 도구"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><em class="req-n" id="req-go-n" hidden></em></button>
   </div>
 </header>
 
@@ -50,7 +50,7 @@
 <!-- 편성 진행 -->
 <section class="tab-panel" id="tab-progress">
   <section class="card prework" id="prework">
-    <div class="pw-head"><i class="pw-n">0</i><b>사전 작업</b><span class="muted small" id="pw-sum"></span><button class="link small" id="pw-toggle" type="button">접기</button></div>
+    <button type="button" class="pw-head" id="pw-toggle" aria-expanded="true"><i class="pw-n">0</i><b>사전 작업</b><span class="small" id="pw-sum"></span><i class="fold-chev" aria-hidden="true"></i></button>
     <div class="pw-body">
       <label class="hub-drop mini" id="hub-drop"><input type="file" id="hub-files" accept=".xlsx,.xls,.hwpx" multiple hidden>
         <b>받은 파일을 여기에 한꺼번에 끌어다 놓아도 돼요</b><span>알아서 맞는 칸에 들어가요</span>
@@ -68,7 +68,7 @@
 <!-- 예산요구서 -->
 <section class="tab-panel" id="tab-requests">
   <div class="req-switch" id="req-switch">
-    <span class="muted small" id="req-switch-hint">선생님들이 학교 구글 계정으로 들어와 함께 써요. 쓰는 즉시 여기 모여요.</span>
+    <span id="req-switch-hint" hidden></span>
     <span class="req-nudge" id="req-nudge" hidden></span>
     <button class="btn small" data-req-mode="online" id="req-back-online" hidden>온라인 요구서로 돌아가기</button>
     <a class="btn small ghost" id="req-newwin" href="request.html" target="honam-request" title="요구서만 새 창으로 크게 열기">새 창으로 크게</a>
@@ -113,7 +113,7 @@
 <!-- 세입 -->
 <section class="tab-panel" id="tab-revenue">
   <div class="page-head">
-    <div><h2>세입 예산</h2><p class="hint">에듀파인 <b>세입예산관리</b> 화면과 같은 탭, 같은 칸이에요. 탭마다 줄 순서대로 <b>복사</b>를 눌러 에듀파인에 붙이면 됩니다.</p></div>
+    <div><h2>세입 예산</h2><p class="hint">에듀파인 › 예산관리 › 예산편성 › <b>세입예산관리</b>와 같은 탭·칸이에요.</p></div>
   </div>
   <div class="rev-sum" id="rev-sum"></div>
   <details class="card fold" id="bo-fold">
@@ -167,10 +167,9 @@
 <!-- 검토 -->
 <section class="tab-panel" id="tab-review">
   <div class="page-head">
-    <div><h2>검토 · 총괄</h2><p class="hint">오류가 없어야 위원회·이사회 자료를 만들 수 있어요.</p></div>
+    <div><h2>검토 · 총괄</h2></div>
     <div class="actions no-print">
       <button class="btn" id="btn-print">인쇄 · PDF</button>
-      <button class="btn" id="btn-export-req2">요구서 양식</button>
       <button class="btn primary" id="btn-export-xlsx">예산서 엑셀 받기</button>
     </div>
   </div>
@@ -188,19 +187,16 @@
 
 <!-- 행정실 도구: 자주 안 쓰는 일은 모두 여기 -->
 <section class="tab-panel" id="tab-tools">
-  <div class="page-head"><div><h2>행정실 도구</h2><p class="hint">가끔 쓰는 관리 화면을 모았어요. 처음에 한 번 올리는 자료는 <a href="#progress" data-tab-go="progress">편성 진행 › 사전 작업</a>에 있어요. 선생님들 화면에는 보이지 않아요.</p></div></div>
+  <div class="page-head"><div><h2>행정실 도구</h2></div></div>
   <h3 class="tools-h">가끔 쓰는 화면</h3>
   <div class="tool-grid" id="tool-grid">
     <button class="tool" data-tool="admin"><b>요구서 관리</b><span>부서·부서장, 로그인 명단, 담당자 지정, 연결 설정</span><em class="req-n" id="tool-admin-n" hidden></em></button>
     <button class="tool" data-tool="mid"><b>교감 조정</b><span>교무실 몫을 부서별 한도로 나누기</span></button>
-    <button class="tool" data-tool="pay"><b>인건비 검산</b><span>올해 지급액으로 내년 인건비 어림</span></button>
-    <button class="tool" data-tool="basicop"><b>학교기본운영비 계산</b><span>지침 산식과 교육청 현황표 대조</span></button>
     <button class="tool" data-tool="offline"><b>엑셀로 주고받기</b><span>인터넷이 안 되는 부서만 엑셀 양식으로</span></button>
   </div>
   <h3 class="tools-h">학교 · 화면</h3>
   <div class="tool-grid">
     <button class="tool" data-tool="settings"><b>학교 정보 · 숫자</b><span id="tool-school-sum">학급·학생·교직원·운영위원 수, 지침, 다음 학년도</span></button>
-    <button class="tool" data-tool="wizard"><b id="tool-wizard-t">처음 설정 다시 하기</b><span id="tool-wizard-s">다른 학교에서 쓰려면 학교를 골라 새로 시작해요</span></button>
     <div class="tool static"><b>작업 파일</b><span>다른 컴퓨터에서 이어서 할 때</span><div class="actions"><button class="btn small" id="btn-save-file">파일로 저장</button><label class="btn small">불러오기<input type="file" id="file-load" accept=".json" hidden></label></div></div>
     
     <div class="tool static"><b>글자 크기</b><span>글자가 작게 보일 때만 키워요</span>
@@ -212,7 +208,7 @@
 
 <!-- 설정 -->
 <section class="tab-panel" id="tab-settings">
-  <div class="page-head"><div><a href="#tools" class="back-link" data-tab-go="tools">‹ 행정실 도구</a><h2>학교 정보 · 숫자</h2><p class="hint">여기 숫자를 바꾸면 기본운영비, 업무추진비 한도, 결재문구가 바로 다시 계산됩니다.</p></div></div>
+  <div class="page-head"><div><a href="#tools" class="back-link" data-tab-go="tools">‹ 행정실 도구</a><h2>학교 정보 · 숫자</h2></div></div>
   <div class="two-col wide-left">
     <div class="card"><h3>학교 정보</h3><div class="form-grid" id="school-form"></div></div>
     <div class="stack">
@@ -224,7 +220,7 @@
 </section>
 </main>
 
-<footer class="foot">계산 결과는 교부계획·K-에듀파인 금액과 꼭 대조하세요. 자료는 이 브라우저와 작업파일에만 저장됩니다.</footer>
+
 </div>
 </div>
 
@@ -296,14 +292,14 @@
 <script src="js/docs.js?v=18"></script>
 <script src="js/hwpx-base.js?v=18"></script>
 <script src="js/hwpx.js?v=18"></script>
-<script src="js/prevbudget.js?v=22"></script>
+<script src="js/prevbudget.js?v=23"></script>
 <script src="js/paycalc.js?v=1"></script>
 <script src="js/fixedcost.js?v=2"></script>
 <script src="js/reqform.js?v=19"></script>
 <script src="data/check-rules.js?v=5"></script>
-<script src="js/version.js?v=123"></script>
+<script src="js/version.js?v=124"></script>
 <script src="js/combo.js?v=1"></script>
-<script src="js/app.js?v=82"></script>
+<script src="js/app.js?v=83"></script>
 <script src="js/req/store.js?v=6"></script>
 <script src="js/gate.js?v=9"></script>
 </body>

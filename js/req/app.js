@@ -147,7 +147,7 @@
     const open = el.querySelector('details') ? el.querySelector('details').open : done < list.length;
     const total = list.reduce((s, x) => s + x.a.a, 0);
     el.innerHTML = '<details' + (open ? ' open' : '') + '><summary><b>통합교부사업비 부서에 나눠 넣기</b> <span class="muted small">' + list.length + '개 사업 ' + fmt(total) + '원 · ' + done + '개 연결됨' + (done < list.length ? ' · <em class="bad-text">' + (list.length - done) + '개는 아직 안 넣었어요</em>' : ' ✓') + '</span></summary>' +
-      '<p class="hint small">사업마다 <b>어느 부서의 어느 세부항목</b>에 쓸지 정해요. 작년 줄이 있으면 거기에 <b>연결</b>(이중으로 잡히지 않아요), 없으면 부서를 골라 <b>새 줄</b>로 넣어요. 한 세부항목을 두 사업이 함께 쓰면 둘 다 그 세부항목에 연결하세요(배부액을 합쳐서 견줘요). 연결하면 부서 화면의 소계 옆에 배부액과 맞는지 나와요.' + (sure.length ? ' <button class="btn small primary" data-alloc-all>추천이 확실한 ' + sure.length + '개 한꺼번에 연결</button>' : '') + '</p>' +
+      '<p class="hint small">사업마다 쓸 부서·세부항목을 골라 <b>연결</b>하거나 <b>새 줄</b>로 넣어요.' + (sure.length ? ' <button class="btn small primary" data-alloc-all>추천이 확실한 ' + sure.length + '개 한꺼번에 연결</button>' : '') + '</p>' +
       '<div class="table-wrap flat"><table class="grid rq-alloc"><thead><tr><th>사업</th><th class="num">배부액</th><th>어디에</th><th class="num">적은 금액</th><th>상태</th><th></th></tr></thead><tbody>' +
       list.map((x, i) => { const d = (x.linked.length ? x.budget : x.a.a) - x.used;
         if (x.linked.length) return '<tr class="on"><td>' + esc(x.a.n) + '</td><td class="num">' + fmt(x.a.a) + '</td><td>' + x.places.map((w) => '<a href="#' + w.dept + '">' + esc(w.t) + '</a> <span class="muted small">' + w.n + '줄</span>').join('<br>') + (x.mates.length ? '<br><span class="muted small" title="같은 줄을 함께 쓰는 사업이에요. 배부액을 합쳐서(' + fmt(x.budget) + '원) 견줘요">함께 견주는 사업: ' + esc(x.mates.join(', ')) + ' · 합쳐서 ' + fmt(x.budget) + '원</span>' : '') + '</td><td class="num">' + fmt(x.used) + '</td><td>' + (d === 0 ? '<span class="pill ok">맞음</span>' : d > 0 ? '<span class="pill warn">' + fmt(d) + '원 증액 필요</span>' : '<span class="pill warn">' + fmt(-d) + '원 감액 필요</span>') + '</td><td><button class="btn small ghost" data-alloc-off="' + i + '">연결 풀기</button></td></tr>';
@@ -1735,11 +1735,6 @@
         ds.map((d) => '<td class="c"><input type="checkbox" data-dept="' + d.id + '"' + ((p.depts || []).includes(d.id) ? ' checked' : '') + '></td>').join('') +
         '<td class="c"><input type="checkbox" data-k="mid"' + (p.mid ? ' checked' : '') + '></td>' +
         '<td class="c"><input type="checkbox" data-k="admin"' + (p.admin ? ' checked' : '') + (p.email === st.user.email ? ' disabled' : '') + '></td><td>' + (p.email === st.user.email ? '' : '<button class="icon" data-act="del" title="명단에서 빼기">×</button>') + '</td></tr>').join('') + '</tbody>';
-    const c = cap(); const G = gyoShare();
-    const mids = L.filter((p) => p.mid);
-    $('#ad-cap-sum').textContent = mids.length ? '조정자 ' + mids.map((p) => p.name || p.email.split('@')[0]).join(', ') : '조정자를 아직 안 정했어요';
-    const capHtml = G ? '교무실 몫 <b>' + fmt(G.avail) + '원</b> = 학교 자체 운영비 ' + fmt(G.rev) + '원 − 행정실 ' + fmt(G.office) + '원 (저절로 계산). 조정할 부서는 행정실을 뺀 ' + gyoDepts().length + '개 부서예요.' : '편성 도우미에 세입을 넣으면 교무실 몫이 저절로 계산돼요.' + (c.amount ? ' (지금은 예전에 적은 ' + fmt(c.amount) + '원을 써요)' : '');
-    const cd = $('#ad-cap-depts'); if (cd._h !== capHtml) { cd._h = capHtml; cd.innerHTML = capHtml; } // 그대로면 다시 그리지 않아요(누르는 도중에 칸이 바뀌면 클릭이 사라져요)
     renderConn();
   }
   /** 조정자가 조정할 부서를 열 수 있게, 명단의 담당 부서에 조정할 부서를 더해 둬요 */
@@ -1761,7 +1756,7 @@
       ['웹 앱 연결', ['왼쪽 맨 위 <em>프로젝트 개요</em> 옆 톱니 → <em>프로젝트 설정</em>', '아래쪽 <em>내 앱</em>에서 <code>&lt;/&gt;</code>(웹) 아이콘 → 앱 이름 아무거나(예: 요구서) → <em>앱 등록</em>(호스팅 체크는 안 함)', '나오는 <code>const firebaseConfig = { … };</code> 부분을 통째로 복사해 아래 칸에 붙여 넣고 <em>연결</em>']]
     ];
     $('#ad-conn').innerHTML = '<div class="card-head"><h3>연결 설정 <small>' + (store.mode === 'firebase' ? '파이어베이스 연결됨 · ' + esc(cfg && cfg.projectId) : '체험 모드') + '</small></h3>' + (store.mode === 'local' ? '<button class="btn small ghost" id="ad-reset-demo">체험 자료 지우기</button>' : '') + '</div>' +
-      '<ol class="rq-steps">' + steps.map((s) => '<li><b>' + s[0] + '</b><ul>' + s[1].map((x) => '<li>' + x + '</li>').join('') + '</ul></li>').join('') + '</ol>' +
+      (store.mode === 'firebase' ? '<details class="rq-conn-more"><summary>처음 연결하는 방법 보기</summary>' : '') + '<ol class="rq-steps">' + steps.map((s) => '<li><b>' + s[0] + '</b><ul>' + s[1].map((x) => '<li>' + x + '</li>').join('') + '</ul></li>').join('') + '</ol>' + (store.mode === 'firebase' ? '</details>' : '') +
       '<div class="rq-field"><label>관리자 이메일</label><input id="ad-owner" value="' + esc(owner) + '" placeholder="선생님 학교 구글 이메일"><button class="btn small" id="ad-copy-rules">규칙 복사</button></div>' +
       '<div class="rq-field top"><label>firebaseConfig</label><textarea id="ad-cfg" rows="4" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, authDomain: &quot;…&quot;, projectId: &quot;…&quot;, … };">' + (cfg ? esc(JSON.stringify(cfg, null, 1)) : '') + '</textarea><button class="btn small primary" id="ad-connect">연결</button></div>' +
       (cfg ? '<div class="rq-field"><label>선생님용 주소</label><input readonly value="' + esc(teacherLink(cfg)) + '"><button class="btn small" id="ad-copy-link">주소 복사</button></div><p class="hint small">이 주소를 메신저로 보내면 선생님들은 로그인만 하면 돼요.' + (window.FIREBASE_CONFIG ? '' : ' 주소에 연결 정보가 들어 있어요(공개돼도 되는 값이고, 실제 접근은 허용 명단이 막아요).') + '</p>' : '') +
