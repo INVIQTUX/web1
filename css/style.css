@@ -1124,3 +1124,8 @@ main:has(#tab-progress.active), main:has(#tab-tools.active), main:has(#tab-setti
 .hub-grid.mini .hub-slot.s-done:not(.open) .hub-file, .hub-grid.mini .hub-slot.s-done:not(.open) .hub-acts { display: none; }
 .hub-grid.mini .hub-slot.s-soon:not(.open) .hub-file { display: none; }
 #tabs [data-tab="progress"] { position: relative; }
+/* 행정실 도구: 위 오른쪽 톱니(예전 설정 자리). 승인 기다리는 로그인 요청 수는 빨간 숫자 */
+.tools-gear { position: relative; }
+
+.tools-gear .req-n { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--red); color: #fff; font-size: 10.5px; font-style: normal; font-weight: 700; display: grid; place-items: center; }
+.tools-gear .req-n[hidden] { display: none; }

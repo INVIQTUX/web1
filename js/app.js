@@ -2297,7 +2297,6 @@
     drop.addEventListener('drop', (e) => { const fs = Array.from(e.dataTransfer.files || []); if (fs.length) hubDrop(fs); });
     $('#hub-result').addEventListener('click', (e) => { const g = e.target.closest('[data-hub-go]'); if (g) { e.preventDefault(); e.stopPropagation(); openReqView(g.dataset.hubGo); } });
     // 테마: 상단 단추 하나로 라이트 → 다크 → 시스템 순서로 바꿔요
-    $('#btn-theme').addEventListener('click', () => { let m = 'system'; try { m = localStorage.getItem('honam-theme') || 'system'; } catch (er) { /* 무시 */ } const nx = { system: 'light', light: 'dark', dark: 'system' }[m] || 'light'; applyTheme(nx); toast('화면 테마: ' + { light: '라이트', dark: '다크', system: '시스템 설정 따라가기' }[nx]); });
     $('#size-seg').addEventListener('click', (e) => { const b = e.target.closest('[data-size]'); if (!b) return; try { localStorage.setItem('budget-ui-size', b.dataset.size); } catch (er) { /* 무시 */ } window.applyUiSize && window.applyUiSize(); sizeSegOn(); });
   }
   function sizeSegOn() { let v = '1'; try { v = localStorage.getItem('budget-ui-size') || '1'; if (v === 'auto') v = '1'; } catch (e) { /* 무시 */ } $$('#size-seg button').forEach((b) => { const on = b.dataset.size === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); }
