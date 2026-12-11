@@ -2226,6 +2226,8 @@
     const sc = state.school;
     const ts = $('#tool-school-sum'); if (ts) ts.textContent = (sc.name || '학교') + ' · ' + (+sc.classes || 0) + '학급 · 학생 ' + (+sc.students || 0) + '명 · 교직원 ' + (+sc.staff || 0) + '명';
     const SP = window.SchoolProfile; const other = SP && SP.standalone;
+    // 다른 학교 사용은 나중에(사용자 2026-12-11): 호남중 화면에서는 숨김, ?setup= 이면 보임
+    $('[data-tool="wizard"]').hidden = !other && !/[?&]setup=/.test(location.search);
     $('#tool-wizard-t').textContent = other ? '학교 바꾸기 · 처음 설정' : '다른 학교에서 쓰기';
     $('#tool-wizard-s').textContent = other ? '학교를 다시 고르거나 기본 정보·부서를 고쳐요' : '이 도우미를 다른 학교로 시작해 봐요(이 컴퓨터의 호남중 작업은 파일로 저장해 두세요)';
     sizeSegOn();
