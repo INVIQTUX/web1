@@ -210,7 +210,11 @@
   }
   /** 학교 자체 운영비 세입(일반재원 세입 − 통합교부 배부액)을 예산요구서에 알려요 → 교무실 몫 = 이 돈 − 학교 필수 유지비(행정실 줄) */
   function pubOwnRev() {
-    try { if (!state.revenue || !state.revenue.length) return; const v = Math.round(dashData().ownRev); const s = JSON.stringify({ y: +state.year, v, rt: revTotal(), et: expTotal(), p: adjParts().map((q) => ({ k: q.k, v: Math.round(q.v), sub: q.sub || '' })) });
+    try { if (!state.revenue || !state.revenue.length) return; const v = Math.round(dashData().ownRev); const x = dashData();
+      // 학교 자체 운영비가 어디서 왔나(교육청 표와 같은 말): 학교기본운영비 전출액 − 통합교부 − 법인부담금으로 대신한 몫 + 그 밖의 일반 세입
+      const boRow = sum(state.revenue.filter((r) => r.src === 'basicop'), revAmount); const tr = boRow ? boResult().transfer : 0;
+      const b = boRow ? { t: tr, a: x.aTot, c: tr - boRow, o: x.R.gen - boRow } : null;
+      const s = JSON.stringify({ y: +state.year, v, rt: revTotal(), et: expTotal(), b, p: adjParts(x).map((q) => ({ k: q.k, v: Math.round(q.v), sub: q.sub || '' })) });
       if (localStorage.getItem('honam-own-rev') !== s) localStorage.setItem('honam-own-rev', s); } catch (e) { /* 무시 */ }
   }
   /** 다른 탭(창)이 더 새로 저장했으면 그 값을 받아들인다. 이 탭의 예전 화면이 새 값을 덮어쓰지 않게 하려는 것 */
