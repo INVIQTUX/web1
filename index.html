@@ -10,8 +10,8 @@
 <script>/* 테마: 화면이 그려지기 전에 정해서 깜빡임 없이 */(function(){try{var t=localStorage.getItem('honam-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();</script>
 <script src="data/firebase-config.js?v=3"></script>
 <script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honam-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
-<script>/* 큰 화면(27인치 등)에서는 글자와 칸을 함께 키워요. 행정실 도구 › 글자 크기에서 바꿀 수 있어요 */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'auto',w=window.innerWidth,z=v==='auto'?(w>=2300?1.25:w>=1880?1.12:1):(+v||1);document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
-<link rel="stylesheet" href="css/style.css?v=43">
+<script>/* 글자 크기: 기본은 보통(1배). 행정실 도구 › 글자 크기에서 원할 때만 키워요(2026-12-11 사용자: 자동 확대는 너무 큼) */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'1',z=+v||1;document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
+<link rel="stylesheet" href="css/style.css?v=44">
 </head>
 <body>
 <div class="app">
@@ -204,7 +204,7 @@
       </div></div>
     <div class="tool static"><b>글자 크기</b><span>큰 모니터(27인치)는 '자동'이 알아서 키워요</span>
       <div class="theme-seg size-seg" id="size-seg" role="radiogroup" aria-label="글자 크기">
-        <button data-size="auto" role="radio">자동</button><button data-size="1" role="radio">보통</button><button data-size="1.12" role="radio">크게</button><button data-size="1.25" role="radio">아주 크게</button>
+        <button data-size="1" role="radio">보통</button><button data-size="1.12" role="radio">크게</button><button data-size="1.25" role="radio">아주 크게</button>
       </div></div>
   </div>
 </section>
@@ -289,9 +289,9 @@
 <script src="js/fixedcost.js?v=2"></script>
 <script src="js/reqform.js?v=19"></script>
 <script src="data/check-rules.js?v=5"></script>
-<script src="js/version.js?v=111"></script>
+<script src="js/version.js?v=112"></script>
 <script src="js/combo.js?v=1"></script>
-<script src="js/app.js?v=75"></script>
+<script src="js/app.js?v=76"></script>
 <script src="js/req/store.js?v=6"></script>
 <script src="js/gate.js?v=9"></script>
 </body>
