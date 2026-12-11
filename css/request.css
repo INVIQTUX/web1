@@ -749,6 +749,8 @@ td.c-amt small.defer { display: block; margin-top: 1px; font-size: 10.5px; font-
 .rq-tabs { flex-wrap: wrap; overflow: visible; row-gap: 2px; }
 .rq-tabs button[data-v="mid"], .rq-tabs button[data-v="admin"] { margin-left: auto; }
 .rq-tabs button[data-v="mid"] + button[data-v="admin"] { margin-left: 0; }
+/* 첫 줄은 부서 현황 · 전체 보기 · 내 것만 보기, 부서별 단추는 그 아랫줄에 */
+.rq-tabs .tabs-br { flex-basis: 100%; height: 0; }
 /* 편성 도우미 안에서는 조정·관리 단추가 위쪽 '새 창' 옆에 있어요 */
 body.rq-embed .rq-tabs button[data-v="mid"], body.rq-embed .rq-tabs button[data-v="admin"] { display: none; }
 /* 다른 곳으로 보내기: 범위(이 줄만/세부항목 모두)와 받는 세부사업 고르기 */

@@ -674,7 +674,14 @@
     const dot = (id) => { const s = statusOf(id); return s === 'confirmed' ? '<i class="dot ok"></i>' : s === 'submitted' ? '<i class="dot warn"></i>' : ''; };
     const unread = (id) => (st.unread[id] ? '<em class="badge">' + st.unread[id] + '</em>' : '');
     const nMe = myRows().length; tellParent({ rq: 'view', v: st.view, n: st.admin ? st.requests.length : 0 });
-    $('#rq-tabs').innerHTML = (st.admin ? tab('all', '부서 현황') : '') + (st.admin || nMe || st.view === ALLR ? tab(ALLR, '전체 보기') : '') + mine.slice().sort((x, y) => { const k = (id) => (/^행정실/.test(deptName(id)) ? 2 : isSubjId(id) ? 1 : 0); return k(x) - k(y); }).filter((id) => id !== REV && (!st.mid || id === st.view || !(cap().depts || []).includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('') + (st.mid || st.admin ? tab('mid', '조정') : '') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
+    // 첫 줄: 부서 현황 · 전체 보기 · 내 것만 보기(+ 조정 · 관리), 둘째 줄: 부서별 단추
+    const me = st.user ? st.user.email : ''; const onRows = st.view === ALLR; const mineOn = onRows && !st.focusIds && (st.who || []).length === 1 && st.who[0] === me;
+    const rowsTab = st.admin || nMe || onRows ? '<button data-v="' + ALLR + '" data-who="all" class="' + (onRows && !mineOn ? 'on' : '') + '">전체 보기</button>' : '';
+    const mineTab = nMe ? '<button data-v="' + ALLR + '" data-who="me" class="' + (mineOn ? 'on' : '') + '" title="내 이름이 붙은 줄만 모아 봐요">내 것만 보기</button>' : '';
+    const tail = (st.mid || st.admin ? tab('mid', '조정') : '') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
+    const head = (st.admin ? tab('all', '부서 현황') : '') + rowsTab + mineTab + tail;
+    const deptTabs = mine.slice().sort((x, y) => { const k = (id) => (/^행정실/.test(deptName(id)) ? 2 : isSubjId(id) ? 1 : 0); return k(x) - k(y); }).filter((id) => id !== REV && (!st.mid || id === st.view || !(cap().depts || []).includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('');
+    $('#rq-tabs').innerHTML = head + (head && deptTabs ? '<i class="tabs-br" aria-hidden="true"></i>' : '') + deptTabs;
   }
   function renderView() {
     if (!st.config || !st.user) return;
@@ -1883,7 +1890,9 @@
   function bind() {
     window.addEventListener('hashchange', () => { if (st.config) route(); });
     document.addEventListener('click', (e) => { const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); go(a.dataset.go); } });
-    $('#rq-tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (b) { flushAll(); go(b.dataset.v); } });
+    $('#rq-tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; flushAll();
+      if (b.dataset.who) { st.who = b.dataset.who === 'me' && st.user ? [st.user.email] : []; st.focusIds = null; if (st.view === ALLR) { renderView(); return; } } // 전체 보기 = 모든 줄, 내 것만 보기 = 내 이름표
+      go(b.dataset.v); });
     $('#rq-google').onclick = () => store.signInGoogle().catch((e) => { $('#rq-login-msg').textContent = /popup|cancel/i.test(e.code || '') ? '로그인 창이 닫혔어요. 다시 눌러 주세요.' : /unauthorized|disallowed|admin|policy|access/i.test((e.code || '') + (e.message || '')) ? '학교 계정에서 외부 로그인을 막아 두었어요. 아래 "로그인 링크 받기"를 써 주세요.' : '로그인하지 못했어요: ' + (e.code || e.message); });
     $('#rq-link-form').onsubmit = (e) => { e.preventDefault(); const em = $('#rq-link-email').value.trim().toLowerCase(); store.sendLink(em).then(() => ($('#rq-login-msg').innerHTML = '<b>' + esc(em) + '</b>로 로그인 링크를 보냈어요. 메일의 링크를 이 컴퓨터에서 눌러 주세요. 안 보이면 스팸함도 확인해 주세요.'), (er) => ($('#rq-login-msg').textContent = '링크를 보내지 못했어요: ' + (er.code || er.message))); };
     $('#rq-out').onclick = () => { flushAll(); store.signOut(); };
