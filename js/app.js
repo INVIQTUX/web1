@@ -448,7 +448,7 @@
   function getField(scope, k) { return scope === 'root' ? state[k] : state[scope][k]; }
   function updateSetupMeta() {
     const filled = SETUP_FIELDS.filter(([s, k]) => String(getField(s, k) || '').trim()).length;
-    const m = $('#setup-card .setup-meta'); if (m) m.textContent = filled + ' / ' + SETUP_FIELDS.length + ' 입력됨 · 모든 결재문구와 첨부파일에 자동으로 들어갑니다';
+    const m = $('#setup-card .setup-meta'); if (m) m.textContent = filled + ' / ' + SETUP_FIELDS.length + ' 입력됨';
   }
   // 기본 정보는 평소엔 접어 두고(한 줄 요약), 누를 때만 펼쳐요.
   let setupOpen = false;
@@ -457,7 +457,7 @@
     const el = $('#setup-card');
     el.classList.toggle('open', setupOpen);
     el.innerHTML = '<button class="setup-head" data-act="toggle-setup"><span class="setup-title">처음 한 번만 입력하는 기본 정보</span>' +
-      '<span class="setup-meta">' + filled + ' / ' + SETUP_FIELDS.length + ' 입력됨 · 모든 결재문구와 첨부파일에 자동으로 들어갑니다</span><span class="open-pill">' + (setupOpen ? '접기' : '정보 입력하기') + '<span class="chev">' + ICON.chev + '</span></span></button>' +
+      '<span class="setup-meta">' + filled + ' / ' + SETUP_FIELDS.length + ' 입력됨</span><span class="open-pill">' + (setupOpen ? '접기' : '정보 입력하기') + '<span class="chev">' + ICON.chev + '</span></span></button>' +
       '<div class="setup-body"><div class="setup-grid">' +
       SETUP_FIELDS.map(([s, k, l, ph]) => '<label class="field' + (k === 'refDoc' || k === 'adjusters' ? ' wide' : '') + '"' + (ph ? ' title="' + esc(ph) + '"' : '') + '><span>' + l + '</span><input data-scope="' + s + '" data-k="' + k + '" value="' + esc(getField(s, k)) + '" placeholder="' + (ph ? esc(ph) : s === 'setup' ? '이름' : '') + '"></label>').join('') +
       '</div><div class="setup-foot">학급·학생 수, 교직원 수 같은 숫자 정보는 <a href="#" data-goto="settings">설정</a>에서, 부서와 부서장은 <a href="#" data-goto="requests">예산요구서</a>에서 관리합니다.</div></div>' +
@@ -512,7 +512,7 @@
     $('#timeline').innerHTML = '<div class="tl-head"><b>전체 편성 일정</b>' +
       (tlEdit ? '<span class="tl-edit-hint">점을 좌우로 끌면 하루씩 옮겨져요. 뒤로 밀면 뒤 단계도 같이 밀려요' + (changed ? ' · <b>' + changed + '개 바뀜</b>' : '') + '</span>' +
         '<span class="tl-actions"><button class="icon-btn" data-act="tl-sound" title="딸깍 소리 ' + (tlSound() ? '끄기' : '켜기') + '" aria-label="소리">' + (tlSound() ? '🔊' : '🔇') + '</button><button class="btn small ghost" data-act="tl-reset"' + (movedCount() ? '' : ' disabled') + ' title="모든 단계를 처음 정해진 날짜로">처음 일정으로</button><button class="btn small ghost" data-act="tl-cancel">취소</button><button class="btn small primary" data-act="tl-done">일정 수정 완료</button></span>'
-        : '<span class="muted small">점을 누르면 그 단계가 아래에 열려요</span><span class="tl-legend"><i class="dot done"></i>완료 <i class="dot cur"></i>진행 <i class="dot"></i>예정 <i class="dot legal"></i>법정기한</span>' + (movedCount() ? '<button class="btn small ghost" data-act="tl-reset" title="조정한 날짜를 모두 처음 일정으로">처음 일정으로</button>' : '') + '<button class="btn small" data-act="tl-edit" title="점을 끌어서 단계 날짜를 바꿔요">일정 조정</button>') + '</div>' +
+        : '<span></span><span class="tl-legend"><i class="dot done"></i>완료 <i class="dot cur"></i>진행 <i class="dot"></i>예정 <i class="dot legal"></i>법정기한</span>' + (movedCount() ? '<button class="btn small ghost" data-act="tl-reset" title="조정한 날짜를 모두 처음 일정으로">처음 일정으로</button>' : '') + '<button class="btn small" data-act="tl-edit" title="점을 끌어서 단계 날짜를 바꿔요">일정 조정</button>') + '</div>' +
       '<div class="tl-track">' + months.map((m) => '<div class="tl-month' + (m.getMonth() === 2 ? ' fy' : '') + '" style="left:' + pos(S.iso(m)) + '%"><span>' + (m.getMonth() === 2 ? '3. 1. 회계연도 시작' : (m.getMonth() + 1) + '월') + '</span></div>').join('') +
       (today >= S.iso(start) && today <= S.iso(end) ? '<div class="tl-today" style="left:' + pos(today) + '%"><span>오늘</span></div>' : '') +
       '<div class="tl-line"><i style="width:' + (today >= S.iso(end) ? 100 : today <= S.iso(start) ? 0 : pos(today)) + '%"></i></div>' +
@@ -1383,9 +1383,10 @@
   }
   function paintRevSum() {
     const rt = revTotal(); const et = expTotal(); const d = rt - et;
-    $('#rev-sum').innerHTML = '<div><span>세입예산</span><b>' + fmt(rt) + '</b></div><div><span>세출예산</span><b>' + fmt(et) + '</b></div>' +
-      '<div class="' + (d ? 'off' : 'ok') + '"><span>조정대상</span><b>' + (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d)) + '</b></div>' +
-      (rt || et ? adjEq() : '');
+    // 조정대상 숫자는 아래 계산식 끝 칸에 한 번만
+    const eq = rt || et ? adjEq() : '';
+    $('#rev-sum').innerHTML = '<div><span>세입예산</span><b>' + fmt(rt) + '</b></div><i class="rs-op">−</i><div><span>세출예산</span><b>' + fmt(et) + '</b></div>' +
+      (eq ? '<i class="rs-op">=</i><div class="rs-go"><span>조정대상 ↓</span></div>' + eq : '<i class="rs-op">=</i><div class="' + (d ? 'off' : 'ok') + '"><span>조정대상</span><b>' + fmt(d) + '</b></div>');
     $$('#rev-tabs button').forEach((b) => { const rows = state.revenue.filter((r) => revTabOf(r) === b.dataset.rt); const e = $('em', b); if (e) e.textContent = rows.length ? fmt(sum(rows, revAmount)) : ''; });
     const tt = $('#rev-total'); if (tt) tt.textContent = fmt(sum(state.revenue.filter((r) => revTabOf(r) === revTab), revAmount));
   }
@@ -1962,16 +1963,16 @@
       '<div class="dh-bar" role="img" aria-label="세출이 어느 재원으로 이루어졌는지">' + live.map((c) => '<i class="s-' + c.k + '" style="flex:' + Math.max(c.exp, x.et * 0.004) + '" title="' + esc(c.name) + ' ' + won(c.exp) + ' (' + (x.et ? ((c.exp / x.et) * 100).toFixed(1) : 0) + '%)"></i>').join('') + '</div></div>';
     // 순수 운영비
     const P = x.G.pure; const pd = P.cur - P.prev; const pGap = P.cur - x.pureCap; const mx = Math.max(1, ...x.depts.map((t) => Math.max(t.cur, t.prev)));
-    const pure = '<div class="card dash-pure"><h3>순수 운영비 <small>인건비·' + esc(AS) + '·수익자부담을 뺀 돈</small></h3>' +
+    const pure = '<div class="card dash-pure"><h3><i class="h-dot k-own"></i>순수 운영비 <small>인건비·' + esc(AS) + '·수익자부담을 뺀 돈</small></h3>' +
       '<div class="pu-head"><div><span>올해 편성</span><b>' + fmt(P.cur) + '</b></div><div><span>작년</span><b class="soft">' + fmt(P.prev) + '</b></div><div><span>작년보다</span><b>' + delta(pd) + (P.prev ? ' <small>' + (pd > 0 ? '+' : '') + ((pd / P.prev) * 100).toFixed(1) + '%</small>' : '') + '</b></div></div>' +
       '<div class="pu-eq"><div><span>자체 운영비로 쓸 수 있는 돈</span><b>' + fmt(x.ownRev) + '</b></div><i>−</i><div><span>자체 재원 인건비</span><b>' + fmt(x.G.labor.cur) + '</b></div>' + (x.mixOver ? '<i>−</i><div><span>' + esc(AS.replace(/사업$/, '')) + '에 학교 돈 보탬</span><b>' + fmt(x.mixOver) + '</b></div>' : '') + '<i>=</i><div class="res"><span>순수 운영비로 쓸 수 있는 돈</span><b>' + fmt(x.pureCap) + '</b></div>' +
-      '<div class="act">' + (pGap === 0 ? '<span class="chip ok">' + ICON.check + ' 딱 맞아요</span>' : pGap > 0 ? '<span class="chip bad">! ' + fmt(pGap) + ' 감액 필요</span>' : '<span class="chip bad">! ' + fmt(-pGap) + ' 증액 필요</span>') + '</div></div>' +
+      '<div class="act">' + (pGap === 0 ? '<span class="chip ok">' + ICON.check + ' 딱 맞아요</span>' : '<span class="chip own-t" title="위 \'학교 자체 운영비 맞추기\'와 같은 숫자예요">' + (pGap > 0 ? '−' : '+') + fmt(Math.abs(pGap)) + ' ' + (pGap > 0 ? '감액' : '증액') + ' 필요</span>') + '</div></div>' +
       (x.depts.length ? '<h4>부서별 <small>막대 = 올해 · 세로줄 = 작년 · 누르면 그 줄들만 보여요</small></h4><ul class="pu-list">' + x.depts.map((t) => '<li' + go(t.ids, '순수 운영비 · ' + t.name) + '><span class="nm">' + esc(t.name) + '</span><span class="bar2" title="올해 ' + won(t.cur) + ' · 작년 ' + won(t.prev) + '"><i class="s-own" style="width:' + (t.cur / mx) * 100 + '%"></i>' + (t.prev ? '<u style="left:' + (t.prev / mx) * 100 + '%"></u>' : '') + '</span><span class="amt">' + fmt(t.cur) + '</span>' + delta(t.cur - t.prev) + '</li>').join('') + '</ul>' : '<p class="hint">아직 순수 운영비 줄이 없어요.</p>') +
       (x.subs.length ? '<h4>크게 달라진 세부사업</h4><ul class="pu-list sub">' + x.subs.slice(0, 5).map((t) => '<li' + go(t.ids, t.name) + '><span class="nm">' + esc(t.name) + '</span>' + delta(t.d) + '</li>').join('') + '</ul>' : '') + '</div>';
     // 통합교부: 배부액과 다른 사업
     const AL_SHOW = 5; // 차이가 큰 순서로 이만큼만 먼저 보여요
     const badA = x.al.filter((a) => a.amt !== a.exp).sort((a, b) => (b.under + b.over) - (a.under + a.over)); const good = x.al.length - badA.length;
-    const alloc = !x.al.length ? '' : '<div class="card dash-alloc"><h3>' + esc(AS) + ' <small>배부 ' + fmt(x.aTot) + ' · 편성 ' + fmt(x.aExp) + '</small></h3>' +
+    const alloc = !x.al.length ? '' : '<div class="card dash-alloc"><h3><i class="h-dot k-alloc"></i>' + esc(AS) + ' <small>배부 ' + fmt(x.aTot) + ' · 편성 ' + fmt(x.aExp) + '</small></h3>' +
       '<div class="al-sum"><div><span>배부액보다 덜 편성</span><b class="' + (x.under ? 'bad' : '') + '">' + fmt(x.under) + '</b><small>증액 필요</small></div><div><span>배부액보다 더 편성</span><b class="' + (x.over ? 'warn' : '') + '">' + fmt(x.over) + '</b><small>감액 필요</small></div><div><span>딱 맞는 사업</span><b>' + good + '<small> / ' + x.al.length + '개</small></b></div>' + (x.mixOver ? '<div class="mix"><span>학교 돈 보탬</span><b>' + fmt(x.mixOver) + '</b><small>자체 운영비에서</small></div>' : '') + '</div>' +
       (badA.length ? '<h4>배부액과 다른 사업 ' + badA.length + '개 <small>누르면 그 사업 줄만 보여요</small></h4><ul class="al-list' + (alOpen ? ' all' : '') + '">' + badA.map((a, i) => '<li' + (badA.length > AL_SHOW + 1 && i >= AL_SHOW ? ' class="extra"' : '') + ' data-alloc-go="' + esc(a.name) + '" role="button" tabindex="0"><span class="nm">' + esc(a.name) + '<small>배부 ' + fmt(a.amt) + ' · 편성 ' + fmt(a.exp) + '</small></span>' + (a.under ? '<span class="chip bad sm">' + fmt(a.under) + ' 증액 필요</span>' : a.mix ? '<span class="chip mix sm" title="배부액을 넘긴 돈은 학교 자체 운영비로 셈해요">학교 돈 보탬 ' + fmt(a.mixOver) + '</span><button class="link small" data-mix="' + esc(a.name) + '" data-on="0">되돌리기</button>' : '<span class="chip warn sm">' + fmt(a.over) + ' 넘음</span><button class="link small" data-mix="' + esc(a.name) + '" data-on="1" title="일부러 학교 돈을 보태 쓰는 사업이면 눌러요. 넘는 돈을 학교 자체 운영비로 셈해요">학교 돈 보탬이에요</button>') + '</li>').join('') + (badA.length > AL_SHOW + 1 ? '<li class="more" data-al-more role="button" tabindex="0"><span class="m-open">' + (badA.length - AL_SHOW) + '개 더 보기 ▾</span><span class="m-close">접기 ▴</span></li>' : '') + '</ul>' : '<p class="hint">모든 사업이 배부액과 딱 맞아요.</p>') + '</div>';
     // 재원별 카드는 아래 순수 운영비·통합교부 카드와 같은 숫자라 뺐어요(어디서 달라졌는지는 위 한 줄에)
