@@ -1471,9 +1471,9 @@
     el.className = 'rq-people' + (miss.length ? ' warn' : '');
     el.innerHTML = '<div><b>담당자</b> ' + (list.length - miss.length) + '/' + list.length + '개 부서 지정됨' +
       (miss.length ? ' · <span class="bad-text">아직 없는 부서: ' + miss.map((x) => esc(x.d.name)).join(', ') + '</span>' : '') +
-      '<div class="muted small">담당자만 그 부서 요구서를 쓸 수 있어요. 나중에 에듀파인 사업담당 권한을 줄 때도 이 목록을 보세요.</div></div>' +
+      '<div class="muted small">담당자만 그 부서 요구서를 쓸 수 있어요. </div></div>' +
       '<div class="actions">' + (miss.length ? '<a class="btn small primary" href="#admin">관리에서 정하기</a>' : '') +
-      '<button class="btn small" data-pp="copy" title="엑셀에 바로 붙여 넣을 수 있게 복사해요">목록 복사</button><button class="btn small ghost" data-pp="csv" title="엑셀에서 열리는 파일로 받아요">파일로 받기</button></div>';
+      '</div>';
   }
   /** 작년 예산 중 아직 부서별 표에 안 들어간 줄 */
   /** 세출 탭의 통합교부 한 줄: 그 사업이 온라인 요구서에 이미 연결돼 있으면 더 정할 게 없어요(넣으면 이중) */
