@@ -1193,3 +1193,10 @@ button.hub-head b { font-size: 14px; flex: 1; min-width: 0; }
 .hp-shot figure.menu { width: min(380px, 100%); }
 .hp-shot figure img { width: 100% !important; }
 .hp-shot figcaption { font-size: 12px; font-weight: 700; color: var(--blue); }
+.hp-shot img { cursor: zoom-in; }
+#img-zoom { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; padding: 3vh 3vw; background: rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); cursor: zoom-out; animation: iz-in .18s ease; }
+#img-zoom[hidden] { display: none; }
+#img-zoom img { width: 94vw; height: 86vh; object-fit: contain; filter: drop-shadow(0 24px 60px rgba(0, 0, 0, .4)); }
+#img-zoom .iz-hint { position: fixed; bottom: 2.5vh; left: 50%; transform: translateX(-50%); color: #fff; font-size: 13px; background: rgba(0, 0, 0, .45); padding: 5px 14px; border-radius: 999px; }
+@keyframes iz-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #img-zoom { animation: none; } }
