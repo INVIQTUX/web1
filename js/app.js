@@ -1237,7 +1237,12 @@
     ['dragenter', 'dragover'].forEach((k) => hd.addEventListener(k, (e) => { e.preventDefault(); hd.classList.add('over'); }));
     ['dragleave', 'drop'].forEach((k) => hd.addEventListener(k, (e) => { e.preventDefault(); hd.classList.remove('over'); }));
     hd.addEventListener('drop', (e) => { const f = (e.dataTransfer.files || [])[0]; if (f) popTake(f); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#hub-pop').hidden) closeHubPop(); });
+    // 안내 사진을 누르면 화면 가득 크게(다시 누르거나 Esc로 닫기)
+    const zoom = document.createElement('div'); zoom.id = 'img-zoom'; zoom.hidden = true; zoom.setAttribute('role', 'dialog'); zoom.setAttribute('aria-label', '사진 크게 보기'); document.body.appendChild(zoom);
+    const zoomClose = () => { zoom.hidden = true; zoom.innerHTML = ''; };
+    zoom.addEventListener('click', zoomClose);
+    $('#hp-shot').addEventListener('click', (e) => { const im = e.target.closest('img'); if (!im) return; zoom.innerHTML = '<img src="' + im.getAttribute('src') + '" alt="' + esc(im.alt) + '"><span class="iz-hint">누르면 닫혀요</span>'; zoom.hidden = false; });
+    document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!zoom.hidden) { zoomClose(); return; } if (!$('#hub-pop').hidden) closeHubPop(); });
     $('#pw-toggle').addEventListener('click', () => { const f = !$('#prework').classList.contains('folded'); try { localStorage.setItem('pw-fold', f ? '1' : '0'); } catch (er) { /* 무시 */ } $('#prework').classList.toggle('folded', f); $('#pw-toggle').setAttribute('aria-expanded', String(!f)); });
     $('#data-hub').addEventListener('change', (e) => { if (e.target.id === 'file-prev' && e.target.files[0]) { loadPrevFile(e.target.files[0]); e.target.value = ''; } if (e.target.id === 'file-fund' && e.target.files[0]) { loadFundFile(e.target.files[0]); e.target.value = ''; }
       const f1 = e.target.files && e.target.files[0]; if (!f1) return;
