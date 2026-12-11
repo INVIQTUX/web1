@@ -935,3 +935,10 @@ tr:hover > td > .dgrip { opacity: 1; }
 .rq-grid tr.item-sum td.c-amt b.sub { font-weight: 800; color: var(--text); }
 .rq-grid tr.box-sum td.lbl { font-weight: 700; color: var(--text); }
 .rq-grid tr.box-sum td.lbl span { margin-right: 4px; }
+/* v133: 작년과 증감을 두 칸처럼 — 작년은 왼쪽 칸 오른쪽 끝, 증감은 오른쪽 칸(같으면 흐린 –) */
+.rq-grid .c-prev { width: 196px; }
+.rq-grid td.c-prev, .rq-grid th.c-prev { padding-right: 96px; }
+.rq-grid tbody td.c-prev { position: relative; }
+.rq-grid td.c-prev > small, .rq-grid th.c-prev > .dh { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 82px; margin: 0; text-align: right; border-left: 1px solid var(--line); }
+.rq-grid td.c-prev small.same { display: block; color: var(--text-3); font-weight: 400; }
+.rq-grid tbody.box > tr.item-sum > td.c-prev, .rq-grid tbody.box > tr.box-head > td.c-prev, .rq-grid tfoot td.c-prev { padding-right: 96px; }
