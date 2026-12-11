@@ -8,10 +8,10 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <script>/* 테마: 화면이 그려지기 전에 정해서 깜빡임 없이 */(function(){try{var t=localStorage.getItem('honam-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();</script>
-<script src="data/firebase-config.js?v=2"></script>
+<script src="data/firebase-config.js?v=3"></script>
 <script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honam-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
 <script>/* 큰 화면(27인치 등)에서는 글자와 칸을 함께 키워요. 행정실 도구 › 글자 크기에서 바꿀 수 있어요 */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'auto',w=window.innerWidth,z=v==='auto'?(w>=2300?1.25:w>=1880?1.12:1):(+v||1);document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
-<link rel="stylesheet" href="css/style.css?v=42">
+<link rel="stylesheet" href="css/style.css?v=43">
 </head>
 <body>
 <div class="app">
@@ -291,8 +291,8 @@
 <script src="data/check-rules.js?v=5"></script>
 <script src="js/version.js?v=110"></script>
 <script src="js/combo.js?v=1"></script>
-<script src="js/app.js?v=73"></script>
+<script src="js/app.js?v=74"></script>
 <script src="js/req/store.js?v=6"></script>
-<script src="js/gate.js?v=7"></script>
+<script src="js/gate.js?v=8"></script>
 </body>
 </html>
