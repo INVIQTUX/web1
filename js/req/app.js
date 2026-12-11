@@ -206,6 +206,7 @@
       renderAllocs();
     });
   }
+  function hubState() { if (!st.admin) return; tellParent({ rq: 'hub-state', cat: { s: subCat().length, i: subCat().reduce((n, x) => n + x.items.length, 0) }, heads: depts().map((d) => ({ name: d.name, head: d.head || '' })) }); }
   // 작년 세부사업 목록(에듀파인 '세부사업별 세출사업코드 목록'): [{ s, items[] }] — 이름만 있어요
   const subCat = () => (st.config && st.config.subCat) || [];
   const catItems = (name) => { const k = C.key(name); const c = k ? subCat().find((x) => C.key(x.s) === k) : null; return c ? c.items : []; };
@@ -1636,6 +1637,9 @@
     if (/^rev-(set|add|del)$/.test(e.data.rq || '') && st.admin && st.ready) revFromAdmin(e.data);
     if (e.data.rq === 'cap-set' && st.admin && st.ready && +e.data.amount > 0) { const prev = +cap().amount || 0; const a = Math.floor(+e.data.amount); store.saveConfig(st.year, { cap: { amount: a, depts: cap().depts || [] } }).then(() => tellParent({ rq: 'cap-done', amount: a, prev }), fail); }
     if (e.data.rq === 'payfill' && st.admin && st.ready && Array.isArray(e.data.rows)) payFill(e.data.rows, e.data.label ? String(e.data.label).slice(0, 20) : '');
+    // 행정실 도구 '자료 올리기'에서 보낸 파일(세부사업 목록·업무분장표): 화면 이동 없이 여기서 저장하고 결과를 알려요
+    if (e.data.rq === 'hub-file' && st.ready && e.data.buf) { if (!st.admin) { toast('관리자만 올릴 수 있어요.'); return; } const f = new File([e.data.buf], String(e.data.name || 'file')); (e.data.kind === 'duty' ? importDuty(f) : catUpload(f)).then(() => setTimeout(hubState, 600)); }
+    if (e.data.rq === 'hub-ask' && st.ready) hubState();
     if (e.data.rq === 'depts-set' && pendingDepts) { const f = pendingDepts; pendingDepts = null; f(); }
   });
 
