@@ -1200,3 +1200,26 @@ button.hub-head b { font-size: 14px; flex: 1; min-width: 0; }
 #img-zoom .iz-hint { position: fixed; bottom: 2.5vh; left: 50%; transform: translateX(-50%); color: #fff; font-size: 13px; background: rgba(0, 0, 0, .45); padding: 5px 14px; border-radius: 999px; }
 @keyframes iz-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #img-zoom { animation: none; } }
+/* 조정대상 계산식(세입·검토·총괄·예산요구서 공통): 같은 돈은 어디서나 같은 색 */
+.adj-eq { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; width: 100%; }
+.adj-eq .ae-op { align-self: center; font-style: normal; font-size: 22px; font-weight: 300; color: var(--text-2); padding: 0 2px; }
+.adj-eq .ae-t { --c: var(--s-etc); flex: 1 1 170px; max-width: 280px; display: flex; flex-direction: column; gap: 2px; padding: 10px 14px 10px 16px; border-radius: 14px; background: color-mix(in srgb, var(--c) 9%, transparent); box-shadow: inset 4px 0 0 var(--c); text-align: left; }
+.adj-eq .ae-t[role="button"] { cursor: pointer; }
+.adj-eq .ae-t[role="button"]:hover { background: color-mix(in srgb, var(--c) 15%, transparent); }
+.adj-eq .ae-k { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text); }
+.adj-eq .ae-k i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+.adj-eq .ae-t b { font-size: 22px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--c); background: none; padding: 0; min-width: 0; text-align: left; }
+.adj-eq .ae-t small { font-size: 12px; color: var(--text-2); }
+.adj-eq .ae-t.zero b { color: var(--text-2); }
+.adj-eq .k-alloc { --c: var(--s-alloc); } .adj-eq .k-own { --c: var(--s-own); } .adj-eq .k-pay { --c: var(--s-pay); } .adj-eq .k-fee { --c: var(--s-fee); } .adj-eq .k-etc, .adj-eq .k-rest { --c: var(--s-etc); }
+.adj-eq .k-total { --c: var(--red, #d70015); background: color-mix(in srgb, var(--c) 11%, transparent); }
+.adj-eq .k-total.zero { --c: var(--green, #248a3d); }
+.adj-eq .k-total.zero b { color: var(--c); }
+.rev-sum .adj-eq { flex: 1 1 100%; padding-top: 10px; border-top: 1px solid var(--line, rgba(128,128,128,.18)); }
+.dash-hero .adj-eq { margin-top: 12px; }
+.rev-sum > .adj-eq { align-items: stretch; gap: 8px; }
+/* 학교 돈 보탬(통합교부에 학교 자체 운영비를 일부러 보탠 사업): 자체 운영비와 같은 파랑 */
+.chip.mix, .pill.mix { background: color-mix(in srgb, var(--s-own) 14%, transparent); color: var(--s-own); }
+.al-sum:has(.mix) { grid-template-columns: repeat(4, 1fr); }
+.al-sum .mix b { color: var(--s-own); }
+.al-list li [data-mix] { margin-left: 6px; white-space: nowrap; }
