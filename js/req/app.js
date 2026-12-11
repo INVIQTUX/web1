@@ -514,7 +514,10 @@
     const n = (lbl, v, cls) => '<div class="gy-n ' + (cls || '') + '"><span>' + lbl + '</span><b>' + v + '</b></div>';
     const opi = (t) => '<i class="gy-op">' + t + '</i>';
     // 학교 자체 운영비가 어디서 왔나: 총 운영비(일반재원 세입) − 통합교부 배부
-    const from = x.alloc.budget ? '<div class="gy-from">총 운영비 <b>' + fmt(x.rev + x.alloc.budget) + '</b> − ' + esc(AN) + ' 배부 <b>' + fmt(x.alloc.budget) + '</b></div>' : '';
+    // 교육청 '학교기본운영비 현황'과 같은 말로: 학교기본운영비(전출액) − 통합교부 − 법인부담금 대체 + 그 밖의 세입
+    const ob = st.admin ? ownRevSnap() : null; const B = ob && ob.b;
+    const from = B ? '<div class="gy-from">학교기본운영비 <b>' + fmt(B.t) + '</b> − ' + esc(AN) + ' <b>' + fmt(B.a) + '</b>' + (B.c ? ' − 법인부담금 대체 <b>' + fmt(B.c) + '</b>' : '') + '</div>' +
+      (B.o ? '<div class="gy-from">+ 그 밖의 세입 <b>' + fmt(B.o) + '</b> <small>(사용료·이자·잉여금 등)</small></div>' : '') : '';
     const rowA = '<div class="gy-line">' + '<div class="gy-n src"><span>학교 자체 운영비</span><b>' + fmt(x.rev) + '</b>' + from + '</div>' + opi('−') + n('학교 필수 유지비 <small>' + (x.mix ? '공과금·시설·용역 + ' + esc(AN) + ' 보탬' : '공과금·시설·용역') + '</small>', fmt(x.office + x.mix)) + opi('=') +
       n('교무실이 쓸 수 있는 돈', fmt(x.avail), 'big') + opi('−') + n('교무 부서 요구 합계', fmt(x.gyo)) + opi('=') + n('교무실 견주면', sg(x.left) + '<em>' + (x.left < 0 ? '감액 필요' : x.left > 0 ? '남아요' : '딱 맞아요 ✓') + '</em>', 'own') +
       ((st.admin || st.mid) && st.view !== MID ? '<a class="gy-go" href="#mid">부서별로 보기 ›</a>' : '') + '</div>';
