@@ -551,8 +551,8 @@
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0); const L = list.reduce((a, x) => a + (x.l || 0), 0);
     const left = A0 - T;
     $('#mv-stats').innerHTML = stat(A0 ? fmt(A0) : '—', G ? '교무실 몫(원)' : '가용 예산(원)') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (left < 0 ? 'up' : 'down') + '">' + (A0 ? (left < 0 ? fmt(-left) + ' 감액 필요' : left === 0 ? '딱 맞아요 ✓' : fmt(left) + ' 여유') : '—') + '</span>', G ? '교무실 몫과 견주면' : '가용 예산과 견주면');
-    $('#mv-note').innerHTML = (st.admin ? '<b>교감선생님이 보는 화면과 같아요.</b> ' : '') + (!A0 || !list.length ? (st.admin ? '아직 교무실 몫이 계산되지 않았어요. 편성 도우미의 <b>세입</b>을 넣으면 저절로 계산돼요.' : '행정실에서 세입을 아직 넣지 않아 교무실 몫이 계산되지 않았어요. 정해지면 여기에 보여요.')
-      : '부서마다 <b>한도</b>를 적으면 그 부서 화면 위에 한도와 감액할 금액이 보여서 부서가 스스로 맞춰요. 부서 이름을 누르면 요구서를 열어 줄 금액을 바로 고칠 수 있어요(확정 전까지).' + (A0 - L !== 0 && L ? ' 지금 한도 합계는 <b>' + fmt(L) + '원</b>, ' + (A0 - L > 0 ? '아직 <b>' + fmt(A0 - L) + '원</b>을 더 나눌 수 있어요.' : '가용 예산보다 <b class="bad-text">' + fmt(L - A0) + '원</b> 많아요.') : ''));
+    $('#mv-note').innerHTML = (!A0 || !list.length ? (st.admin ? '세입을 넣으면 교무실 몫이 계산돼요.' : '교무실 몫이 아직 정해지지 않았어요.')
+      : '부서마다 <b>한도</b>를 적으면 그 부서 화면에 보여요.' + (A0 - L !== 0 && L ? ' 지금 한도 합계는 <b>' + fmt(L) + '원</b>, ' + (A0 - L > 0 ? '아직 <b>' + fmt(A0 - L) + '원</b>을 더 나눌 수 있어요.' : '가용 예산보다 <b class="bad-text">' + fmt(L - A0) + '원</b> 많아요.') : ''));
     const active = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.limit;
     if (active) return; // 한도를 적는 중에는 표를 다시 그리지 않아요
     $('#mv-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th class="num" title="학교 자체 운영비 줄만">요구액</th><th class="num">작년</th><th class="num">한도</th><th class="num">한도와 견주면</th><th>상태</th><th></th></tr></thead><tbody>' +
@@ -1603,9 +1603,9 @@
     if (el.hidden) return;
     el.innerHTML = p.n
       ? '<div><b>작년 예산 ' + (p.n + p.loose) + '줄이 아직 부서별 표에 안 들어갔어요.</b>' +
-        '<div class="muted small">작년 파일은 편성 도우미에 먼저 들어가요. 아래 버튼을 눌러야 선생님들 부서 창에 보여요' + (p.loose ? ' (부서가 없는 ' + p.loose + '줄은 세부사업마다 부서를 골라요)' : '') + '.</div></div>' +
+        '</div>' +
         '<div class="actions"><button class="btn small primary" data-seed="1">부서별 표에 넣기</button></div>'
-      : '<div><b>부서를 안 정한 작년 예산 ' + p.loose + '줄이 있어요.</b><div class="muted small">인건비처럼 부서가 쓰지 않는 줄이면 그냥 두어도 돼요. 넣을 줄이 있으면 부서를 골라 주세요.</div></div>' +
+      : '<div><b>부서를 안 정한 작년 예산 ' + p.loose + '줄이 있어요.</b></div>' +
         '<div class="actions"><button class="btn small" data-seed="1">부서 고르기</button><button class="btn small ghost" data-seed-hide="' + p.loose + '">닫기</button></div>';
   }
   function renderAll() {
