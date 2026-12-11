@@ -997,3 +997,100 @@ table.fs tr.fs-sub td:first-child { padding-left: 18px; }
 .dash-more summary { cursor: pointer; font-weight: 600; font-size: 15px; }
 @media (max-width: 1100px) { .dash-hero { grid-template-columns: 1fr; } .dh-nums { flex-wrap: wrap; } .dash-two { grid-template-columns: 1fr; } }
 @media print { .checks li.minor { display: flex; } .checks li.more { display: none; } }
+
+/* ===================== 2026-12 사용성 개편 ===================== */
+/* 상단: 테마 한 단추 + 행정실 도구 */
+.theme-cycle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.tools-btn { position: relative; display: inline-flex; align-items: center; gap: 6px; border: 0; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 600; padding: 7px 14px; border-radius: 999px; background: var(--fill); color: var(--text); white-space: nowrap; }
+.tools-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.tools-btn:hover { background: var(--fill-2); }
+.tools-btn.on { background: var(--text); color: var(--bg); }
+.tools-btn .req-n, .tool .req-n { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-style: normal; font-weight: 700; display: grid; place-items: center; }
+.tools-btn .req-n[hidden], .tool .req-n[hidden] { display: none; }
+@media (max-width: 1100px) { .tools-btn span { display: none; } }
+.back-link { display: inline-block; font-size: 13px; margin-bottom: 4px; }
+
+/* 요구서 탭 윗줄: 꼭 필요한 것만 */
+.req-switch { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.req-switch #req-newwin { margin-left: auto; }
+.req-nudge { font-size: 12.5px; color: var(--orange); background: var(--orange-soft); padding: 4px 12px; border-radius: 999px; }
+.req-nudge[hidden] { display: none; }
+
+/* 행정실 도구 */
+.tools-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 22px 0 10px; font-size: 16px; }
+.tools-h:first-of-type { margin-top: 4px; }
+.hub-drop { display: flex; flex-direction: column; gap: 4px; padding: 18px 22px; margin-bottom: 14px; border: 2px dashed var(--line-2); border-radius: var(--r); background: var(--card); cursor: pointer; transition: border-color .15s, background .15s; }
+.hub-drop b { font-size: 15px; }
+.hub-drop > span { font-size: 13px; color: var(--text-2); }
+.hub-drop:hover, .hub-drop.over { border-color: var(--blue); background: var(--blue-soft); }
+.hub-result { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; cursor: default; }
+.hub-result li { padding: 6px 10px; border-radius: 9px; background: var(--card-2); }
+.hub-result li.ok::before { content: '✓ '; color: var(--green); font-weight: 700; }
+.hub-result li.bad::before { content: '! '; color: var(--red); font-weight: 700; }
+.hub-result li.go::before { content: '→ '; color: var(--blue); font-weight: 700; }
+.hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.hub-slot { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; border: 1px solid transparent; }
+.hub-slot.s-done { border-color: color-mix(in srgb, var(--green) 35%, transparent); }
+.hub-slot.s-soon { opacity: .78; background: var(--card-2); }
+.hub-head { display: flex; align-items: center; gap: 8px; }
+.hub-head b { font-size: 14.5px; flex: 1; }
+.hub-n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; background: var(--fill); color: var(--text-2); flex: none; }
+.s-done .hub-n { background: var(--green); color: #fff; }
+.s-done .hub-n svg { width: 13px; height: 13px; }
+.hub-file { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: 12.5px; color: var(--text); }
+.hub-file svg { width: 14px; height: 14px; margin-top: 2px; color: var(--green); }
+.hub-use { margin: 0; font-size: 12.5px; color: var(--text-2); }
+.hub-status { margin: 2px 0 0; font-size: 12.5px; padding: 6px 10px; background: var(--card-2); border-radius: 9px; }
+.hub-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+.hub-more { font-size: 12.5px; }
+.hub-more summary { cursor: pointer; color: var(--blue); }
+.hub-more ul { margin: 6px 0; padding-left: 18px; max-height: 180px; overflow: auto; }
+.pill.warn { background: var(--orange-soft); color: var(--orange); }
+.tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.tool { position: relative; text-align: left; border: 0; font: inherit; color: inherit; cursor: pointer; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; transition: transform .12s, box-shadow .12s; }
+.tool:not(.static):hover { transform: translateY(-1px); box-shadow: 0 6px 22px rgba(0, 0, 0, .08); }
+.tool b { font-size: 14.5px; }
+.tool:not(.static) b::after { content: ' ›'; color: var(--text-3); }
+.tool span { font-size: 12.5px; color: var(--text-2); }
+.tool.static { cursor: default; }
+.tool .actions, .tool .theme-seg { margin-top: 6px; }
+.tool .theme-seg { align-self: flex-start; }
+.tool .theme-seg button { width: auto; padding: 0 10px; gap: 4px; font: inherit; font-size: 12.5px; display: inline-flex; align-items: center; }
+
+/* 로그인 화면: 다른 학교 */
+.gate-other-school { margin-top: 14px; border: 0; background: var(--fill); color: var(--text-2); font: inherit; font-size: 13px; padding: 9px 14px; border-radius: 12px; cursor: pointer; width: 100%; }
+.gate-other-school b { color: var(--blue); }
+.gate-other-school[hidden] { display: none; }
+
+/* 처음 설정 */
+.modal.wiz { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0, 0, 0, .28); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.modal.wiz[hidden] { display: none; }
+.wiz-card { width: min(760px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; background: var(--bg); border-radius: 22px; box-shadow: var(--shadow-lg); overflow: hidden; }
+.wiz-top { display: flex; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid var(--line); background: var(--card); }
+.wiz-top > div { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.wiz-top b { font-size: 17px; }
+.wiz-logo { width: 38px; height: 38px; }
+.wiz-dots { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; counter-reset: wz; }
+.wiz-dots li { counter-increment: wz; font-size: 12px; color: var(--text-3); padding: 4px 10px; border-radius: 999px; background: var(--fill); white-space: nowrap; }
+.wiz-dots li::before { content: counter(wz) '. '; }
+.wiz-dots li.on { background: var(--blue); color: #fff; }
+.wiz-dots li.done { color: var(--green); }
+.wiz-body { padding: 18px 22px; overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 12px; }
+.wiz-lead { margin: 0; font-size: 14px; }
+.wiz-search { font-size: 16px; padding: 11px 14px; border-radius: 12px; }
+.wiz-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; max-height: 340px; overflow: auto; padding: 2px; }
+.wiz-school { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px 12px; cursor: pointer; font: inherit; color: inherit; }
+.wiz-school:hover, .wiz-school.on { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+.wiz-school b { font-size: 14.5px; }
+.wiz-school span { font-size: 12px; color: var(--text-2); }
+.wiz-school em { font-style: normal; font-size: 12px; color: var(--blue); font-variant-numeric: tabular-nums; }
+.wiz-pick { padding: 10px 14px; border-radius: 12px; background: var(--blue-soft); font-size: 13.5px; }
+.wiz-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+#wiz-depts { width: 100%; font-size: 14px; line-height: 1.6; resize: vertical; }
+.wiz-foot { display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--line); background: var(--card); }
+.wiz-foot #wiz-msg { flex: 1; color: var(--red); }
+@media (max-width: 640px) { .wiz-dots { display: none; } .modal.wiz { padding: 8px; } }
+
+/* 넓은 화면: 본문을 더 넓게 써서 빈 곳을 줄여요(글자 크기는 index.html의 자동 확대가 맡아요) */
+@media (min-width: 1880px) { main, .foot { max-width: 1840px; } }
+.btn[hidden], .tool[hidden] { display: none; }

@@ -70,6 +70,13 @@
   };
   $('#gate-other').onclick = () => store.signOut();
   $('#gate-retry').onclick = () => location.reload();
+  // 다른 학교: 이 학교 로그인 없이 '우리 학교'로 시작(자료는 그 컴퓨터에만, 온라인 요구서는 자기 파이어베이스를 연결해서)
+  const so = $('#gate-standalone');
+  if (so) {
+    // 2026-12-11 사용자: 다른 학교 사용은 나중에 → 주소에 ?setup= 이 있을 때만 보임
+    so.hidden = !!window.BUDGET_STANDALONE || !/[?&]setup=/.test(location.search);
+    so.onclick = () => { if (!confirm('이 도우미를 우리 학교용으로 시작할까요?\n\n· 학교를 고르면 교육청 현황표 금액이 저절로 들어가요.\n· 자료는 이 컴퓨터(브라우저)에만 저장돼요.\n· 선생님들과 온라인으로 함께 쓰려면 나중에 관리 › 연결 설정에서 학교 파이어베이스를 연결해요.')) return; try { const o = {}; ['honam-budget-v1', 'honam-req-demo-v1', 'honam-req-fb'].forEach((k) => { const v = localStorage.getItem(k); if (v != null) o[k] = v; }); if (!localStorage.getItem('budget-home-backup')) localStorage.setItem('budget-home-backup', JSON.stringify(o)); localStorage.setItem('budget-standalone', '1'); localStorage.removeItem('honam-req-fb'); } catch (e) { /* 무시 */ } location.reload(); };
+  }
   $('#gate-local').onclick = () => { html.classList.remove('gated'); setMode('offline'); };
   $('#acct-out').onclick = () => { if (store) store.signOut().then(() => location.reload()); };
 
@@ -83,6 +90,7 @@
     $('#req-online').hidden = m !== 'online'; $('#req-offline').hidden = m === 'online';
     $('#req-switch-hint').textContent = m === 'online' ? '선생님들이 학교 구글 계정으로 들어와 함께 써요. 쓰는 즉시 여기 모여요.' : '인터넷이 안 되는 부서만 엑셀 파일로 주고받을 때 써요.';
     $('#req-newwin').hidden = m !== 'online'; ['#req-go-mid', '#req-go-admin'].forEach((q) => { const b = $(q); if (b) b.hidden = m !== 'online'; });
+    const back = $('#req-back-online'); if (back) back.hidden = m === 'online';
     if (m === 'online') load();
   }
   function load() {
@@ -128,9 +136,10 @@
       bd.textContent = e.data.n > 99 ? '99+' : e.data.n; bd.hidden = !e.data.n; bd.title = '안 읽은 부서 대화 ' + e.data.n + '개';
     }
     if (e.data.rq === 'height') { const h = Math.ceil(+e.data.h || 0); if (Math.abs(h - contentH) > 2) { contentH = h; fit(); } }
-    if (e.data.rq === 'tab') { const b = document.querySelector('#tabs [data-tab="' + e.data.tab + '"]'); if (b) b.click(); }
+    if (e.data.rq === 'tab') { const b = document.querySelector('#tabs [data-tab="' + e.data.tab + '"]'); if (b) b.click(); else if (window.BudgetApp) window.BudgetApp.showTab(e.data.tab); }
   });
   window.ReqEmbed = {
+    setMode,
     show(year) {
       if (year && frameYear && +year !== frameYear) frameYear = null;
       setMode(mode());

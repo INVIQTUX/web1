@@ -533,7 +533,7 @@
   function firebaseConfig() {
     const m = location.hash.match(/cfg=([A-Za-z0-9+/=_-]+)/);
     if (m) {
-      try { const c = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); if (c.apiKey) { localStorage.setItem(CFG_KEY, JSON.stringify(c)); history.replaceState(null, '', location.pathname + location.search); } } catch (e) { /* 무시 */ }
+      try { const c = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); if (c.apiKey) { localStorage.setItem(CFG_KEY, JSON.stringify(c)); localStorage.setItem('budget-standalone', '1'); history.replaceState(null, '', location.pathname + location.search); } } catch (e) { /* 무시 */ }
     }
     if (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey) return window.FIREBASE_CONFIG;
     try { const c = JSON.parse(localStorage.getItem(CFG_KEY)); if (c && c.apiKey) return c; } catch (e) { /* 무시 */ }
