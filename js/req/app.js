@@ -503,33 +503,31 @@
     x.alloc = allocSummary(); x.mix = x.alloc.mix; x.avail = x.rev - x.office - x.mix; x.left = x.avail - x.gyo; return x;
   }
   /** 교무 부서 화면 맨 위: 교무실이 쓸 수 있는 돈과 지금 요구 합계 */
-  function gyoBar(el, deptId) {
+  function gyoBar(el, deptId, side) {
     if (!el) return; const x = gyoShare(); const show = !!x && (!deptId || !isOffice(deptId)); el.hidden = !show; if (!show) return;
     const AN = (st.config && st.config.allocShort) || '통합교부'; const T = window.AdjEq ? window.AdjEq.term : null;
     const o = st.admin ? ownRevSnap() : null; const eqOn = !!(o && o.p && T);
-    // 한 격자(11칸: 숫자·기호 번갈아). 윗줄 = 교무실 몫 계산, 아랫줄 = 조정대상 계산. 파란 칸(자체 운영비)은 두 줄이 같이 써요
-    const at = (c, r, html, cls, span) => '<div class="gg ' + (cls || '') + '" style="grid-column:' + c + ';grid-row:' + r + (span ? ' / span ' + span : '') + '">' + html + '</div>';
-    const op = (c, r, t) => at(c, r, t, 'gg-op');
-    const num = (c, lbl, v, cls) => at(c, 1, '<span>' + lbl + '</span><b>' + fmt(v) + '</b>', 'gy-n ' + (cls || ''));
-    let h = num(1, '학교 자체 운영비', x.rev) + op(2, 1, '−') + at(3, 1, '<span>학교 필수 유지비<small>' + (x.mix ? '공과금·시설·용역 + ' + esc(AN) + ' 보탬' : '공과금·시설·용역') + '</small></span><b>' + fmt(x.office + x.mix) + '</b>', 'gy-n') + op(4, 1, '=') +
-      num(5, '교무실이 쓸 수 있는 돈', x.avail, 'big') + op(6, 1, '−') + num(7, '교무 부서 요구 합계', x.gyo) + op(8, 1, '=');
-    const own = { k: 'own', v: x.left, label: '교무실 견주면 · 학교 자체 운영비', sub: x.mix ? esc(AN) + ' 보탬 ' + fmt(x.mix) + ' 포함' : '' };
-    const W = (t) => '<div class="adj-eq">' + t + '</div>';
-    h += at(9, 1, T ? W(T(own)) : '<b>' + fmt(x.left) + '</b>', 'gg-own', eqOn ? 2 : 0);
-    const link = (st.admin || st.mid) && st.view !== MID ? '<a class="gy-go" href="#mid">부서별로 보기 ›</a>' : '';
+    const sg = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n));
+    const W = (t, cls, attr) => '<div class="adj-eq gy-c ' + (cls || '') + '"' + (attr || '') + '>' + t + '</div>';
+    // 윗줄: 교무실 몫 계산(숫자만, 같은 간격). 끝 칸(파랑)은 아랫줄 가운데 파란 카드와 같은 숫자예요
+    const n = (lbl, v, cls) => '<div class="gy-n ' + (cls || '') + '"><span>' + lbl + '</span><b>' + v + '</b></div>';
+    const opi = (t) => '<i class="gy-op">' + t + '</i>';
+    const rowA = '<div class="gy-line">' + n('학교 자체 운영비', fmt(x.rev)) + opi('−') + n('학교 필수 유지비 <small>' + (x.mix ? '공과금·시설·용역 + ' + esc(AN) + ' 보탬' : '공과금·시설·용역') + '</small>', fmt(x.office + x.mix)) + opi('=') +
+      n('교무실이 쓸 수 있는 돈', fmt(x.avail), 'big') + opi('−') + n('교무 부서 요구 합계', fmt(x.gyo)) + opi('=') + n('교무실 견주면', sg(x.left) + '<em>' + (x.left < 0 ? '감액 필요' : x.left > 0 ? '남아요' : '딱 맞아요 ✓') + '</em>', 'own') +
+      ((st.admin || st.mid) && st.view !== MID ? '<a class="gy-go" href="#mid">부서별로 보기 ›</a>' : '') + '</div>';
+    // 아랫줄(행정실): 다른 재원 + 통합교부 맞추기 + 교무실 견주면 = 조정대상 — 같은 폭 카드
+    let rowB = '';
     if (eqOn) {
-      const parts = o.p.filter((q) => q.k !== 'own' && (q.k === 'alloc' || Math.round(q.v))).map((q) => (q.k === 'alloc' ? { k: 'alloc', v: x.alloc.under - x.alloc.over, sub: x.alloc.n ? x.alloc.n + '개 사업 · 덜 ' + fmt(x.alloc.under) + ' · 더 ' + fmt(x.alloc.over) : '' } : q));
-      const total = +o.rt - +o.et; const rest = total - parts.reduce((a2, q) => a2 + Math.round(q.v), 0) - x.left;
-      if (rest) parts.unshift({ k: 'rest', v: rest });
-      // 아랫줄은 오른쪽부터: … + 통합교부(7칸) + [자체 운영비(9칸)] = 조정대상(11칸)
-      let c = 7; parts.slice().reverse().forEach((q, i) => { if (c < 1) return; h += at(c, 2, W(T(q, { an: AN })), q.k === 'alloc' ? 'gg-al" data-gy-alloc role="button" tabindex="0' : '') + op(c + 1, 2, '+'); c -= 2; });
-      h += op(10, 2, '=') + at(11, 2, W(T({ k: 'total', v: total, label: '조정대상 (세입 − 세출)' })), 'gg-tot');
-      if (link) h += at(11, 1, link, 'gg-link');
-    } else if (link) h += at(11, 1, link, 'gg-link');
-    // 맨 위 한 문장: 3초 안에 '얼마 줄여야(늘려야) 하나'
+      const parts = o.p.filter((q) => q.k !== 'own' && q.k !== 'alloc' && Math.round(q.v));
+      const total = +o.rt - +o.et; const al = { k: 'alloc', v: x.alloc.under - x.alloc.over, sub: x.alloc.n ? x.alloc.n + '개 사업 다름' : '' };
+      const rest = total - parts.reduce((a2, q) => a2 + Math.round(q.v), 0) - al.v - x.left; if (rest) parts.push({ k: 'rest', v: rest });
+      const cards = parts.map((q) => W(T(q, { an: AN }))).concat([W(T(al, { an: AN }), 'gg-al', ' data-gy-alloc role="button" tabindex="0" title="누르면 사업별로 보여요"'), W(T({ k: 'own', v: x.left, label: '교무실 견주면', sub: '윗줄 결과' + (x.mix ? ' · ' + AN + ' 보탬 포함' : '') }))]);
+      rowB = '<div class="gy-cards" style="--n:' + (cards.length + 1) + '">' + cards.join(opi('+')) + opi('=') + W(T({ k: 'total', v: total, label: '조정대상 (세입 − 세출)' }), 'gg-tot') + '</div>';
+    }
+    // 맨 위 한 문장: 3초 안에 '얼마 줄여야(늘려야) 하나'. 오른쪽에 작은 현황(부서 현황 화면)
     const goal = eqOn ? +o.rt - +o.et : x.left; const who = eqOn ? '세출을' : '교무실 요구를';
-    const head = '<div class="gy-head ' + (goal < 0 ? 'bad' : goal > 0 ? 'up' : 'ok') + '">' + (goal ? who + ' <b>' + fmt(Math.abs(goal)) + '원</b> ' + (goal < 0 ? '줄여야' : '더 편성해야') + ' 맞아요' : (eqOn ? '세입과 세출이' : '교무실 몫과 요구가') + ' 딱 맞아요 ✓') + '</div>';
-    el.innerHTML = head + '<div class="gy-grid">' + h + '</div>';
+    const head = '<div class="gy-top"><div class="gy-head ' + (goal < 0 ? 'bad' : goal > 0 ? 'up' : 'ok') + '">' + (goal ? who + ' <b>' + fmt(Math.abs(goal)) + '원</b> ' + (goal < 0 ? '줄여야' : '더 편성해야') + ' 맞아요' : (eqOn ? '세입과 세출이' : '교무실 몫과 요구가') + ' 딱 맞아요 ✓') + '</div>' + (side ? '<div class="gy-side">' + side + '</div>' : '') + '</div>';
+    el.innerHTML = head + rowA + rowB;
     el.onclick = (e) => { if (!e.target.closest('[data-gy-alloc]')) return; location.hash = '#all'; setTimeout(() => { const t = $('#av-alloc'); if (t) { t.hidden = false; const dt = t.querySelector('details'); if (dt) dt.open = true; t.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, 300); };
   }
   const midIds = () => (gyoShare() ? gyoDepts().map((d) => d.id) : cap().depts || []);
@@ -1610,8 +1608,11 @@
     renderSeedBar();
     const list = expDepts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; });
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0);
-    gyoBar($('#av-gyo'));
-    $('#av-stats').innerHTML = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + diffStat(list.reduce((a, x) => a.concat(x.rows), []));
+    const stats = stat(list.filter((x) => x.s !== 'draft').length + '<small>/' + list.length + '</small>', '제출한 부서') + stat(list.filter((x) => x.s === 'confirmed').length, '확정') + stat(fmt(T), '요구 합계(원)') + diffStat(list.reduce((a, x) => a.concat(x.rows), []));
+    // 교무 띠가 보이면 현황 숫자는 그 첫 줄 오른쪽에 작게(제목 줄은 숨김). 아니면 예전처럼 제목 줄에
+    gyoBar($('#av-gyo'), null, '<div class="rq-stats mini">' + stats + '</div>');
+    const gOn = !$('#av-gyo').hidden; const bar = $('#view-all > .rq-bar'); if (bar) bar.hidden = gOn;
+    $('#av-stats').innerHTML = gOn ? '' : stats;
     renderPeople(list); renderAllocs();
     const who2 = (ps) => ps.length ? '<span title="' + esc(ps.map((x) => (x.name || '') + ' ' + x.email).join('\n')) + '">' + esc(ps.slice(0, 2).map((x) => x.name || x.email.split('@')[0]).join(', ')) + (ps.length > 2 ? ' 외 ' + (ps.length - 2) : '') + '</span>' : '<a class="pill need" href="#admin" data-stop="1">미지정</a>';
     $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th>담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
