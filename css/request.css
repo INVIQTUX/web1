@@ -907,14 +907,11 @@ tr:hover > td > .dgrip { opacity: 1; }
 .rq-stat.adj.ok b { color: var(--green); }
 .rq-stat.adj span { font-size: 11.5px; font-weight: 600; }
 .rq-stat.adj:hover { box-shadow: var(--shadow), inset 4px 0 0 var(--red), 0 0 0 1.5px var(--red); }
-/* v129: 소계 줄은 '더하지 않는 줄'로 확실히 구분 — 옅은 노랑 바탕, 위 점선, Σ 금액(굵지 않게) */
-.rq-grid tbody.box > tr.item-sum > td, .rq-grid tbody.box > tr.item-sum.fold.open > td { background: color-mix(in srgb, #ffcc00 10%, var(--card)); border-top: 1px dashed color-mix(in srgb, #ff9f0a 55%, transparent); }
-.rq-grid tbody.box > tr.item-sum.fold > td { background: color-mix(in srgb, #ffcc00 7%, var(--card)); }
-.rq-grid tr.item-sum td.c-amt b.sub { font-weight: 500; color: var(--text-2); font-size: 12.5px; }
+/* v130: 소계 줄 바탕은 원래대로, 글씨만 구분 — Σ 표시, 작년 대비 증감 글씨 굵게 */
 .rq-grid tr.item-sum i.sig { font-style: normal; font-weight: 700; color: #c77c02; margin-right: 4px; }
-.rq-grid tr.item-sum i.sub-tag { font-style: normal; font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, #ff9f0a 20%, transparent); color: #b36b00; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rq-grid tr.item-sum i.sig, :root:not([data-theme="light"]) .rq-grid tr.item-sum i.sub-tag { color: #ffb340; } }
-:root[data-theme="dark"] .rq-grid tr.item-sum i.sig, :root[data-theme="dark"] .rq-grid tr.item-sum i.sub-tag { color: #ffb340; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rq-grid tr.item-sum i.sig { color: #ffb340; } }
+:root[data-theme="dark"] .rq-grid tr.item-sum i.sig { color: #ffb340; }
+.rq-grid tr.item-sum td.c-prev .diff, .rq-grid tr.item-sum td.c-prev small { font-weight: 800; font-size: 12px; }
 /* 맨 아래 붙어 다니는 전체 합계: 표 줄과 섞이지 않게 위 그림자·굵은 선 */
 .rq-grid tfoot tr.grand td { background: color-mix(in srgb, var(--blue) 14%, var(--card)); border-top: 2px solid var(--blue); box-shadow: 0 -6px 10px -6px rgba(0,0,0,.35); font-weight: 700; }
 /* 부서 현황 카드 줄: 통합교부 카드(초록) — 교무실 몫과 따로 */
