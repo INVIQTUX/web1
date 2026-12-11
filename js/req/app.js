@@ -1071,8 +1071,11 @@
     let rowCan = can; // 내 담당에서는 줄마다 그 부서가 열려 있는지로 정해요
     const costSelect = (r) => '<select data-k="cost" data-lazy="1"' + (rowCan ? '' : ' disabled') + '>' + (r.cost ? '<option selected>' + esc(r.cost) + '</option>' : '<option value="">비목 선택</option>') + '</select>';
     st.costFull = (cur) => '<option value="">비목 선택</option>' + Object.entries(groups).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (cur && !costOpts.some((c) => c.name === cur) ? '<option selected>' + esc(cur) + '</option>' : '');
-    const ownSelect = (r, cls) => { const people = deptPeople(isMe ? r.dept : id); const has = !r.owner || people.some((x) => x.e === r.owner);
-      return '<select data-k="owner" class="own' + (r.owner ? '' : ' empty') + (cls ? ' ' + cls : '') + '"' + (can ? '' : ' disabled') + ' title="이 줄을 맡은 사람(에듀파인 사업담당 권한 기준)"><option value="">담당자 없음</option>' + people.map((x) => '<option value="' + esc(x.e) + '"' + (x.e === r.owner ? ' selected' : '') + '>' + esc(x.n || x.e.split('@')[0]) + '</option>').join('') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
+    // 담당자: 우리 부서 사람을 먼저, 그 아래 다른 부서 교직원도 고를 수 있어요. 글자를 치면 찾아 줘요(명단에 있는 사람만 고를 수 있음)
+    const everyone = allPeople();
+    const ownSelect = (r, cls) => { const people = deptPeople(isMe ? r.dept : id); const others = everyone.filter((x) => !people.some((y) => y.e === x.e)); const has = !r.owner || people.some((x) => x.e === r.owner) || others.some((x) => x.e === r.owner);
+      const opt = (x) => '<option value="' + esc(x.e) + '"' + (x.e === r.owner ? ' selected' : '') + '>' + esc(x.n || x.e.split('@')[0]) + '</option>';
+      return '<select data-k="owner" data-combo="1" class="own' + (r.owner ? '' : ' empty') + (cls ? ' ' + cls : '') + '"' + (can ? '' : ' disabled') + ' title="이 줄을 맡은 사람(에듀파인 사업담당 권한 기준). 이름을 치면 전 교직원 중에서 찾아요"><option value="">담당자 없음</option>' + people.map(opt).join('') + (others.length ? '<optgroup label="다른 부서">' + others.map(opt).join('') + '</optgroup>' : '') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
     const colsRow = '<tr class="box-cols"><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요"><button class="g-all" data-fold-all title="소계가 있는 세부항목을 모두 접거나 모두 펴요" aria-label="모두 접기·펴기">▸▾</button></th>' + COLS.map((c, ci) => (ci === 1 ? '<th class="c-cost" title="' + (isRev ? '수익자부담금·보조금및지원금은 어느 세부사업에 쓰는 돈인지 적어요' : '회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요') + '">' + (isRev ? '세부사업' : '원가통계비목') + '</th>' : '') + '<th class="' + c.cls + '" title="' + esc(isRev && c.k === 'item' ? '에듀파인 세입예산관리의 원가통계비목 이름 그대로 (예: 이자수입)' : c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : isRev && c.k === 'item' ? '원가통계비목' : c.h) + '</th>').join('') + '<th class="c-amt" title="' + '단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요' + '">요구금액</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev" title="작년 금액과 올해 요구금액의 차이. 칸에 마우스를 올리면 작년 산출식이 보여요">작년 · 증감</th><th class="c-x"></th></tr>';
     // 칸 폭은 colgroup으로(첫 줄이 세부사업 책갈피라 칸이 합쳐져 있어서)
     const head = '<colgroup><col class="c-no">' + COLS.map((c, ci) => (ci === 1 ? '<col class="c-cost">' : '') + '<col class="' + c.cls + '">').join('') + '<col class="c-amt"><col class="c-own"><col class="c-prev"><col class="c-x"></colgroup><thead>' + colsRow.replace(' class="box-cols"', '') + '</thead>';
@@ -1476,6 +1479,13 @@
     const list = st.admin && st.allowList.length ? peopleOf(id).map((x) => ({ e: x.email, n: x.name || '' })) : (fromCfg || []);
     if (st.user && !list.some((x) => x.e === st.user.email) && (st.admin || myDepts().includes(id))) list.push({ e: st.user.email, n: (st.allowList.find((x) => x.email === st.user.email) || {}).name || '' });
     return list;
+  };
+  /** 전 교직원(로그인 명단에 이름이 있는 사람). 선생님 화면은 설정에 올린 부서별 명단을 합쳐요 */
+  const allPeople = () => {
+    const m = new Map();
+    if (st.admin && st.allowList.length) st.allowList.forEach((x) => { if (x.name) m.set(x.email, { e: x.email, n: x.name }); });
+    else Object.values((st.config && st.config.deptPeople) || {}).forEach((l) => (l || []).forEach((x) => { if (x && x.e && x.n && !m.has(x.e)) m.set(x.e, { e: x.e, n: x.n }); }));
+    return [...m.values()].sort((a, b) => a.n.localeCompare(b.n, 'ko'));
   };
   /** 이메일 → 이름. 부서 담당자 목록에 없는 사람(조정 권한만 있는 부장·교감 등)도 이름으로 보여요 */
   /** 이름표로 고를 수 있는 사람들: 명단 + 줄에 담당자로 적힌 사람 */
