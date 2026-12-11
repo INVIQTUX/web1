@@ -1013,3 +1013,10 @@ tr:hover > td > .dgrip { opacity: 1; }
 .rq-grid .c-prev { width: 208px; }
 .rq-grid td.c-prev, .rq-grid th.c-prev, .rq-grid tbody.box > tr.item-sum > td.c-prev, .rq-grid tbody.box > tr.box-head > td.c-prev, .rq-grid tfoot td.c-prev { padding-right: 108px; }
 .rq-grid td.c-prev > small, .rq-grid th.c-prev > .dh { width: 94px; }
+/* v139: 학교 자체 운영비 아래 출발점(총 운영비 − 통합교부 배부) */
+.gyo-bar .gy-line { align-items: start; }
+.gyo-bar .gy-line .gy-op { align-self: start; padding-top: 18px; }
+
+.gyo-bar .gy-line .gy-from { font-size: 11.5px; font-weight: 500; color: var(--text-2); margin-top: 2px; white-space: nowrap; }
+.gyo-bar .gy-line .gy-from b { font-size: 11.5px; font-weight: 700; color: var(--text); }
+.gyo-bar .gy-line .gy-n.own { margin: 0; }

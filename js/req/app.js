@@ -513,14 +513,16 @@
     // 윗줄: 교무실 몫 계산(숫자만, 같은 간격). 끝 칸(파랑)은 아랫줄 가운데 파란 카드와 같은 숫자예요
     const n = (lbl, v, cls) => '<div class="gy-n ' + (cls || '') + '"><span>' + lbl + '</span><b>' + v + '</b></div>';
     const opi = (t) => '<i class="gy-op">' + t + '</i>';
-    const rowA = '<div class="gy-line">' + n('학교 자체 운영비', fmt(x.rev)) + opi('−') + n('학교 필수 유지비 <small>' + (x.mix ? '공과금·시설·용역 + ' + esc(AN) + ' 보탬' : '공과금·시설·용역') + '</small>', fmt(x.office + x.mix)) + opi('=') +
+    // 학교 자체 운영비가 어디서 왔나: 총 운영비(일반재원 세입) − 통합교부 배부
+    const from = x.alloc.budget ? '<div class="gy-from">총 운영비 <b>' + fmt(x.rev + x.alloc.budget) + '</b> − ' + esc(AN) + ' 배부 <b>' + fmt(x.alloc.budget) + '</b></div>' : '';
+    const rowA = '<div class="gy-line">' + '<div class="gy-n src"><span>학교 자체 운영비</span><b>' + fmt(x.rev) + '</b>' + from + '</div>' + opi('−') + n('학교 필수 유지비 <small>' + (x.mix ? '공과금·시설·용역 + ' + esc(AN) + ' 보탬' : '공과금·시설·용역') + '</small>', fmt(x.office + x.mix)) + opi('=') +
       n('교무실이 쓸 수 있는 돈', fmt(x.avail), 'big') + opi('−') + n('교무 부서 요구 합계', fmt(x.gyo)) + opi('=') + n('교무실 견주면', sg(x.left) + '<em>' + (x.left < 0 ? '감액 필요' : x.left > 0 ? '남아요' : '딱 맞아요 ✓') + '</em>', 'own') +
       ((st.admin || st.mid) && st.view !== MID ? '<a class="gy-go" href="#mid">부서별로 보기 ›</a>' : '') + '</div>';
     // 아랫줄(행정실): 다른 재원 + 통합교부 맞추기 + 교무실 견주면 = 조정대상 — 같은 폭 카드
     let rowB = '';
     if (eqOn) {
       const parts = o.p.filter((q) => q.k !== 'own' && q.k !== 'alloc' && Math.round(q.v));
-      const total = +o.rt - +o.et; const al = { k: 'alloc', v: x.alloc.under - x.alloc.over, sub: x.alloc.n ? x.alloc.n + '개 사업 다름' : '' };
+      const total = +o.rt - +o.et; const al = { k: 'alloc', v: x.alloc.under - x.alloc.over, sub: '배부 ' + fmt(x.alloc.budget) + ' · 편성 ' + fmt(x.alloc.used) + (x.alloc.n ? ' · ' + x.alloc.n + '개 사업 다름' : '') };
       const rest = total - parts.reduce((a2, q) => a2 + Math.round(q.v), 0) - al.v - x.left; if (rest) parts.push({ k: 'rest', v: rest });
       const cards = parts.map((q) => W(T(q, { an: AN }))).concat([W(T(al, { an: AN }), 'gg-al', ' data-gy-alloc role="button" tabindex="0" title="누르면 사업별로 보여요"'), W(T({ k: 'own', v: x.left, label: '교무실 견주면', sub: '윗줄 결과' + (x.mix ? ' · ' + AN + ' 보탬 포함' : '') }))]);
       rowB = '<div class="gy-cards" style="--n:' + (cards.length + 1) + '">' + cards.join(opi('+')) + opi('=') + W(T({ k: 'total', v: total, label: '조정대상 (세입 − 세출)' }), 'gg-tot') + '</div>';
