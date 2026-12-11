@@ -998,3 +998,6 @@ tr:hover > td > .dgrip { opacity: 1; }
 .gyo-bar .gy-cards .gg-tot .ae-t.zero { background: color-mix(in srgb, var(--green) 11%, var(--card)); }
 .gyo-bar .gy-cards .gg-al { cursor: pointer; } .gyo-bar .gy-cards .gg-al:hover .ae-t { background: color-mix(in srgb, var(--s-alloc) 12%, var(--card)); }
 @media (max-width: 1250px) { .gyo-bar .gy-line { grid-template-columns: repeat(10, auto); overflow-x: auto; } }
+.gyo-bar .gy-mine { display: flex; align-items: baseline; gap: 8px; padding: 4px 12px; border-radius: 10px; background: color-mix(in srgb, var(--text) 5%, transparent); }
+.gyo-bar .gy-mine span { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.gyo-bar .gy-mine b { font-size: 18px; font-variant-numeric: tabular-nums; }

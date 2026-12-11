@@ -506,7 +506,8 @@
   function gyoBar(el, deptId, side) {
     if (!el) return; const x = gyoShare(); const show = !!x && (!deptId || !isOffice(deptId)); el.hidden = !show; if (!show) return;
     const AN = (st.config && st.config.allocShort) || '통합교부'; const T = window.AdjEq ? window.AdjEq.term : null;
-    const o = st.admin ? ownRevSnap() : null; const eqOn = !!(o && o.p && T);
+    // 아랫줄(조정대상 카드)은 부서 현황에서만. 부서 화면은 교무실 몫 한 줄 + 우리 부서
+    const o = st.admin && el.id === 'av-gyo' ? ownRevSnap() : null; const eqOn = !!(o && o.p && T);
     const sg = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n));
     const W = (t, cls, attr) => '<div class="adj-eq gy-c ' + (cls || '') + '"' + (attr || '') + '>' + t + '</div>';
     // 윗줄: 교무실 몫 계산(숫자만, 같은 간격). 끝 칸(파랑)은 아랫줄 가운데 파란 카드와 같은 숫자예요

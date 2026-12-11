@@ -1223,3 +1223,9 @@ button.hub-head b { font-size: 14px; flex: 1; min-width: 0; }
 .al-sum:has(.mix) { grid-template-columns: repeat(4, 1fr); }
 .al-sum .mix b { color: var(--s-own); }
 .al-list li [data-mix] { margin-left: 6px; white-space: nowrap; }
+/* v137: 카드 제목 점·자체 운영비 칩은 계산식과 같은 색 */
+h3 .h-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: 2px; }
+h3 .h-dot.k-own { background: var(--s-own); } h3 .h-dot.k-alloc { background: var(--s-alloc); }
+.chip.own-t { background: color-mix(in srgb, var(--s-own) 14%, transparent); color: var(--s-own); font-weight: 700; }
+.rev-sum .rs-op { font-style: normal; font-size: 18px; color: var(--text-2); }
+.rev-sum .rs-go span { font-weight: 600; color: var(--red); }
