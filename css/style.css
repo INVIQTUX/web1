@@ -1132,3 +1132,11 @@ main:has(#tab-progress.active), main:has(#tab-tools.active), main:has(#tab-setti
 /* 편성 진행 탭의 '사전 작업 남은 개수': 글자 오른쪽에 차분한 파란 알약(빨간 배지 대신) */
 .tab-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 2px; border-radius: 9px; background: var(--blue-soft); color: var(--blue); font-size: 11px; font-weight: 700; font-style: normal; line-height: 1; }
 .tab-count[hidden] { display: none; }
+/* 사전 작업 '파일 올리기' 팝업: 받는 곳 1·2·3 → 끌어놓기 */
+.hp-card { max-width: 620px; }
+.hp-steps { margin: 0 0 12px; padding-left: 22px; display: grid; gap: 8px; font-size: 14px; line-height: 1.55; }
+.hp-steps .pill { font-size: 11px; vertical-align: 1px; }
+.hp-shot { border: 1px dashed var(--line-2); border-radius: 12px; padding: 22px; text-align: center; color: var(--text-3); font-size: 12.5px; margin-bottom: 12px; }
+.hp-warn { margin: 10px 0 6px; padding: 8px 12px; border-radius: 10px; background: var(--orange-soft); color: var(--text); font-size: 13px; }
+#hp-msg .btn { margin-top: 4px; }
+.hub-file .pill { font-size: 10.5px; padding: 1px 6px; margin-left: 2px; }
