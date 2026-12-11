@@ -1093,3 +1093,5 @@ table.fs tr.fs-sub td:first-child { padding-left: 18px; }
 
 /* 숨긴 단추는 보이지 않게 */
 .btn[hidden], .tool[hidden] { display: none; }
+/* 편성 진행·행정실 도구·설정은 글 위주라 좁게(교행e 길라잡이 1120px보다 약간 넓게, 사용자 2026-12-11). 표가 있는 탭은 1680px 그대로 */
+main:has(#tab-progress.active), main:has(#tab-tools.active), main:has(#tab-settings.active) { max-width: 1240px; }

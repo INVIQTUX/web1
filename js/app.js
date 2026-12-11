@@ -894,6 +894,13 @@
   /* ================= 행정실 도구: 자료 올리기 =================
    * 에듀파인에서 받는 파일을 칸마다 하나씩 올려요. 칸마다 무엇을, 어디서 받는지 적어 두고
    * 올린 뒤에는 한 줄 상태만 보여 줘요(자세한 건 '자세히'를 눌러야 보여요). */
+  let hubInfo = { cat: null, heads: null };
+  /** 온라인 요구서 쪽 자료(세부사업 목록·업무분장표)는 파일을 요구서로 넘겨 저장해요. 화면은 그대로 */
+  async function hubSend(kind, file) {
+    const buf = await file.arrayBuffer();
+    revSend({ rq: 'hub-file', kind, name: file.name, buf });
+  }
+  function hubAsk() { const fr = document.getElementById('req-frame'); if (fr && fr.dataset.ready === '1') { try { fr.contentWindow.postMessage({ rq: 'hub-ask' }, location.origin); } catch (er) { /* 무시 */ } } }
   const EDU_WHERE = '에듀파인 메뉴 경로는 아직 확인 중이에요. 화면 제목이 아래와 같은 곳에서 [엑셀] 또는 [파일]로 받으면 돼요.';
   function hubSlot(o) {
     // o: { id, n, title, need, file, use, state:'done'|'todo'|'soon'|'there', status, body, acts }
@@ -908,6 +915,8 @@
     const pb = state.prevBudget;
     const up = (id, label, primary) => '<label class="btn small' + (primary ? ' primary' : '') + '">' + label + '<input type="file" id="' + id + '" accept=".xlsx,.xls" hidden></label>';
     const go = (t, label) => '<button class="btn small" data-hub-go="' + t + '">' + label + ' ›</button>';
+    const look = (t, label) => '<button class="link small" data-hub-go="' + t + '">' + label + ' ›</button>';
+    const upAny = (id, label, primary, acc) => '<label class="btn small' + (primary ? ' primary' : '') + '">' + label + '<input type="file" id="' + id + '" accept="' + (acc || '.xlsx,.xls') + '" hidden></label>';
     const slots = [];
     // ① 작년 예산
     let s1 = { id: 'prev', n: 1, title: '작년 예산', need: '필수', state: pb ? 'done' : 'todo',
@@ -937,23 +946,25 @@
     }
     s2.acts = up('file-fund', state.fundMap ? '다시 올리기' : '파일 올리기', !state.fundMap && !!pb);
     slots.push(s2);
-    // ③ 세출사업코드(세부사업·세부항목 목록), ④ 부서와 부서장 → 요구서 관리 화면에서
-    slots.push({ id: 'cat', n: 3, title: '세부사업·세부항목 목록', need: '권장', state: 'there',
+    // ③ 세출사업코드(세부사업·세부항목 목록), ④ 부서와 부서장: 여기서 바로 올리면 온라인 요구서에 저장돼요(화면 이동 없음)
+    const hc = hubInfo.cat; const hh = hubInfo.heads || state.depts;
+    slots.push({ id: 'cat', n: 3, title: '세부사업·세부항목 목록', need: '권장', state: hc && hc.s ? 'done' : 'todo',
+      status: hc ? (hc.s ? '세부사업 ' + hc.s + '개 · 세부항목 ' + hc.i + '개를 올렸어요' : '아직 안 올렸어요') : '',
       file: '<b>세부사업별 세출사업코드 목록</b> 또는 <b>세부항목목록</b>',
-      use: '선생님들이 세부사업·세부항목 이름을 치지 않고 골라 넣어요. 에듀파인 이름과 똑같아져요.', acts: go('admin', '요구서 관리에서 올리기') });
-    slots.push({ id: 'duty', n: 4, title: '부서와 부서장', need: '필수', state: state.depts.some((d) => d.head) ? 'done' : 'todo',
-      status: state.depts.length + '개 부서 · 부서장 ' + state.depts.filter((d) => d.head).length + '명 지정',
+      use: '선생님들이 세부사업·세부항목 이름을 치지 않고 골라 넣어요. 에듀파인 이름과 똑같아져요.', acts: upAny('file-cat', hc && hc.s ? '다시 올리기' : '파일 올리기', !(hc && hc.s)) + (hc && hc.s ? look('admin', '목록에 없는 이름 맞추기') : '') });
+    slots.push({ id: 'duty', n: 4, title: '부서와 부서장', need: '필수', state: hh.some((d) => d.head) ? 'done' : 'todo',
+      status: hh.length + '개 부서 · 부서장 ' + hh.filter((d) => d.head).length + '명 지정',
       file: '<b>업무분장표</b>(.hwpx) — 에듀파인 부서목록과 이름을 맞춰 주세요',
-      use: '부서장 이름이 결재란·첨부문서에 들어가요. 부서 이름은 에듀파인 부서와 같아야 나중에 옮길 때 편해요.', acts: go('admin', '요구서 관리에서 정하기') });
+      use: '부서장 이름이 결재란·첨부문서에 들어가요. 부서 이름은 에듀파인 부서와 같아야 나중에 옮길 때 편해요.', acts: upAny('file-duty', '업무분장표 올리기', !hh.some((d) => d.head), '.hwpx') + look('admin', '부서장 직접 고치기') });
     // ⑤ 가용 예산용 지출 자료, ⑥ 인건비 지급액
     const f = fx(); const hasEx = !!(f.prev && f.prev.lines);
     slots.push({ id: 'spend', n: 5, title: '지난 학년도 지출', need: '선택', state: hasEx ? 'done' : 'todo',
       status: hasEx ? '고정비 ' + f.prev.lines.length + '가지를 추렸어요' + (f.contracts ? ' · 공공요금·용역 ' + f.contracts.length + '건' : '') : '',
       file: '<b>지출결의목록</b> (+ 선택: 올해 지출결의목록, 공공요금및용역 목록)',
-      use: '전기·수도·용역 같은 고정비를 뽑아 교무 쪽에 줄 수 있는 돈(가용 예산)을 계산해요.', acts: go('avail', '가용 예산에서 올리기') });
+      use: '전기·수도·용역 같은 고정비를 뽑아 교무 쪽에 줄 수 있는 돈(가용 예산)을 계산해요.', acts: upAny('file-spend', hasEx ? '다시 올리기' : '파일 올리기', !hasEx) + (hasEx ? look('avail', '가용 예산 보기') : '') });
     slots.push({ id: 'pay', n: 6, title: '인건비 지급액', need: '선택', state: state.pay ? 'done' : 'todo',
       file: '<b>사업관리카드(현액)</b> — ②와 같은 파일이면 돼요',
-      use: '인건비 줄의 올해 지급액으로 내년 인건비를 어림해요(검산용). 개인별 자료는 쓰지 않아요.', acts: go('pay', '인건비 검산에서 올리기') });
+      use: '인건비 줄의 올해 지급액으로 내년 인건비를 어림해요(검산용). 개인별 자료는 쓰지 않아요.', acts: upAny('file-pay', state.pay ? '다시 올리기' : '파일 올리기', false) + (state.pay ? look('pay', '인건비 검산 보기') : '') });
     // ⑦ 에듀파인 예산 업로드 양식(작년 자료 복사 뒤 내려받은 파일): 아직 기능 없음 → 파일을 받으면 만들어요
     slots.push({ id: 'upload', n: 7, title: '에듀파인 예산 업로드 양식', need: '준비 중', state: 'soon',
       file: '에듀파인 예산 업로드 창에서 <b>작년 자료 복사 뒤 내려받은 양식</b>',
@@ -968,7 +979,7 @@
     const out = []; const jobs = [];
     for (const file of files) {
       const name = file.name;
-      if (/\.hwpx$/i.test(name)) { out.push([name, '업무분장표 같아요 → <a href="#" data-hub-go="admin">요구서 관리</a>의 "업무분장표 불러오기"에 올려 주세요', 'go']); continue; }
+      if (/\.hwpx$/i.test(name)) { await hubSend('duty', file); out.push([name, '④ 업무분장표로 부서·부서장을 맞췄어요', 'ok']); continue; }
       let wb; try { wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); } catch (er) { out.push([name, '엑셀 파일을 읽지 못했어요', 'bad']); continue; }
       const ws = wb.Sheets[wb.SheetNames[0]];
       const head = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).slice(0, 8).map((r) => r.join(' ')).join(' ').replace(/\s+/g, '');
@@ -977,7 +988,7 @@
       else if (has(/공공요금및용역|계약\(용역\)명/)) jobs.push({ k: 'con', file, name });
       else if (has(/사업관리카드/)) jobs.push({ k: 'card', file, name, settle: /정산재원/.test(head) });
       else if (has(/예산내역|세출예산명세서|세출예산서/)) jobs.push({ k: 'prev', file, name });
-      else if (has(/세출사업코드|세부항목목록/)) out.push([name, '세부사업·세부항목 목록이에요 → <a href="#" data-hub-go="admin">요구서 관리</a>의 "목록 파일 올리기"에 올려 주세요', 'go']);
+      else if (has(/세출사업코드|세부항목목록/)) { await hubSend('cat', file); out.push([name, '③ 세부사업·세부항목 목록에 넣었어요', 'ok']); }
       else if (has(/일반예산목록/)) out.push([name, '에듀파인 세입 목록이에요 → 세입 탭에서 쓰는 자료예요(아직 여기서는 못 받아요)', 'go']);
       else if (has(/세입예산/)) out.push([name, '세입예산서는 아직 쓰는 곳이 없어요', 'skip']);
       else out.push([name, '어떤 파일인지 알아보지 못했어요. 칸에서 직접 올려 주세요', 'bad']);
@@ -1125,7 +1136,14 @@
   function bindRequests() {
     bindPay();
     $('#data-hub').addEventListener('click', (e) => { const b = e.target.closest('[data-prev]'); if (b) prevAction(b.dataset.prev); });
-    $('#data-hub').addEventListener('change', (e) => { if (e.target.id === 'file-prev' && e.target.files[0]) { loadPrevFile(e.target.files[0]); e.target.value = ''; } if (e.target.id === 'file-fund' && e.target.files[0]) { loadFundFile(e.target.files[0]); e.target.value = ''; } });
+    $('#data-hub').addEventListener('change', (e) => { if (e.target.id === 'file-prev' && e.target.files[0]) { loadPrevFile(e.target.files[0]); e.target.value = ''; } if (e.target.id === 'file-fund' && e.target.files[0]) { loadFundFile(e.target.files[0]); e.target.value = ''; }
+      const f1 = e.target.files && e.target.files[0]; if (!f1) return;
+      if (e.target.id === 'file-cat') hubSend('cat', f1);
+      if (e.target.id === 'file-duty') hubSend('duty', f1);
+      if (e.target.id === 'file-spend') loadAvailFile('prev', f1).then(() => renderPrevCard());
+      if (e.target.id === 'file-pay') Promise.resolve(loadPayFile(f1)).then(() => renderPrevCard());
+      if (/^file-(cat|duty|spend|pay)$/.test(e.target.id)) e.target.value = '';
+    });
     $('#req-cards').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-act]'); if (!b) return;
       const name = b.closest('[data-dept]').dataset.dept;
@@ -2222,6 +2240,7 @@
   }
   /* ================= 행정실 도구 ================= */
   function renderTools() {
+    hubAsk();
     renderPrevCard();
     const sc = state.school;
     const ts = $('#tool-school-sum'); if (ts) ts.textContent = (sc.name || '학교') + ' · ' + (+sc.classes || 0) + '학급 · 학생 ' + (+sc.students || 0) + '명 · 교직원 ' + (+sc.staff || 0) + '명';
@@ -2454,7 +2473,8 @@
         reply({ rq: 'depts-set', n });
       }
       if (e.data.rq === 'view') { document.querySelectorAll('[data-req-go]').forEach((b) => b.classList.toggle('on', b.dataset.reqGo === e.data.v)); ['req-go-n', 'tool-admin-n'].forEach((id) => { const bn = document.getElementById(id); if (bn) { bn.hidden = !e.data.n; bn.textContent = e.data.n || ''; bn.title = '승인을 기다리는 로그인 요청 ' + (e.data.n || 0) + '건'; } }); }
-      if (e.data.rq === 'ready') { const f0 = document.getElementById('req-frame'); if (f0) f0.dataset.ready = '1'; }
+      if (e.data.rq === 'ready') { const f0 = document.getElementById('req-frame'); if (f0) f0.dataset.ready = '1'; hubAsk(); }
+      if (e.data.rq === 'hub-state') { hubInfo = { cat: e.data.cat || null, heads: Array.isArray(e.data.heads) ? e.data.heads : null }; if (curTab === 'tools') renderPrevCard(); }
       if (e.data.rq === 'fill-done') toast('행정실 요구서 ' + e.data.n + '줄을 이 산출식으로 바꿨어요. 되돌리려면 예산요구서 탭에서 되돌리기를 누르세요.');
       if (e.data.rq === 'cap-done') toast('교감선생님 조정 화면의 가용 예산을 ' + fmt(e.data.amount) + '원으로 정했어요.' + (e.data.prev ? ' (전에는 ' + fmt(e.data.prev) + '원)' : ''));
       if (e.data.rq === 'show-prev') { showTab('tools'); const c = $('#hub-prev'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); } }
