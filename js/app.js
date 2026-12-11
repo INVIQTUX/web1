@@ -917,20 +917,20 @@
     prev: { title: '① 작년 예산', where: '에듀파인 <b>예산내역</b>(추천) 또는 <b>세출예산명세서</b>(최종 추경) 화면 ' + Q, kinds: ['prev', 'card'],
       steps: ['에듀파인에서 <b>예산내역</b> 화면을 열어요. ' + Q + ' 없으면 <b>세출예산명세서</b>(최종 추경)나 <b>사업관리카드(현액)</b>도 돼요.', '작년(2026) 학년도로 조회해요.', '[엑셀] 또는 [파일] 단추로 내려받아 아래에 올려요.'] },
     fund: { title: '② 재원 구분', where: '에듀파인 <b>사업관리카드(현액)</b> · 부서 전체 ' + Q, kinds: ['card'],
-      steps: ['에듀파인에서 <b>사업관리카드(현액)</b> 화면을 열어요. ' + Q, '부서는 <b>전체</b>로 두고, 결과 표에 <b>정산재원</b> 칸이 보이는지 확인해요.', '[엑셀] 또는 [파일]로 내려받아 아래에 올려요. 이 파일 하나로 ①·⑥도 함께 채워져요.'] },
+      steps: ['에듀파인에서 <b>사업관리카드(현액)</b> 화면을 열어요. ' + Q, '부서는 <b>전체</b>로 두고, 결과 표에 <b>정산재원</b> 칸이 보이는지 확인해요.', '[엑셀] 또는 [파일]로 내려받아 아래에 올려요. 이 파일 하나로 ①·⑤도 함께 채워져요.'] },
     cat: { title: '③ 세부항목코드관리 [파일]', where: '에듀파인 <b>학교회계 › 사업관리 › 기준정보 › 세부항목코드관리</b>', kinds: ['cat'], img: ['menu-gijun.png', 'item-code.png'],
       steps: ['에듀파인 위 메뉴 <b>사업관리</b> › <b>기준정보</b> › <b>세부항목코드관리</b>를 눌러요(왼쪽 사진).', '회계연도를 <b>2027</b>로 두고 오른쪽 위 <b>[조회]</b>를 눌러요.', '표 오른쪽 위 <b>[파일]</b> 단추로 내려받아 아래에 올려요(사진의 빨간 네모).'] },
     duty: { title: '④ 부서와 부서장', where: '학교 <b>업무분장표</b> 한글 파일(.hwpx)', kinds: ['duty'], acc: '.hwpx',
       steps: ['교무실에서 쓰는 <b>2027 업무분장표</b> 한글 파일(.hwpx)을 준비해요.', '부서 이름은 에듀파인 <b>기준정보 › 부서코드관리</b>의 부서 이름과 같게 맞춰 두면 좋아요.', '아래에 올리면 부서와 부서장이 들어가요. 부서장만 고칠 때는 \'부서장 직접 고치기\'를 눌러요.'] },
     spend: { title: '⑤ 지난 학년도 지출', where: '에듀파인 <b>지출장부 › 지출실적조회</b>(지출결의 탭)', kinds: ['spend', 'con'],
       steps: ['에듀파인 <b>지출장부</b> › <b>지출실적조회</b>를 열고 <b>지출결의</b> 탭을 골라요.', '기간을 작년 학년도 전체(3월 1일 ~ 다음 해 2월 말)로 두고 조회해요.', '[파일]로 내려받아 아래에 올려요. 올해 것과 <b>지출관리 › 공공요금및용역관리</b> 목록도 함께 올리면 더 정확해요.'] },
-    upload: { title: '⑦ 본예산업로드 서식', where: '에듀파인 <b>학교회계 › 예산관리 › 예산편성 › 세출예산관리</b> 위 <b>[본예산업로드 서식다운]</b>', kinds: ['form'], acc: '.xls,.xlsx', img: ['upload-form.png'],
+    upload: { title: '⑥ 본예산업로드 서식', where: '에듀파인 <b>학교회계 › 예산관리 › 예산편성 › 세출예산관리</b> 위 <b>[본예산업로드 서식다운]</b>', kinds: ['form'], acc: '.xls,.xlsx', img: ['upload-form.png'],
       steps: ['에듀파인 <b>학교회계 › 예산관리 › 예산편성 › 세출예산관리</b>를 열어요.', '회계연도 <b>2027</b>, 예산구분 <b>본예산</b>인지 확인하고, 위쪽 초록 단추 <b>[본예산업로드 서식다운]</b>을 눌러요(사진의 빨간 네모).', '받은 파일(budget.xls)을 아래에 올려요. 그러면 요구서 내용을 채운 파일을 만들어 드려요. 다 만든 파일은 같은 화면 오른쪽 <b>[예산업로드]</b>(파란 네모)로 올려요.'] },
-    pay: { title: '⑥ 인건비 지급액', where: '에듀파인 <b>사업관리카드(현액)</b> — ②와 같은 파일 ' + Q, kinds: ['card'],
+    pay: { title: '⑤ 인건비 지급액', where: '에듀파인 <b>사업관리카드(현액)</b> — ②와 같은 파일 ' + Q, kinds: ['card'],
       steps: ['②와 같은 <b>사업관리카드(현액)</b> 파일이면 돼요. ' + Q, '②에 이미 올렸다면 이 칸도 함께 채워져 있어요.', '따로 올릴 때는 아래에 올려요.'] }
   };
   const KIND_NAME = { form: '본예산업로드 서식', prev: '작년 예산서(예산내역·세출예산명세서)', card: '사업관리카드', spend: '지출결의목록', con: '공공요금및용역 목록', cat: '세부사업·세부항목 목록', duty: '업무분장표', rev: '에듀파인 세입 목록', revbook: '세입예산서' };
-  const KIND_SLOT = { form: '⑦', prev: '①', card: '①②⑥', spend: '⑤', con: '⑤', cat: '③', duty: '④' };
+  const KIND_SLOT = { form: '⑥', prev: '①', card: '①②⑤', cat: '③', duty: '④' };
   /** 파일 종류 알아보기(머리글·시트 이름으로) */
   async function detectFile(file) {
     if (/\.hwpx$/i.test(file.name)) return { k: 'duty' };
@@ -954,7 +954,7 @@
     const miss = EDU_FORM_HEAD.filter((h) => !(head || []).includes(h));
     if (miss.length) { toast('양식 칸이 달라요(없는 칸: ' + miss.join(', ') + '). 에듀파인에서 다시 받아 주세요.'); return; }
     state.eduForm = { head: head.slice(), name: name || 'budget.xls', at: new Date().toISOString() }; save();
-    toast('본예산업로드 서식을 확인했어요. ⑦ 칸의 \'에듀파인에 올릴 파일 받기\'를 누르면 요구서 내용을 채운 파일이 나와요.');
+    toast('본예산업로드 서식을 확인했어요. ⑥ 칸의 \'에듀파인에 올릴 파일 받기\'를 누르면 요구서 내용을 채운 파일이 나와요.');
   }
   /** 업로드 파일에 넣을 줄: 본예산에 들어가는 줄(교부 예정 목적사업비는 빼요) */
   function eduUploadRows() { return state.expense.filter((e) => !isDeferred(e) && (e.s || e.item) && expCur(e) > 0); }
@@ -1039,15 +1039,12 @@
     const heads = hh.filter((d) => d.head).length;
     slots.push({ id: 'duty', n: 4, title: '업무분장표 한글 파일', need: '필수', state: heads ? 'done' : 'todo',
       status: heads ? ok('부서장 ' + heads + '명') : '', acts: up('file-duty', heads ? '다시 올리기' : '파일 올리기', !heads) + look('admin', '직접 적기') });
-    // ⑤ 가용 예산용 지출 자료, ⑥ 인건비 지급액
-    const f = fx(); const hasEx = !!(f.prev && f.prev.lines);
-    slots.push({ id: 'spend', n: 5, title: '지출실적조회 › 지출결의 [파일]', need: '선택', state: hasEx ? 'done' : 'todo',
-      status: hasEx ? ok('') : '', acts: up('file-spend', hasEx ? '다시 올리기' : '파일 올리기', false) });
-    slots.push({ id: 'pay', n: 6, title: '사업관리카드(현액) — 인건비', need: '선택', state: state.pay ? 'done' : 'todo',
+    // ⑤ 인건비 지급액
+    slots.push({ id: 'pay', n: 5, title: '사업관리카드(현액) — 인건비', need: '선택', state: state.pay ? 'done' : 'todo',
       status: state.pay ? ok('') : '', acts: up('file-pay', state.pay ? '다시 올리기' : '파일 올리기', false) });
-    // ⑦ 에듀파인 본예산업로드 서식 → 요구서로 채운 업로드 파일
+    // ⑥ 에듀파인 본예산업로드 서식 → 요구서로 채운 업로드 파일
     const ef = state.eduForm; const nUp = eduUploadRows().length;
-    slots.push({ id: 'upload', n: 7, title: '세출예산관리 › [본예산업로드 서식다운] 파일', need: '권장', state: ef ? 'done' : 'todo',
+    slots.push({ id: 'upload', n: 6, title: '세출예산관리 › [본예산업로드 서식다운] 파일', need: '권장', state: ef ? 'done' : 'todo',
       status: ef ? ok('') : '',
       acts: up('file-upload', ef ? '다시 올리기' : '파일 올리기', !ef) + (ef ? '<button class="btn small primary" data-prev="edu-make"' + (nUp ? '' : ' disabled') + '>에듀파인에 올릴 파일 받기</button>' : '') });
     el.innerHTML = slots.map((o) => hubSlot(o).replace('class="hub-slot ', 'class="hub-slot' + (hubOpen.has(o.id) ? ' open' : '') + ' ')).join('');
@@ -1078,8 +1075,8 @@
       const ws = wb.Sheets[wb.SheetNames[0]];
       const head = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).slice(0, 8).map((r) => r.join(' ')).join(' ').replace(/\s+/g, '');
       const has = (re) => re.test(head) || re.test(wb.SheetNames.join(' '));
-      if (has(/지출결의목록|결의일자/)) jobs.push({ k: 'spend', file, name });
-      else if (has(/공공요금및용역|계약\(용역\)명/)) jobs.push({ k: 'con', file, name });
+      if (has(/세출예산서식|전년산출식/)) { const rows = XLSX.utils.sheet_to_json(wb.Sheets['세출예산서식'] || ws, { header: 1, defval: '' }); const hr = rows.find((x) => x.includes('부서명')) || []; eduFormTake(hr.map((x) => String(x).trim()), name); out.push([name, '⑥ 본예산업로드 서식으로 받았어요', 'ok']); }
+      else if (has(/지출결의목록|결의일자|공공요금및용역|계약\(용역\)명/)) out.push([name, '지금은 쓰지 않는 파일이에요', 'skip']);
       else if (has(/사업관리카드/)) jobs.push({ k: 'card', file, name, settle: /정산재원/.test(head) });
       else if (has(/예산내역|세출예산명세서|세출예산서/)) jobs.push({ k: 'prev', file, name });
       else if (has(/세출사업코드|세부항목목록/)) { await hubSend('cat', file); out.push([name, '③ 세부사업·세부항목 목록에 넣었어요', 'ok']); }
@@ -1096,7 +1093,7 @@
         const did = [];
         if (!hasPrevFile && !state.prevBudget) { await loadPrevFile(j.file); did.push('① 작년 예산'); }
         if (j.settle) { await loadFundFile(j.file); did.push('② 재원 구분'); }
-        await loadPayFile(j.file); did.push('⑥ 인건비 지급액');
+        await loadPayFile(j.file); did.push('⑤ 인건비 지급액');
         out.push([j.name, did.join(' · ') + '에 넣었어요', 'ok']);
       } else if (j.k === 'spend') {
         // 지출결의목록이 두 개면 앞 학년도 것이 '지난 학년도', 뒤 것이 '올해'
