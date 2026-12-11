@@ -1027,3 +1027,7 @@ tr:hover > td > .dgrip { opacity: 1; }
 .rq-grid tr.item-sum em.defer-note { font-style: normal; font-size: 11px; color: #b36b00; margin-left: 8px; font-weight: 500; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rq-grid tr.item-sum em.defer-note { color: #ffb340; } }
 :root[data-theme="dark"] .rq-grid tr.item-sum em.defer-note { color: #ffb340; }
+/* v146: 좁은 창에서는 오른쪽 칸이 밀려나도 전체 합계 금액이 이름 옆에 보이게 */
+.rq-grid tfoot .grand-narrow { display: none; margin-left: 10px; font-variant-numeric: tabular-nums; }
+@media (max-width: 1500px) { .rq-grid tfoot .grand-narrow { display: inline; } }
+#toast { cursor: pointer; }
