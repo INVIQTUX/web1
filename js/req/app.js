@@ -552,7 +552,8 @@
     gyoBar($('#mv-gyo'));
     const T = list.reduce((a, x) => a + x.t, 0); const P = list.reduce((a, x) => a + x.p, 0); const L = list.reduce((a, x) => a + (x.l || 0), 0);
     const left = A0 - T;
-    $('#mv-stats').innerHTML = stat(A0 ? fmt(A0) : '—', G ? '교무실 몫(원)' : '가용 예산(원)') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (left < 0 ? 'up' : 'down') + '">' + (A0 ? (left < 0 ? fmt(-left) + ' 감액 필요' : left === 0 ? '딱 맞아요 ✓' : fmt(left) + ' 여유') : '—') + '</span>', G ? '교무실 몫과 견주면' : '가용 예산과 견주면');
+    // 교무 띠가 같은 숫자를 보여 주면 위 칩은 빼요
+    $('#mv-stats').innerHTML = G ? '' : stat(A0 ? fmt(A0) : '—', G ? '교무실 몫(원)' : '가용 예산(원)') + stat(fmt(T), '요구 합계(원)') + stat('<span class="' + (left < 0 ? 'up' : 'down') + '">' + (A0 ? (left < 0 ? fmt(-left) + ' 감액 필요' : left === 0 ? '딱 맞아요 ✓' : fmt(left) + ' 여유') : '—') + '</span>', G ? '교무실 몫과 견주면' : '가용 예산과 견주면');
     $('#mv-note').innerHTML = (!A0 || !list.length ? (st.admin ? '세입을 넣으면 교무실 몫이 계산돼요.' : '교무실 몫이 아직 정해지지 않았어요.')
       : '부서마다 <b>한도</b>를 적으면 그 부서 화면에 보여요.' + (A0 - L !== 0 && L ? ' 지금 한도 합계는 <b>' + fmt(L) + '원</b>, ' + (A0 - L > 0 ? '아직 <b>' + fmt(A0 - L) + '원</b>을 더 나눌 수 있어요.' : '가용 예산보다 <b class="bad-text">' + fmt(L - A0) + '원</b> 많아요.') : ''));
     const active = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.limit;
