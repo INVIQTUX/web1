@@ -208,7 +208,7 @@
     dirty = false;
     pubOwnRev();
   }
-  /** 학교 자체 운영비 세입(일반재원 세입 − 통합교부 배부액)을 예산요구서에 알려요 → 교무실 몫 = 이 돈 − 행정실 몫 */
+  /** 학교 자체 운영비 세입(일반재원 세입 − 통합교부 배부액)을 예산요구서에 알려요 → 교무실 몫 = 이 돈 − 학교 필수 유지비(행정실 줄) */
   function pubOwnRev() {
     try { if (!state.revenue || !state.revenue.length) return; const v = Math.round(dashData().ownRev); const s = JSON.stringify({ y: +state.year, v, rt: revTotal(), et: expTotal(), p: adjParts().map((q) => ({ k: q.k, v: Math.round(q.v), sub: q.sub || '' })) });
       if (localStorage.getItem('honam-own-rev') !== s) localStorage.setItem('honam-own-rev', s); } catch (e) { /* 무시 */ }

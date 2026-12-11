@@ -942,3 +942,28 @@ tr:hover > td > .dgrip { opacity: 1; }
 .rq-grid td.c-prev > small, .rq-grid th.c-prev > .dh { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 82px; margin: 0; text-align: right; border-left: 1px solid var(--line); }
 .rq-grid td.c-prev small.same { display: block; color: var(--text-3); font-weight: 400; }
 .rq-grid tbody.box > tr.item-sum > td.c-prev, .rq-grid tbody.box > tr.box-head > td.c-prev, .rq-grid tfoot td.c-prev { padding-right: 96px; }
+/* v134: 교무 띠 = 큰 결론 한 문장 + 한 격자 계산식(윗줄 교무실 몫, 아랫줄 조정대상, 파란 칸은 두 줄이 같이 씀) */
+.gyo-bar .gy-head { font-size: 22px; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
+.gyo-bar .gy-head b { font-variant-numeric: tabular-nums; }
+.gyo-bar .gy-head.bad b { color: var(--red); } .gyo-bar .gy-head.up b { color: var(--s-alloc); } .gyo-bar .gy-head.ok { color: var(--green); }
+.gyo-bar .gy-grid { display: grid; grid-template-columns: minmax(0,1fr) 20px minmax(0,1fr) 20px minmax(0,1.1fr) 20px minmax(0,1.15fr) 20px minmax(0,1.3fr) 20px minmax(0,1.25fr); gap: 10px 4px; align-items: stretch; }
+.gyo-bar .gg { min-width: 0; }
+.gyo-bar .gg.gy-n { align-self: center; }
+.gyo-bar .gg.gy-n b { font-size: 20px; }
+.gyo-bar .gg.gy-n.big b { font-size: 24px; }
+.gyo-bar .gg-op { align-self: center; justify-self: center; font-size: 20px; color: var(--text-3); }
+.gyo-bar .gg .adj-eq, .gyo-bar .gg > .ae-t { height: 100%; }
+.gyo-bar .gg .ae-t { max-width: none; height: 100%; box-sizing: border-box; justify-content: center; background: var(--card); }
+.gyo-bar .gg-own .ae-t { background: color-mix(in srgb, var(--s-own) 12%, var(--card)); }
+.gyo-bar .gg-own .ae-t b { font-size: 26px; }
+.gyo-bar .gg-tot .ae-t { background: color-mix(in srgb, var(--red) 11%, var(--card)); }
+.gyo-bar .gg-tot .ae-t.zero { background: color-mix(in srgb, var(--green) 11%, var(--card)); }
+.gyo-bar .gg-al { cursor: pointer; } .gyo-bar .gg-al:hover .ae-t { background: color-mix(in srgb, var(--s-alloc) 12%, var(--card)); }
+.gyo-bar .gg-link { align-self: center; justify-self: end; }
+@media (max-width: 1100px) { .gyo-bar .gy-grid { grid-template-columns: repeat(11, auto); overflow-x: auto; } }
+.gyo-bar .gy-n span small { display: block; font-size: 10.5px; font-weight: 500; color: var(--text-3); }
+.rq-stat.diff.two > div.ds { padding-left: 14px; }
+.rq-stat.diff.two > div.dm, .rq-stat.diff.two > div.ds { gap: 0; }
+.rq-stat.diff.two { flex-direction: row; }
+.gyo-bar .gg.gy-n { align-self: end; }
+.gyo-bar .gy-grid > .gg-op[style*="grid-row:1"] { align-self: end; padding-bottom: 4px; }
