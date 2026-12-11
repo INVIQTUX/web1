@@ -911,11 +911,73 @@
     revSend({ rq: 'hub-file', kind, name: file.name, buf });
   }
   function hubAsk() { const fr = document.getElementById('req-frame'); if (fr && fr.dataset.ready === '1') { try { fr.contentWindow.postMessage({ rq: 'hub-ask' }, location.origin); } catch (er) { /* 무시 */ } } }
+  /* 칸마다 '어디서 받나'. 메뉴 이름은 사용자 화면 사진으로 확인한 것만 쓰고, 모르는 곳은 '확인 필요'(추측 금지) */
+  const Q = '<span class="pill">메뉴 위치 확인 필요</span>';
+  const HUB_HOW = {
+    prev: { title: '① 작년 예산', where: '에듀파인 <b>예산내역</b>(추천) 또는 <b>세출예산명세서</b>(최종 추경) 화면 ' + Q, kinds: ['prev', 'card'],
+      steps: ['에듀파인에서 <b>예산내역</b> 화면을 열어요. ' + Q + ' 없으면 <b>세출예산명세서</b>(최종 추경)나 <b>사업관리카드(현액)</b>도 돼요.', '작년(2026) 학년도로 조회해요.', '[엑셀] 또는 [파일] 단추로 내려받아 아래에 올려요.'] },
+    fund: { title: '② 재원 구분', where: '에듀파인 <b>사업관리카드(현액)</b> · 부서 전체 ' + Q, kinds: ['card'],
+      steps: ['에듀파인에서 <b>사업관리카드(현액)</b> 화면을 열어요. ' + Q, '부서는 <b>전체</b>로 두고, 결과 표에 <b>정산재원</b> 칸이 보이는지 확인해요.', '[엑셀] 또는 [파일]로 내려받아 아래에 올려요. 이 파일 하나로 ①·⑥도 함께 채워져요.'] },
+    cat: { title: '③ 세부사업·세부항목 목록', where: '에듀파인 <b>기준정보 › 세부항목코드관리</b> (또는 기준정보 › 세출사업코드관리)', kinds: ['cat'],
+      steps: ['에듀파인 위 메뉴 <b>기준정보</b> › <b>세부항목코드관리</b>를 열어요. (세부사업만 필요하면 <b>세출사업코드관리</b>도 돼요)', '<b>2027</b> 학년도로 조회해요.', '[엑셀] 또는 [파일] 단추로 내려받아 아래에 올려요.'] },
+    duty: { title: '④ 부서와 부서장', where: '학교 <b>업무분장표</b> 한글 파일(.hwpx)', kinds: ['duty'], acc: '.hwpx',
+      steps: ['교무실에서 쓰는 <b>2027 업무분장표</b> 한글 파일(.hwpx)을 준비해요.', '부서 이름은 에듀파인 <b>기준정보 › 부서코드관리</b>의 부서 이름과 같게 맞춰 두면 좋아요.', '아래에 올리면 부서와 부서장이 들어가요. 부서장만 고칠 때는 \'부서장 직접 고치기\'를 눌러요.'] },
+    spend: { title: '⑤ 지난 학년도 지출', where: '에듀파인 <b>지출장부 › 지출실적조회</b>(지출결의 탭)', kinds: ['spend', 'con'],
+      steps: ['에듀파인 <b>지출장부</b> › <b>지출실적조회</b>를 열고 <b>지출결의</b> 탭을 골라요.', '기간을 작년 학년도 전체(3월 1일 ~ 다음 해 2월 말)로 두고 조회해요.', '[파일]로 내려받아 아래에 올려요. 올해 것과 <b>지출관리 › 공공요금및용역관리</b> 목록도 함께 올리면 더 정확해요.'] },
+    pay: { title: '⑥ 인건비 지급액', where: '에듀파인 <b>사업관리카드(현액)</b> — ②와 같은 파일 ' + Q, kinds: ['card'],
+      steps: ['②와 같은 <b>사업관리카드(현액)</b> 파일이면 돼요. ' + Q, '②에 이미 올렸다면 이 칸도 함께 채워져 있어요.', '따로 올릴 때는 아래에 올려요.'] }
+  };
+  const KIND_NAME = { prev: '작년 예산서(예산내역·세출예산명세서)', card: '사업관리카드', spend: '지출결의목록', con: '공공요금및용역 목록', cat: '세부사업·세부항목 목록', duty: '업무분장표', rev: '에듀파인 세입 목록', revbook: '세입예산서' };
+  const KIND_SLOT = { prev: '①', card: '①②⑥', spend: '⑤', con: '⑤', cat: '③', duty: '④' };
+  /** 파일 종류 알아보기(머리글·시트 이름으로) */
+  async function detectFile(file) {
+    if (/\.hwpx$/i.test(file.name)) return { k: 'duty' };
+    let wb; try { wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); } catch (er) { return { k: 'bad' }; }
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const head = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).slice(0, 8).map((r) => r.join(' ')).join(' ').replace(/\s+/g, '');
+    const has = (re) => re.test(head) || re.test(wb.SheetNames.join(' '));
+    if (has(/지출결의목록|결의일자/)) return { k: 'spend' };
+    if (has(/공공요금및용역|계약\(용역\)명/)) return { k: 'con' };
+    if (has(/사업관리카드/)) return { k: 'card', settle: /정산재원/.test(head) };
+    if (has(/예산내역|세출예산명세서|세출예산서/)) return { k: 'prev' };
+    if (has(/세출사업코드|세부항목목록/)) return { k: 'cat' };
+    if (has(/일반예산목록/)) return { k: 'rev' };
+    if (has(/세입예산/)) return { k: 'revbook' };
+    return { k: 'unknown' };
+  }
+  let popSlot = null; let popFile = null;
+  function openHubPop(id) {
+    const h = HUB_HOW[id]; if (!h) return; popSlot = id; popFile = null;
+    $('#hp-title').textContent = h.title;
+    $('#hp-steps').innerHTML = h.steps.map((t) => '<li>' + t + '</li>').join('');
+    $('#hp-file').accept = h.acc || '.xlsx,.xls';
+    $('#hp-msg').innerHTML = ''; $('#hub-pop').hidden = false; document.body.classList.add('modal-open');
+  }
+  function closeHubPop() { $('#hub-pop').hidden = true; document.body.classList.remove('modal-open'); popSlot = null; popFile = null; }
+  async function popTake(file) {
+    if (!popSlot || !file) return;
+    if (!/\.hwpx$/i.test(file.name) && !needXLSX()) return;
+    const h = HUB_HOW[popSlot]; const d = await detectFile(file); const msg = $('#hp-msg');
+    if (!h.kinds.includes(d.k)) {
+      popFile = file;
+      const nm = KIND_NAME[d.k];
+      msg.innerHTML = '<p class="hp-warn">' + (nm ? '이건 <b>' + nm + '</b> 파일이에요. 이 칸에는 ' + h.where.replace(/<span class="pill">.*?<\/span>/, '') + ' 파일이 필요해요.' : d.k === 'bad' ? '엑셀 파일을 읽지 못했어요.' : '어떤 파일인지 알아보지 못했어요. 에듀파인에서 받은 원래 파일인지 확인해 주세요.') + '</p>' +
+        (KIND_SLOT[d.k] ? '<button class="btn small" id="hp-route">' + KIND_SLOT[d.k] + ' 칸에 넣기</button>' : '');
+      return;
+    }
+    msg.innerHTML = '<p class="muted small">올리는 중…</p>';
+    if (popSlot === 'prev') await loadPrevFile(file);
+    else if (popSlot === 'fund') await loadFundFile(file);
+    else if (popSlot === 'pay') await loadPayFile(file);
+    else if (popSlot === 'cat' || popSlot === 'duty') await hubSend(popSlot, file);
+    else if (popSlot === 'spend') { if (d.k === 'con') await loadAvailFile('con', file); else { const y = (file.name.match(/20\d\d/) || [''])[0]; const f = fx(); await loadAvailFile(f.prev && f.prev.from && y && y > f.prev.from.slice(0, 4) ? 'cur' : 'prev', file); } }
+    renderPrevCard(); closeHubPop();
+  }
   const EDU_WHERE = '에듀파인 메뉴 경로는 아직 확인 중이에요. 화면 제목이 아래와 같은 곳에서 [엑셀] 또는 [파일]로 받으면 돼요.';
   function hubSlot(o) {
     // o: { id, n, title, need, file, use, state:'done'|'todo'|'soon'|'there', status, body, acts }
     return '<div class="hub-slot s-' + o.state + '" id="hub-' + o.id + '"><div class="hub-head"><i class="hub-n">' + (o.state === 'done' ? ICON.check : o.n) + '</i><b>' + o.title + '</b><span class="pill' + (o.need === '필수' ? ' warn' : '') + '">' + o.need + '</span></div>' +
-      '<p class="hub-file" title="' + esc(EDU_WHERE) + '">' + ICON.sheet + '<span>' + o.file + '</span></p>' +
+      '<p class="hub-file">' + ICON.sheet + '<span>' + o.file + '</span></p>' +
       '<p class="hub-use">' + o.use + '</p>' +
       (o.status ? '<p class="hub-status">' + o.status + '</p>' : '') + (o.body || '') +
       '<div class="hub-acts">' + (o.acts || '') + '</div></div>';
@@ -923,14 +985,15 @@
   function renderPrevCard() { // 예전 이름 그대로(여러 곳에서 불러요): 이제는 '자료 올리기' 칸들을 그려요
     const el = $('#data-hub'); if (!el) return;
     const pb = state.prevBudget;
-    const up = (id, label, primary) => '<label class="btn small' + (primary ? ' primary' : '') + '">' + label + '<input type="file" id="' + id + '" accept=".xlsx,.xls" hidden></label>';
+    // 올리기 단추는 설명 팝업을 열어요(받는 곳 1·2·3 → 거기서 파일 올리기)
+    const up = (id, label, primary) => '<button class="btn small' + (primary ? ' primary' : '') + '" data-pop="' + id.replace('file-', '') + '">' + label + '</button>';
     const go = (t, label) => '<button class="btn small" data-hub-go="' + t + '">' + label + ' ›</button>';
     const look = (t, label) => '<button class="link small" data-hub-go="' + t + '">' + label + ' ›</button>';
-    const upAny = (id, label, primary, acc) => '<label class="btn small' + (primary ? ' primary' : '') + '">' + label + '<input type="file" id="' + id + '" accept="' + (acc || '.xlsx,.xls') + '" hidden></label>';
+    const upAny = (id, label, primary) => up(id, label, primary);
     const slots = [];
     // ① 작년 예산
     let s1 = { id: 'prev', n: 1, title: '작년 예산', need: '필수', state: pb ? 'done' : 'todo',
-      file: '<b>예산내역</b>(추천) · 세출예산명세서(최종 추경) · 사업관리카드(현액) 중 하나',
+      file: HUB_HOW.prev.where,
       use: '부서별 요구서에 작년 줄·산출식·원가통계비목이 미리 들어가요. 예산내역이면 부서·사업담당자까지 들어가요.' };
     if (!pb) s1.acts = up('file-prev', '파일 올리기', true);
     else {
@@ -948,7 +1011,7 @@
     // ② 재원 구분
     const pur = state.expense.filter((e) => e.fund === '목적사업비');
     const s2 = { id: 'fund', n: 2, title: '재원 구분', need: '권장', state: state.fundMap ? 'done' : 'todo',
-      file: '<b>사업관리카드(현액)</b> · 부서 전체 · ‘정산재원’ 칸이 있는 엑셀',
+      file: HUB_HOW.fund.where,
       use: '목적사업비·수익자부담 줄을 가려내요. 인건비·수익자부담 세입 줄은 세입 탭에 저절로 생겨요.' };
     if (state.fundInfo) {
       s2.status = '목적사업비 ' + pur.length + '줄 ' + fmt(sum(pur, (e) => (state.stage === 'adj' ? expAdjRaw(e) : expReqRaw(e)))) + '원 → ' + (state.deferPurpose !== false ? '본예산 합계에서 뺐어요(교부 예정). <button class="link" data-prev="defer-off">본예산에 넣기</button>' : '본예산에 넣었어요. <button class="link" data-prev="defer-on">교부 예정으로 빼기</button>');
@@ -960,20 +1023,20 @@
     const hc = hubInfo.cat; const hh = hubInfo.heads || state.depts;
     slots.push({ id: 'cat', n: 3, title: '세부사업·세부항목 목록', need: '권장', state: hc && hc.s ? 'done' : 'todo',
       status: hc ? (hc.s ? '세부사업 ' + hc.s + '개 · 세부항목 ' + hc.i + '개를 올렸어요' : '아직 안 올렸어요') : '',
-      file: '<b>세부사업별 세출사업코드 목록</b> 또는 <b>세부항목목록</b>',
+      file: HUB_HOW.cat.where,
       use: '선생님들이 세부사업·세부항목 이름을 치지 않고 골라 넣어요. 에듀파인 이름과 똑같아져요.', acts: upAny('file-cat', hc && hc.s ? '다시 올리기' : '파일 올리기', !(hc && hc.s)) + (hc && hc.s ? look('admin', '목록에 없는 이름 맞추기') : '') });
     slots.push({ id: 'duty', n: 4, title: '부서와 부서장', need: '필수', state: hh.some((d) => d.head) ? 'done' : 'todo',
       status: hh.length + '개 부서 · 부서장 ' + hh.filter((d) => d.head).length + '명 지정',
-      file: '<b>업무분장표</b>(.hwpx) — 에듀파인 부서목록과 이름을 맞춰 주세요',
+      file: HUB_HOW.duty.where,
       use: '부서장 이름이 결재란·첨부문서에 들어가요. 부서 이름은 에듀파인 부서와 같아야 나중에 옮길 때 편해요.', acts: upAny('file-duty', '업무분장표 올리기', !hh.some((d) => d.head), '.hwpx') + look('admin', '부서장 직접 고치기') });
     // ⑤ 가용 예산용 지출 자료, ⑥ 인건비 지급액
     const f = fx(); const hasEx = !!(f.prev && f.prev.lines);
     slots.push({ id: 'spend', n: 5, title: '지난 학년도 지출', need: '선택', state: hasEx ? 'done' : 'todo',
       status: hasEx ? '고정비 ' + f.prev.lines.length + '가지를 추렸어요' + (f.contracts ? ' · 공공요금·용역 ' + f.contracts.length + '건' : '') : '',
-      file: '<b>지출결의목록</b> (+ 선택: 올해 지출결의목록, 공공요금및용역 목록)',
+      file: HUB_HOW.spend.where,
       use: '전기·수도·용역 같은 고정비를 뽑아 교무 쪽에 줄 수 있는 돈(가용 예산)을 계산해요.', acts: upAny('file-spend', hasEx ? '다시 올리기' : '파일 올리기', !hasEx) + (hasEx ? look('avail', '가용 예산 보기') : '') });
     slots.push({ id: 'pay', n: 6, title: '인건비 지급액', need: '선택', state: state.pay ? 'done' : 'todo',
-      file: '<b>사업관리카드(현액)</b> — ②와 같은 파일이면 돼요',
+      file: HUB_HOW.pay.where,
       use: '인건비 줄의 올해 지급액으로 내년 인건비를 어림해요(검산용). 개인별 자료는 쓰지 않아요.', acts: upAny('file-pay', state.pay ? '다시 올리기' : '파일 올리기', false) + (state.pay ? look('pay', '인건비 검산 보기') : '') });
     // ⑦ 에듀파인 예산 업로드 양식(작년 자료 복사 뒤 내려받은 파일): 아직 기능 없음 → 파일을 받으면 만들어요
     slots.push({ id: 'upload', n: 7, title: '에듀파인 예산 업로드 양식', need: '준비 중', state: 'soon',
@@ -1160,12 +1223,21 @@
     bindPay();
     $('#data-hub').addEventListener('click', (e) => {
       const b = e.target.closest('[data-prev]');
+      const pp = e.target.closest('[data-pop]'); if (pp) { openHubPop(pp.dataset.pop); return; }
       if (b && b.dataset.prev === 'seed') { showTab('requests'); revSend({ rq: 'seed' }); return; }
       if (b) { prevAction(b.dataset.prev); return; }
       const h = e.target.closest('.hub-head'); if (!h) return; // 칸 제목을 누르면 설명을 펼쳐요
       const sl = h.closest('.hub-slot'); const id = sl.id.replace('hub-', '');
       if (hubOpen.has(id)) hubOpen.delete(id); else hubOpen.add(id); sl.classList.toggle('open', hubOpen.has(id));
     });
+    $('#hp-close').addEventListener('click', closeHubPop);
+    $('#hub-pop').addEventListener('click', (e) => { if (e.target.id === 'hub-pop') closeHubPop(); if (e.target.id === 'hp-route' && popFile) { const f = popFile; closeHubPop(); hubDrop([f]); } });
+    $('#hp-file').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) popTake(f); });
+    const hd = $('#hp-drop');
+    ['dragenter', 'dragover'].forEach((k) => hd.addEventListener(k, (e) => { e.preventDefault(); hd.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach((k) => hd.addEventListener(k, (e) => { e.preventDefault(); hd.classList.remove('over'); }));
+    hd.addEventListener('drop', (e) => { const f = (e.dataTransfer.files || [])[0]; if (f) popTake(f); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#hub-pop').hidden) closeHubPop(); });
     $('#pw-toggle').addEventListener('click', () => { const f = !$('#prework').classList.contains('folded'); try { localStorage.setItem('pw-fold', f ? '1' : '0'); } catch (er) { /* 무시 */ } $('#prework').classList.toggle('folded', f); $('#pw-toggle').textContent = f ? '펼치기' : '접기'; });
     $('#data-hub').addEventListener('change', (e) => { if (e.target.id === 'file-prev' && e.target.files[0]) { loadPrevFile(e.target.files[0]); e.target.value = ''; } if (e.target.id === 'file-fund' && e.target.files[0]) { loadFundFile(e.target.files[0]); e.target.value = ''; }
       const f1 = e.target.files && e.target.files[0]; if (!f1) return;
