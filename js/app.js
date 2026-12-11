@@ -676,7 +676,7 @@
       '<footer class="sd-nav">' + (idx > 0 ? '<button class="btn ghost" data-step="' + S.STEPS[idx - 1].id + '">‹ ' + esc(S.STEPS[idx - 1].short) + '</button>' : '<span></span>') +
       (idx < S.STEPS.length - 1 ? '<button class="btn ghost" data-step="' + S.STEPS[idx + 1].id + '">' + esc(S.STEPS[idx + 1].short) + ' ›</button>' : '<span></span>') + '</footer>';
   }
-  function renderProgress() { renderSetup(); renderTimeline(); renderStepList(); renderStepDetail(); }
+  function renderProgress() { hubAsk(); renderPrevCard(); renderSetup(); renderTimeline(); renderStepList(); renderStepDetail(); }
   /** 칸을 고친 뒤 화면을 다시 그리되, Tab으로 넘어간 다음 칸에 커서가 그대로 있게 해요(다시 그리면 커서를 잃던 문제) */
   function redrawKeepFocus(draw) {
     setTimeout(() => {
@@ -895,6 +895,7 @@
    * 에듀파인에서 받는 파일을 칸마다 하나씩 올려요. 칸마다 무엇을, 어디서 받는지 적어 두고
    * 올린 뒤에는 한 줄 상태만 보여 줘요(자세한 건 '자세히'를 눌러야 보여요). */
   let hubInfo = { cat: null, heads: null };
+  const hubOpen = new Set();
   /** 온라인 요구서 쪽 자료(세부사업 목록·업무분장표)는 파일을 요구서로 넘겨 저장해요. 화면은 그대로 */
   async function hubSend(kind, file) {
     const buf = await file.arrayBuffer();
@@ -932,7 +933,7 @@
         (!seeded ? '<p class="small">아직 요구서에 줄을 만들지 않았어요. <button class="btn small primary" data-prev="make"' + (miss ? '' : ' disabled') + '>작년 항목으로 줄 만들기 (' + miss + ')</button></p>'
           : miss ? '<details class="hub-more"><summary>올해 요구서에 없는 작년 항목 <b>' + miss + '</b>개</summary><p class="muted small">이름을 바꿨거나 일부러 뺀 줄이면 그냥 두세요.</p><ul>' + missL.slice(0, 30).map((x) => '<li>' + esc(x.s) + ' › ' + esc(x.item) + ' <span class="muted">' + fmt(x.amount) + '원</span></li>').join('') + (miss > 30 ? '<li class="muted">… 외 ' + (miss - 30) + '개</li>' : '') + '</ul><div class="actions"><button class="btn small" data-prev="make">요구서에 다시 넣기</button><button class="btn small ghost" data-prev="skip">필요 없어요 (알림 끄기)</button></div></details>' : '') +
         (made ? '<p class="small"><button class="btn small ghost" data-prev="undo">산출식이 빈 작년 줄 ' + made + '개 지우기</button></p>' : '');
-      s1.acts = up('file-prev', '다른 파일로 바꾸기') + '<button class="btn small ghost" data-prev="clear">지우기</button>';
+      s1.acts = up('file-prev', '다른 파일로 바꾸기') + '<button class="btn small ghost" data-prev="seed" title="작년 예산 자료의 줄을 각 부서 요구서에 다시 넣어요(이미 있는 줄은 그대로)">부서별 표 채우기</button><button class="btn small ghost" data-prev="clear">지우기</button>';
     }
     slots.push(s1);
     // ② 재원 구분
@@ -969,9 +970,22 @@
     slots.push({ id: 'upload', n: 7, title: '에듀파인 예산 업로드 양식', need: '준비 중', state: 'soon',
       file: '에듀파인 예산 업로드 창에서 <b>작년 자료 복사 뒤 내려받은 양식</b>',
       use: '이 양식에 요구서 내용을 그대로 채운 파일을 만들어, 에듀파인에 한 번에 올리게 하려고 해요(두 번 입력하지 않게). 빈 양식 파일을 한 번 보내 주시면 만들 수 있어요.' });
-    el.innerHTML = slots.map(hubSlot).join('');
+    el.innerHTML = slots.map((o) => hubSlot(o).replace('class="hub-slot ', 'class="hub-slot' + (hubOpen.has(o.id) ? ' open' : '') + ' ')).join('');
+    // 사전 작업: 남은 칸 수(필수·권장만)를 편성 진행 탭에 숫자로, 다 끝나면 납작하게
+    const left = slots.filter((o) => o.state === 'todo' && (o.need === '필수' || o.need === '권장')).length;
+    const pw = $('#prework');
+    if (pw) {
+      pw.classList.toggle('all-done', !left);
+      let fold = null; try { fold = localStorage.getItem('pw-fold'); } catch (er) { /* 무시 */ }
+      const folded = fold == null ? !left : fold === '1';
+      pw.classList.toggle('folded', folded);
+      $('#pw-toggle').textContent = folded ? '펼치기' : '접기';
+      $('#pw-sum').innerHTML = left ? '<b class="pw-left">' + left + '개 남았어요</b> · 에듀파인에서 받은 파일을 처음에 한 번 올려요' : '<span class="pw-ok">' + ICON.check + '필요한 자료를 모두 올렸어요</span>';
+    }
+    const tb = document.querySelector('#tabs [data-tab="progress"]');
+    if (tb) { let bd = tb.querySelector('.tab-badge'); if (!bd) { bd = document.createElement('em'); bd.className = 'tab-badge'; tb.appendChild(bd); } bd.textContent = left; bd.hidden = !left; bd.title = '사전 작업 ' + left + '개 남음'; }
     const nb = $('#req-nudge');
-    if (nb) { nb.hidden = !!pb; nb.innerHTML = pb ? '' : '작년 예산 파일을 아직 안 올렸어요. <a href="#tools" data-tab-go="tools">행정실 도구에서 올리기 ›</a>'; }
+    if (nb) { nb.hidden = !!pb; nb.innerHTML = pb ? '' : '작년 예산 파일을 아직 안 올렸어요. <a href="#progress" data-tab-go="progress">사전 작업에서 올리기 ›</a>'; }
   }
   /** 여러 파일을 한꺼번에 받아 종류를 알아보고 알맞은 칸에 넣어요. 사업관리카드(현액) 한 파일로 작년 예산·재원·인건비를 함께 채워요 */
   async function hubDrop(files) {
@@ -1135,7 +1149,15 @@
   }
   function bindRequests() {
     bindPay();
-    $('#data-hub').addEventListener('click', (e) => { const b = e.target.closest('[data-prev]'); if (b) prevAction(b.dataset.prev); });
+    $('#data-hub').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-prev]');
+      if (b && b.dataset.prev === 'seed') { showTab('requests'); revSend({ rq: 'seed' }); return; }
+      if (b) { prevAction(b.dataset.prev); return; }
+      const h = e.target.closest('.hub-head'); if (!h) return; // 칸 제목을 누르면 설명을 펼쳐요
+      const sl = h.closest('.hub-slot'); const id = sl.id.replace('hub-', '');
+      if (hubOpen.has(id)) hubOpen.delete(id); else hubOpen.add(id); sl.classList.toggle('open', hubOpen.has(id));
+    });
+    $('#pw-toggle').addEventListener('click', () => { const f = !$('#prework').classList.contains('folded'); try { localStorage.setItem('pw-fold', f ? '1' : '0'); } catch (er) { /* 무시 */ } $('#prework').classList.toggle('folded', f); $('#pw-toggle').textContent = f ? '펼치기' : '접기'; });
     $('#data-hub').addEventListener('change', (e) => { if (e.target.id === 'file-prev' && e.target.files[0]) { loadPrevFile(e.target.files[0]); e.target.value = ''; } if (e.target.id === 'file-fund' && e.target.files[0]) { loadFundFile(e.target.files[0]); e.target.value = ''; }
       const f1 = e.target.files && e.target.files[0]; if (!f1) return;
       if (e.target.id === 'file-cat') hubSend('cat', f1);
@@ -2240,8 +2262,6 @@
   }
   /* ================= 행정실 도구 ================= */
   function renderTools() {
-    hubAsk();
-    renderPrevCard();
     const sc = state.school;
     const ts = $('#tool-school-sum'); if (ts) ts.textContent = (sc.name || '학교') + ' · ' + (+sc.classes || 0) + '학급 · 학생 ' + (+sc.students || 0) + '명 · 교직원 ' + (+sc.staff || 0) + '명';
     const SP = window.SchoolProfile; const other = SP && SP.standalone;
@@ -2259,7 +2279,7 @@
     if (fr.dataset.ready === '1') go(); else { let n = 0; const t = setInterval(() => { if (fr.dataset.ready === '1' || ++n > 40) { clearInterval(t); go(); } }, 250); }
   }
   function bindTools() {
-    $('#tab-tools').addEventListener('click', (e) => {
+    const toolClick = (e) => {
       const g = e.target.closest('[data-hub-go],[data-tool]'); if (!g) return;
       const t = g.dataset.hubGo || g.dataset.tool; e.preventDefault();
       if (t === 'admin' || t === 'mid') openReqView(t);
@@ -2267,7 +2287,9 @@
       else if (t === 'offline') { showTab('requests'); const b = document.querySelector('[data-req-mode-set="offline"]'); if (window.ReqEmbed && window.ReqEmbed.setMode) window.ReqEmbed.setMode('offline'); }
       else if (t === 'wizard') openWizard();
       else showTab(t);
-    });
+    };
+    $('#tab-tools').addEventListener('click', toolClick);
+    $('#prework').addEventListener('click', toolClick);
     const drop = $('#hub-drop');
     $('#hub-files').addEventListener('change', (e) => { const fs = Array.from(e.target.files); e.target.value = ''; if (fs.length) hubDrop(fs); });
     ['dragenter', 'dragover'].forEach((k) => drop.addEventListener(k, (e) => { e.preventDefault(); drop.classList.add('over'); }));
@@ -2474,10 +2496,10 @@
       }
       if (e.data.rq === 'view') { document.querySelectorAll('[data-req-go]').forEach((b) => b.classList.toggle('on', b.dataset.reqGo === e.data.v)); ['req-go-n', 'tool-admin-n'].forEach((id) => { const bn = document.getElementById(id); if (bn) { bn.hidden = !e.data.n; bn.textContent = e.data.n || ''; bn.title = '승인을 기다리는 로그인 요청 ' + (e.data.n || 0) + '건'; } }); }
       if (e.data.rq === 'ready') { const f0 = document.getElementById('req-frame'); if (f0) f0.dataset.ready = '1'; hubAsk(); }
-      if (e.data.rq === 'hub-state') { hubInfo = { cat: e.data.cat || null, heads: Array.isArray(e.data.heads) ? e.data.heads : null }; if (curTab === 'tools') renderPrevCard(); }
+      if (e.data.rq === 'hub-state') { hubInfo = { cat: e.data.cat || null, heads: Array.isArray(e.data.heads) ? e.data.heads : null }; if (curTab === 'progress') renderPrevCard(); }
       if (e.data.rq === 'fill-done') toast('행정실 요구서 ' + e.data.n + '줄을 이 산출식으로 바꿨어요. 되돌리려면 예산요구서 탭에서 되돌리기를 누르세요.');
       if (e.data.rq === 'cap-done') toast('교감선생님 조정 화면의 가용 예산을 ' + fmt(e.data.amount) + '원으로 정했어요.' + (e.data.prev ? ' (전에는 ' + fmt(e.data.prev) + '원)' : ''));
-      if (e.data.rq === 'show-prev') { showTab('tools'); const c = $('#hub-prev'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); } }
+      if (e.data.rq === 'show-prev') { showTab('progress'); $('#prework').classList.remove('folded'); const c = $('#hub-prev'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); } }
       if (e.data.rq === 'req-mode') { const b = document.querySelector('[data-req-mode="' + e.data.mode + '"]'); if (b) b.click(); }
     });
     window.addEventListener('focus', importOnline);
