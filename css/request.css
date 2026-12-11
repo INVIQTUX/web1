@@ -866,3 +866,7 @@ tr:hover > td > .dgrip { opacity: 1; }
 .rq-tabs .rq-sum-top b.ok-text { color: var(--green); }
 .rq-tabs .rq-sum-top ~ button[data-v="mid"] { margin-left: 0; }
 .rq-tabs .rq-sum-top ~ button[data-v="admin"] { margin-left: 0; }
+.rq-stat.diff.two > div.dm b { font-size: 17px; font-weight: 700; }
+.rq-stat.diff.two > div.dm span { font-size: 11.5px; font-weight: 600; color: var(--text); }
+.rq-stat.diff.two > div.ds b { font-size: 11.5px; font-weight: 600; }
+.rq-stat.diff.two > div.ds span { font-size: 10.5px; }
