@@ -1,7 +1,7 @@
 /* 지금 화면의 버전: 배포할 때마다 숫자를 올려요(data/version.json과 같게).
    서버의 최신 버전과 다르면 "새 버전 있어요"를 띄워 새로고침을 권해요. */
 (function () {
-  var V = '149';
+  var V = '150';
   var DATE = '12.12';
   window.APP_VERSION = V;
   function paint() {
