@@ -2376,6 +2376,14 @@
     sizeSegOn();
   }
   /** 요구서 안의 화면(관리·조정)을 열어요 */
+  /** 행정실 도구 › 복원점: 요구서 화면 위에 복원점 창을 띄워요 */
+  function openSnapPoints() {
+    showTab('requests');
+    const on = document.querySelector('[data-req-mode="online"]'); if (on && !on.classList.contains('on')) on.click();
+    const fr = document.getElementById('req-frame'); if (!fr) return;
+    const send = () => { try { fr.contentWindow.postMessage({ rq: 'snap-open' }, location.origin); } catch (er) { /* 무시 */ } };
+    if (fr.dataset.ready === '1') send(); else { let n = 0; const t = setInterval(() => { if (fr.dataset.ready === '1' || ++n > 40) { clearInterval(t); send(); } }, 250); }
+  }
   function openReqView(v) {
     showTab('requests');
     const fr = document.getElementById('req-frame'); if (!fr) return;
@@ -2387,6 +2395,7 @@
       const g = e.target.closest('[data-hub-go],[data-tool]'); if (!g) return;
       const t = g.dataset.hubGo || g.dataset.tool; e.preventDefault();
       if (t === 'admin' || t === 'mid') openReqView(t);
+      else if (t === 'snap') openSnapPoints();
       else if (t === 'basicop') showTab('basicop');
       else if (t === 'offline') { showTab('requests'); const b = document.querySelector('[data-req-mode-set="offline"]'); if (window.ReqEmbed && window.ReqEmbed.setMode) window.ReqEmbed.setMode('offline'); }
       else if (t === 'wizard') openWizard();
@@ -2600,6 +2609,7 @@
       if (e.data.rq === 'view') { document.querySelectorAll('[data-req-go]').forEach((b) => b.classList.toggle('on', b.dataset.reqGo === e.data.v)); ['req-go-n', 'tool-admin-n'].forEach((id) => { const bn = document.getElementById(id); if (bn) { bn.hidden = !e.data.n; bn.textContent = e.data.n || ''; bn.title = '승인을 기다리는 로그인 요청 ' + (e.data.n || 0) + '건'; } }); }
       if (e.data.rq === 'ready') { const f0 = document.getElementById('req-frame'); if (f0) f0.dataset.ready = '1'; hubAsk(); }
       if (e.data.rq === 'hub-state') { hubInfo = { cat: e.data.cat || null, heads: Array.isArray(e.data.heads) ? e.data.heads : null }; try { localStorage.setItem('honam-hub-info', JSON.stringify(hubInfo)); } catch (er) { /* 무시 */ } if (curTab === 'progress') renderPrevCard(); }
+      if (e.data.rq === 'snap-local' && e.data.raw) { let o = null; try { o = JSON.parse(e.data.raw); } catch (er) { o = null; } if (o && o.v === 1 && +o.year === +state.year) { const keepSel = state.selStep; state = migrate(o); if (!state.selStep) state.selStep = keepSel; hist.undo = []; hist.redo = []; hist.last = null; dirty = true; save(); clearTimeout(saveTimer); writeNow(); renderAll(); updateUndoButtons(); } }
       if (e.data.rq === 'alloc-mix' && Array.isArray(e.data.ns)) setAllocMix(e.data.ns.map(String), !!e.data.on);
       if (e.data.rq === 'fill-done') toast('행정실 요구서 ' + e.data.n + '줄을 이 산출식으로 바꿨어요. 되돌리려면 예산요구서 탭에서 되돌리기를 누르세요.');
       if (e.data.rq === 'cap-done') toast('교감선생님 조정 화면의 가용 예산을 ' + fmt(e.data.amount) + '원으로 정했어요.' + (e.data.prev ? ' (전에는 ' + fmt(e.data.prev) + '원)' : ''));

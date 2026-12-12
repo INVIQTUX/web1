@@ -1127,3 +1127,21 @@ body.rq-m .rq-main { padding: 10px 12px 90px; max-width: 640px; margin: 0 auto; 
 .mb-meter span { font-size: 11.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mb-ok { background: color-mix(in srgb, var(--s-own, #0a66d9) 14%, transparent); border: 2px solid var(--s-own, #0a66d9); color: var(--s-own, #0a66d9); }
 .mb-ov { background: repeating-linear-gradient(135deg, #ffe3e3 0 7px, #ffd0d0 7px 14px); border: 2px solid var(--red); color: var(--red); }
+
+/* 복원점 */
+.rq-snap-card { width: min(680px, 100%); }
+.snap-new { display: flex; gap: 8px; margin-top: 10px; }
+.snap-new input { flex: 1; font: inherit; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.snap-it { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.snap-it:last-child { border-bottom: 0; }
+.snap-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.snap-main small { flex-basis: 100%; color: var(--muted); font-variant-numeric: tabular-nums; }
+.snap-act { display: flex; gap: 6px; align-items: center; }
+.snap-act .icon.sure { width: auto; padding: 0 8px; color: var(--red); font-size: 12.5px; }
+.snap-go { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--fill, rgba(127,127,127,.08)); }
+.snap-go select { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.snap-go .btn.danger { margin-left: auto; }
+.snap-empty { padding: 18px 0; }
+.rq-snap-card footer { align-items: center; }
+.snap-where { margin-right: auto; }
+.snap-file { cursor: pointer; }
