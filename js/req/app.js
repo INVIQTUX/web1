@@ -2162,15 +2162,23 @@
    * 계산·권한·저장은 PC 화면과 같은 함수(flush·gyoShare·editable)를 그대로 써요. */
   st.mTab = 'rows';
   function mBar(x) {
-    // 시안 B: 1년 운영비(인건비 빼고) 한 줄 막대 + 교무 요구 막대, 넘친 만큼 빨강
+    // 막대는 색으로 비율만, 이름·금액은 아래 줄에 다 적어요(좁은 칸에서 글자가 잘리지 않게)
     const al = x.alloc ? x.alloc.budget : 0; const fix = x.office + x.mix; const gy = Math.max(0, x.avail); const tot = al + x.rev; if (!tot) return '';
-    const req = x.gyo; const over = req - gy;     const seg = (cls, lbl, v) => '<div class="mb-seg ' + cls + '" style="flex:' + Math.max(1, v) + '"><span>' + lbl + '</span><b>' + won(v) + '</b></div>';
-    const AN = (st.config && st.config.allocShort) || '통합교부';
-    return '<div class="m-card m-sum"><div class="m-lbl"><span>우리 학교 1년 운영비 <small>인건비 빼고</small></span><b>' + won(tot) + '</b></div>' +
-      '<div class="mb-bar">' + (al ? seg('al', esc(AN), al) : '') + seg('fx', '필수 유지비', fix) + seg('gy', '교무실 몫', gy) + '</div>' +
-      (req ? '<div class="m-lbl mb-l2"><span>교무 부서 요구</span><b>' + won(req) + '</b></div><div class="mb-meter"><div class="mb-ok" style="flex:' + Math.max(1, Math.min(gy, req)) + '"><span>교무실 몫 안</span></div>' + (over > 0 ? '<div class="mb-ov" style="flex:' + Math.max(over, req * 0.12) + '"><span>넘침 ' + won(over) + '</span></div>' : '') + '</div>' : '') +
-      '<div class="m-say ' + (over > 0 ? 'bad' : 'ok') + '">' + (over > 0 ? '교무 요구가 <b>' + wonW(over) + '</b> 넘쳐요' : over < 0 ? '<b>' + wonW(-over) + '</b> 남아요' : '딱 맞아요') + '</div></div>';
+    const req = x.gyo; const over = req - gy; const AN = (st.config && st.config.allocShort) || '통합교부';
+    const seg = (cls, v) => (v > 0 ? '<i class="mb-s ' + cls + '" style="flex:' + v + '"></i>' : '');
+    const key = (cls, lbl, v, strong) => '<div class="mb-k' + (strong ? ' strong' : '') + '"><span><i class="mb-d ' + cls + '"></i>' + lbl + '</span><b>' + wonW(v) + '</b></div>';
+    const one = '<div class="m-card m-sum"><div class="m-lbl"><span>1년 운영비 <small>인건비 빼고</small></span><b>' + wonW(tot) + '</b></div>' +
+      '<div class="mb-line">' + seg('al', al) + seg('fx', fix) + seg('gy', gy) + '</div>' +
+      (al ? key('al', esc(AN) + ' <small>사업별로 정해진 돈</small>', al) : '') + key('fx', '학교 필수 유지비 <small>공과금·시설·용역</small>', fix) + key('gy', '교무실 몫', gy, true) + '</div>';
+    if (!req) return one;
+    const max = Math.max(req, gy);
+    const two = '<div class="m-card m-sum"><div class="m-lbl"><span>교무 부서 요구</span><b>' + wonW(req) + '</b></div>' +
+      '<div class="mb-line mb-cmp"><i class="mb-s gy" style="flex:' + Math.min(req, gy) + '"></i>' + (over > 0 ? '<i class="mb-s ov" style="flex:' + over + '"></i>' : '<i class="mb-s rest" style="flex:' + (max - req) + '"></i>') + '</div>' +
+      key('gy', '교무실 몫 안', Math.min(req, gy)) + (over > 0 ? key('ov', '넘친 돈', over, true) : over < 0 ? key('rest', '남는 돈', -over, true) : '') +
+      '<div class="m-say ' + (over > 0 ? 'bad' : 'ok') + '">' + (over > 0 ? '교무 요구를 <b>' + wonW(over) + '</b> 줄여야 해요' : over < 0 ? '교무실 몫이 <b>' + wonW(-over) + '</b> 남아요' : '교무실 몫과 <b>딱 맞아요</b>') + '</div></div>';
+    return one + two;
   }
+
   function renderM() {
     const el = $('#view-m'); if (!el) return;
     ['#view-dept', '#view-all', '#view-admin', '#view-mid', '#view-none'].forEach((q) => { const e = $(q); if (e) e.hidden = true; });

@@ -1154,3 +1154,24 @@ body.rq-m .rq-main { padding: 10px 12px 90px; max-width: 640px; margin: 0 auto; 
 .m-total .mt-sub span { white-space: nowrap; }
 .m-say b, .m-amt b, .m-dept b, .m-bh b { white-space: nowrap; }
 .m-say { line-height: 1.4; word-break: keep-all; }
+
+/* 휴대폰 운영비 띠: 막대는 색만, 이름·금액은 아래 줄 (v155) */
+.mb-line { display: flex; gap: 3px; height: 14px; margin: 4px 0 10px; }
+.mb-s { display: block; min-width: 4px; border-radius: 7px; }
+.mb-s.al, .mb-d.al { background: var(--s-alloc, #34a853); }
+.mb-s.fx, .mb-d.fx { background: #b0b8c1; }
+.mb-s.gy, .mb-d.gy { background: var(--s-own, #0a66d9); }
+.mb-s.ov, .mb-d.ov { background: var(--red, #ff3b30); }
+.mb-s.rest, .mb-d.rest { background: color-mix(in srgb, var(--s-own, #0a66d9) 22%, transparent); }
+.mb-k { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 5px 0; font-size: 14px; }
+.mb-k span { display: flex; align-items: baseline; gap: 7px; min-width: 0; color: var(--text-2); }
+.mb-k span small { color: var(--text-3); font-size: 11.5px; }
+.mb-k b { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 15px; }
+.mb-k.strong span { color: var(--text); font-weight: 700; } .mb-k.strong b { font-size: 17px; }
+.mb-d { flex: none; width: 9px; height: 9px; border-radius: 50%; display: inline-block; transform: translateY(-1px); }
+.m-sum .m-lbl b, .m-total .m-lbl b { white-space: nowrap; }
+.m-sum .m-say { font-size: 16px; }
+body.rq-m .rq-main { padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)); }
+body.rq-m .m-pc { padding-bottom: 24px; }
+.mb-k span { flex-wrap: wrap; column-gap: 7px; row-gap: 0; white-space: nowrap; }
+.mb-k span small { flex-basis: 100%; padding-left: 16px; white-space: nowrap; }
