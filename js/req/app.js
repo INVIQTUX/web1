@@ -2182,8 +2182,19 @@
     const list = expDepts().filter((d) => myDepts().includes(d.id));
     const card = (d) => { const rows = deptRows(d.id); const t = rows.reduce((a, r) => a + amtB(r), 0); const l = limitOf(d.id); const s = statusOf(d.id); const nn = rows.filter((r) => r.adjNote).length; const un = st.unread[d.id] || 0;
       return '<a class="m-dept" href="#' + d.id + '"><div><b>' + esc(d.name) + '</b><span class="pill ' + s + '">' + (s === 'draft' ? '작성 중' : s === 'submitted' ? '제출' : '확정') + '</span>' + (nn ? '<span class="m-nn">의견 ' + nn + '</span>' : '') + (un ? '<span class="m-un">' + un + '</span>' : '') + '</div><div class="m-amt"><b>' + won(t) + '</b>' + (l != null ? '<small class="' + (t > l ? 'bad' : '') + '">한도 ' + won(l) + '</small>' : '') + '</div></a>'; };
-    return (x ? mBar(x) : '') + '<div class="m-h">부서별 요구서</div><div class="m-list">' + (list.length ? list.map(card).join('') : '<p class="muted">담당 부서가 아직 없어요.</p>') + '</div><p class="m-pc"><a href="request.html">PC 화면으로 보기</a></p>';
+    return (st.admin ? mTotal() : '') + (x ? mBar(x) : '') + '<div class="m-h">부서별 요구서</div><div class="m-list">' + (list.length ? list.map(card).join('') : '<p class="muted">담당 부서가 아직 없어요.</p>') + '</div><p class="m-pc"><a href="' + (st.admin ? 'index.html' : 'request.html') + '" data-m-pc>PC 화면으로 보기</a></p>';
   }
+  /** 행정실: 학교 전체 세입·세출과 차이(조정대상), 인건비 — 요구서에 저장된 줄로 바로 셈해요 */
+  function mTotal() {
+    const L = st.rows.filter(live); const rev = L.filter((r) => r.dept === REV).reduce((a, r) => a + amtB(r), 0);
+    const ex = L.filter((r) => r.dept !== REV); const exp = ex.reduce((a, r) => a + amtB(r), 0); if (!rev && !exp) return '';
+    const pay = ex.filter((r) => /인건비/.test(deptName(r.dept))).reduce((a, r) => a + amtB(r), 0); const d = rev - exp;
+    const line = (lbl, v) => '<div class="mt-l"><span>' + lbl + '</span><b>' + wonW(v) + '</b></div>';
+    const say = !rev ? '' : '<div class="m-say ' + (d ? 'bad' : 'ok') + '">' + (d < 0 ? '세출을 <b>' + wonW(-d) + '</b> 줄여야 맞아요' : d > 0 ? '세출을 <b>' + wonW(d) + '</b> 늘려야 맞아요' : '세입과 세출이 <b>딱 맞아요</b>') + '</div>';
+    return '<div class="m-card m-total"><div class="m-lbl"><span>' + st.year + ' 학교 전체</span></div>' + (rev ? line('세입예산', rev) : '') + line('세출예산', exp) +
+      (pay ? '<div class="mt-sub"><span>인건비 ' + won(pay) + '</span><span>그 밖의 세출 ' + won(exp - pay) + '</span></div>' : '') + say + '</div>';
+  }
+
   function mDept(id) {
     const rows = deptRows(id); const t = rows.reduce((a, r) => a + amtB(r), 0); const l = limitOf(id); const can = editable(id);
     const un = st.unread[id] || 0;
@@ -2227,6 +2238,7 @@
       const tb = e.target.closest('[data-m-tab]'); if (tb) { st.mTab = tb.dataset.mTab; renderM(); return; }
       const rw = e.target.closest('[data-m-row]'); if (rw) { mEdit(rw.dataset.mRow); return; }
       if (e.target.closest('[data-m-home]') || e.target.closest('.m-dept')) st.mTab = 'rows';
+      if (e.target.closest('[data-m-pc]')) { try { sessionStorage.setItem('budget-pc', '1'); } catch (er) { /* 무시 */ } }
     });
     el.addEventListener('submit', (e) => { if (!e.target.matches('[data-m-send]')) return; e.preventDefault(); const ta = $('#m-text'); const t = ta.value.trim(); if (!t) return; ta.value = ''; store.sendChat(st.year, st.view, t, (st.allow && st.allow.name) || st.user.name || '').catch((er) => { ta.value = t; fail(er); }); });
   }

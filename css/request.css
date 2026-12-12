@@ -1145,3 +1145,12 @@ body.rq-m .rq-main { padding: 10px 12px 90px; max-width: 640px; margin: 0 auto; 
 .rq-snap-card footer { align-items: center; }
 .snap-where { margin-right: auto; }
 .snap-file { cursor: pointer; }
+
+/* 휴대폰: 학교 전체 카드, 큰 숫자는 끊지 않음 */
+.m-total .mt-l { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; }
+.m-total .mt-l span { color: var(--text-2); font-size: 14px; white-space: nowrap; }
+.m-total .mt-l b { font-size: 19px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.m-total .mt-sub { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--text-3); padding: 2px 0 4px; }
+.m-total .mt-sub span { white-space: nowrap; }
+.m-say b, .m-amt b, .m-dept b, .m-bh b { white-space: nowrap; }
+.m-say { line-height: 1.4; word-break: keep-all; }
