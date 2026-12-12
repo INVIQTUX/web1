@@ -1049,7 +1049,7 @@
   const newBoxKey = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
   function renderDept(id) {
-    { const gEl = $('#dv-grid'); if (gEl) gEl.classList.toggle('adm', !!st.admin); }
+    { const gEl = $('#dv-grid'); if (gEl) { gEl.classList.toggle('adm', !!st.admin); gEl.classList.toggle('notes', !!st.admin || !!(st.mid && midCan(id))); } }
     const d = depts().find((x) => x.id === id) || { name: id };
     const isAll = id === ALLR; const isMe = id === ME || isAll; if (isMe) st.mine = false;
     if (!isAll) st.focusIds = null;
@@ -1085,6 +1085,7 @@
     note.hidden = s === 'draft';
     if (st.mid && !isMe && midCan(id)) $('#dv-submit').style.display = 'none'; // 제출·제출 취소는 부서가 해요
     note.innerHTML = s === 'submitted' && st.mid && midCan(id) ? '부서가 제출한 요구서예요. 교감선생님은 행정실이 확정하기 전까지 여기서 바로 고칠 수 있어요. 고친 줄에는 <b>조정</b> 표시가 남아요.' : s === 'submitted' ? '제출했어요. 행정실이 확인 중이에요. 고칠 게 있으면 <b>제출 취소</b>를 누르세요.' + (st.admin ? ' (행정실은 그대로 고칠 수 있어요)' : '') : s === 'confirmed' ? '행정실이 확정해서 잠겼어요. 바꿀 게 있으면 대화방에 남겨 주세요.' : '';
+    { const nn = rows.filter((r) => r.adjNote).length; if (nn) { note.hidden = false; note.innerHTML += (note.innerHTML ? ' ' : '') + '<button class="note-go" data-go-note>의견 ' + nn + '줄</button> 행정실·교감선생님이 남긴 말이 줄 아래 노란 칸에 있어요.'; } }
     // 세부사업 박스(왼쪽 목록은 바로 가기)
     // 내 담당: 부서별로 박스를 만들고(부서 순서 → 박스 순서) 어느 부서 것인지 달아 둬요
     const boxes = isMe ? depts().concat([{ id: '', name: '' }]).flatMap((dd) => { const rs = rows.filter((r) => (dd.id ? r.dept === dd.id : !depts().some((x) => x.id === r.dept))); return rs.length ? boxesOf(rs).map((b) => Object.assign(b, { raw: b.key, key: (dd.id || '-') + '|' + b.key, dept: dd.id, deptName: dd.id ? dd.name : '(부서 없음)' })) : []; }) : boxesOf(rows);
@@ -1135,6 +1136,9 @@
       if (!fullSum(b, flags[rs[0].id])) return notes ? '<tr class="item-sum note-only' + (alSum[rs[0].id] || '') + '" data-g="' + rs[0].id + '"><td class="c-no"></td><td colspan="6" class="lbl">' + notes + '</td><td class="c-amt"></td><td></td><td class="c-prev"></td><td></td></tr>' : '';
       if (st.gfold.has(rs[0].id)) { return '<tr class="item-sum fold" data-g="' + rs[0].id + '" title="누르면 이 세부항목의 줄을 펼쳐요"><td class="c-no"><button class="g-arrow" aria-expanded="false" aria-label="펼치기">▸</button></td><td colspan="6" class="lbl"><span>' + esc(rs[0].item) + '</span> <em>' + rs.length + '줄</em>' + notes + '</td><td class="c-amt num"><b class="sub"><i class="sig">Σ</i>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) : t ? '<span class="newrow">새로</span>' : '') + (p0 ? diffHtml(t, p0) : '') + '</td><td></td></tr>'; }
       return '<tr class="item-sum' + dz.cls + (alSum[rs[0].id] || '') + '" data-g="' + rs[0].id + '"><td class="c-no"><button class="g-arrow" aria-expanded="true" title="이 세부항목의 줄을 접고 소계만 봐요" aria-label="접기">▾</button></td><td colspan="6" class="lbl">' + notes + '<span>' + esc(rs[0].item) + '</span> 소계 <em>' + rs.length + '줄</em>' + dz.note + '</td><td class="c-amt num"><b class="sub"><i class="sig">Σ</i>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) + diffHtml(t, p0) : '') + '</td><td></td></tr>'; };
+    /** 조정 의견: 행정실·교감선생님이 줄에 남긴 말(줄 바로 아래 한 줄로 보여요) */
+    const noteCan = (r) => r.dept !== REV && (st.admin || midCan(r.dept));
+    const noteRow = (r) => (r.adjNote ? '<tr class="note-row" data-note="' + r.id + '"><td class="c-no"></td><td colspan="10"><div class="adj-note"><span class="an-k">의견</span><span class="an-t">' + esc(r.adjNote) + '</span><span class="an-by">' + esc(r.adjNoteBy || '') + '</span>' + (noteCan(r) ? '<button class="an-ed" data-act="note">고치기</button>' : '') + '</div></td></tr>' : '');
     const rowHtml = (r, i) => {
       const bad = C.problems(r); const a = amt(r); const diff = a - (+r.prev || 0); const gf = flags[r.id] || { head: true, n: 1 };
       rowCan = isMe ? rowOpen(r) : can; const isRev = r.dept === REV;
@@ -1154,7 +1158,7 @@
         '<td class="c-amt num">' + amtCell(r, a) + '</td>' +
         '<td class="c-own">' + ownSelect(r) + '</td>' +
         '<td class="c-prev num">' + prevCell(r, a) + '</td>' +
-        '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button>' + (st.admin && !isRev ? '<button class="icon send" data-act="send" title="다른 세부사업·다른 부서로 보내기">⇄</button>' : '') + '<button class="icon" data-act="del" title="이 줄 지우기">×</button>' : '') + '</td></tr>';
+        '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button>' + (st.admin && !isRev ? '<button class="icon send" data-act="send" title="다른 세부사업·다른 부서로 보내기">⇄</button>' : '') + '<button class="icon" data-act="del" title="이 줄 지우기">×</button>' : '') + (noteCan(r) ? '<button class="icon note' + (r.adjNote ? ' on' : '') + '" data-act="note" title="이 줄에 의견 남기기 (선생님 화면에 보여요)">✎</button>' : '') + '</td></tr>';
     };
     const foot = '<tr class="grand"><td></td><td colspan="6">이 화면 전체 합계 <b class="grand-narrow">' + fmt(total) + '원</b></td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td class="c-prev num">' + fmt(prev) + diffHtml(total, prev) + '</td><td></td></tr>';
     const boxHead = (b) => { const t = bSum(b); const p0 = bPrev(b); const f = st.fold.has(b.key);
@@ -1173,10 +1177,10 @@
     const boxSum = (b) => { if (st.fold.has(b.key) || b.rows.filter((r) => flags[r.id].head && flags[r.id].n > 1).length < 2 || oneItem(b)) return ''; const t = bSum(b); const p0 = bPrev(b); const dz = deferNote(b.rows);
       return '<tr class="item-sum box-sum' + dz.cls + '" data-bsum="' + esc(b.key) + '"><td class="c-no"></td><td colspan="6" class="lbl"><span>' + esc(b.key === '' ? '세부사업' : b.name) + '</span> 세부사업 합계' + dz.note + '</td><td class="c-amt num"><b class="sub"><i class="sig">Σ</i>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) + diffHtml(t, p0) : '') + '</td><td></td></tr>'; };
     const boxAdd = (b) => (false ? '<tr class="box-add" data-box="' + esc(b.key) + '"><td></td><td colspan="10"><button class="btn small ghost" data-act="add-item">+ 세부항목 추가</button></td></tr>' : '');
-    const body = () => boxes.map((b) => '<tbody class="box' + (st.fold.has(b.key) ? ' folded' : '') + (b.key === '' ? ' unk' : '') + '" data-box="' + esc(b.key) + '">' + boxHead(b) + (st.fold.has(b.key) ? '' : b.rows.map((r, i) => rowHtml(r, i) + (flags[r.id].last ? sumRow(b, i) : '')).join('') + boxSum(b)) + boxAdd(b) + '</tbody>').join('<tbody class="box-gap" aria-hidden="true"><tr><td colspan="11"></td></tr></tbody>') +
+    const body = () => boxes.map((b) => '<tbody class="box' + (st.fold.has(b.key) ? ' folded' : '') + (b.key === '' ? ' unk' : '') + '" data-box="' + esc(b.key) + '">' + boxHead(b) + (st.fold.has(b.key) ? '' : b.rows.map((r, i) => rowHtml(r, i) + noteRow(r) + (flags[r.id].last ? sumRow(b, i) : '')).join('') + boxSum(b)) + boxAdd(b) + '</tbody>').join('<tbody class="box-gap" aria-hidden="true"><tr><td colspan="11"></td></tr></tbody>') +
       (can ? '<tbody class="box-new"><tr><td></td><td colspan="10"><button class="btn primary" data-act="add-box">' + (isRev ? '+ 세입 구분 추가' : '+ 세부사업 추가') + '</button><span class="muted small"> ' + (isRev ? '에듀파인 탭(교특전입금, 수익자부담금, 일반 …)마다 박스를 만들고, 그 안에 원가통계비목 줄을 늘려요' : '세부사업마다 박스가 생기고, 그 안에서 세부항목 줄을 늘려요') + '</span></td></tr></tbody>' : '');
     const grid = $('#dv-grid');
-    const sig = id + '|' + can + '|' + (st.mine ? 'm' : '') + 'F' + [...st.gfold].join(',') + (isMe ? rows.map((r) => (rowOpen(r) ? '' : 'L')).join('') : deptPeople(id).map((x) => x.e).join(',')) + '|' + boxes.map((b) => b.key + (st.fold.has(b.key) ? '~' : '') + ':' + b.rows.map((r) => r.id + (flags[r.id].head ? '^' + flags[r.id].n : '') + (flags[r.id].last ? '$' : '')).join(',')).join('|');
+    const sig = id + '|' + can + '|' + (st.mine ? 'm' : '') + 'F' + [...st.gfold].join(',') + (isMe ? rows.map((r) => (rowOpen(r) ? '' : 'L')).join('') : deptPeople(id).map((x) => x.e).join(',')) + '|' + boxes.map((b) => b.key + (st.fold.has(b.key) ? '~' : '') + ':' + b.rows.map((r) => r.id + (flags[r.id].head ? '^' + flags[r.id].n : '') + (flags[r.id].last ? '$' : '') + (r.adjNote ? '"' + r.adjNote + '"' + (r.adjNoteBy || '') + (noteCan(r) ? '!' : '') : '')).join(',')).join('|');
     const active = document.activeElement && document.activeElement.closest && document.activeElement.closest('#dv-grid tr[data-id]') ? document.activeElement : null;
     if (grid.dataset.sig === sig && boxes.length) {
       // 행 구성이 그대로면 바뀐 행만 고친다. 입력 중인 칸은 건드리지 않는다
@@ -1347,9 +1351,9 @@
       patch.cost = sg.cost; patch.costCheck = sg.check; patch.costWhy = sg.why; patch.costAuto = true;
     }
     if (r.need && ('price' in p || 'qty' in p || 'cnt' in p) && !C.problems(m).length) patch.need = false;
-    if (st.mid && ('price' in p || 'qty' in p || 'cnt' in p) && amt(m) !== amt(r)) {
+    if ((st.mid || (st.admin && r.dept !== REV && statusOf(r.dept) !== 'draft')) && ('price' in p || 'qty' in p || 'cnt' in p) && amt(m) !== amt(r)) {
       const from = r.adjBy ? +r.adjFrom || 0 : amt(r);
-      if (amt(m) === from) { patch.adjBy = ''; patch.adjFrom = null; } else { patch.adjBy = (st.allow && st.allow.name) || '교감선생님'; patch.adjFrom = from; }
+      if (amt(m) === from) { patch.adjBy = ''; patch.adjFrom = null; } else { patch.adjBy = (st.allow && st.allow.name) || (st.mid ? '교감선생님' : '행정실'); patch.adjFrom = from; }
     }
     patch.touched = true;
     delete st.pending[id];
@@ -1401,6 +1405,31 @@
     try { const ids = await store.addRows(st.year, [r]); pushHist({ label: '세부사업 추가', rows: ids.map((x) => [x, { deleted: true }, { deleted: false }]) }); st.fold.delete(key); st.wantFocus = { box: key }; renderView(); saving(false); } catch (e) { fail(e); }
   }
 
+  /** 조정 의견 칸: 짧게 적고 Enter. 비우고 Enter면 지워요 */
+  function openNotePop(btn, id) {
+    const r0 = st.rows.find((x) => x.id === id); if (!r0) return;
+    let pop = $('#note-pop'); if (pop) pop.remove();
+    pop = document.createElement('div'); pop.id = 'note-pop'; pop.className = 'note-pop';
+    pop.innerHTML = '<label>의견 <small>선생님 화면에 이 줄 아래로 보여요</small></label><input maxlength="120" placeholder="예) 작년 실적이 적어 30만 원으로 줄였어요">' + '<div class="np-b">' + (r0.adjNote ? '<button class="btn" data-np="del">지우기</button>' : '') + '<button class="btn" data-np="no">취소</button><button class="btn primary" data-np="ok">남기기</button></div>';
+    document.body.appendChild(pop);
+    const inp = $('input', pop); inp.value = r0.adjNote || '';
+    const rc = btn.getBoundingClientRect(); const w = pop.offsetWidth;
+    pop.style.left = Math.max(8, Math.min(rc.right - w, window.innerWidth - w - 8)) + 'px';
+    pop.style.top = (rc.bottom + 6 + pop.offsetHeight < window.innerHeight ? rc.bottom + 6 : rc.top - pop.offsetHeight - 6) + 'px';
+    const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); };
+    const out = (e) => { if (!pop.contains(e.target)) close(); };
+    const save = (t) => {
+      t = String(t || '').trim(); close();
+      if (t === (r0.adjNote || '')) return;
+      const after = t ? { adjNote: t, adjNoteBy: (st.allow && st.allow.name) || (st.mid ? '교감선생님' : '행정실'), adjNoteAt: Date.now() } : { adjNote: '', adjNoteBy: '', adjNoteAt: null };
+      pushHist({ label: t ? '의견 남김' : '의견 지움', rows: [[id, { adjNote: r0.adjNote || '', adjNoteBy: r0.adjNoteBy || '', adjNoteAt: r0.adjNoteAt || null }, after]] });
+      store.updateRow(st.year, id, after).then(() => { saving(false); toast(t ? '의견을 남겼어요.' : '의견을 지웠어요.', { label: '되돌리기', fn: undoOp }); }, fail);
+    };
+    pop.addEventListener('click', (e) => { const b = e.target.closest('[data-np]'); if (!b) return; const k = b.dataset.np; if (k === 'ok') save(inp.value); else if (k === 'del') save(''); else close(); });
+    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save(inp.value); } else if (e.key === 'Escape') close(); });
+    setTimeout(() => document.addEventListener('mousedown', out, true));
+    inp.focus(); inp.select();
+  }
   function delRow(id) {
     const r = st.rows.find((x) => x.id === id); if (!r) return;
     pushHist({ label: '줄 지움', rows: [[id, { deleted: false }, { deleted: true }]] });
@@ -1898,8 +1927,8 @@
       if (d.kind === 'row') {
         const trs = $$('tr[data-id]', grid).filter((t) => t.dataset.id !== d.id);
         // 끄는 줄이 속한 묶음의 소계 줄: 그 소계 바로 아래에 놓으면 줄은 묶음 끝(소계 위)으로 가니까 띠도 소계 위에 보여 줘요
-        let mySum = d.el.nextElementSibling; while (mySum && mySum.matches('tr[data-id]')) mySum = mySum.nextElementSibling; if (mySum && !mySum.matches('tr.item-sum')) mySum = null;
-        const lineY = (t, r) => { let ps = t.previousElementSibling; if (ps === d.el) ps = ps.previousElementSibling; return mySum && ps === mySum ? mySum.getBoundingClientRect().top : r.top; };
+        let mySum = d.el.nextElementSibling; while (mySum && mySum.matches('tr[data-id], tr.note-row')) mySum = mySum.nextElementSibling; if (mySum && !mySum.matches('tr.item-sum')) mySum = null;
+        const lineY = (t, r) => { let ps = t.previousElementSibling; while (ps && ps.classList.contains('note-row')) ps = ps.previousElementSibling; if (ps === d.el) ps = ps.previousElementSibling; while (ps && ps.classList.contains('note-row')) ps = ps.previousElementSibling; return mySum && ps === mySum ? mySum.getBoundingClientRect().top : r.top; };
         for (const t of trs) { const r = t.getBoundingClientRect(); if (y < r.top + r.height / 2) return { box: t.closest('tbody').dataset.box, before: t.dataset.id, y: lineY(t, r), x: gr.left, w: gr.width }; }
         // 박스 머리 위(접힌 박스 포함)·박스 끝
         const heads = $$('tbody.box', grid);
@@ -2053,7 +2082,7 @@
       if (e.target.classList.contains('box-name')) { e.preventDefault(); e.target.blur(); return; }
       const inp = e.target; const tr = inp.closest('tr[data-id]'); if (!tr) return;
       e.preventDefault();
-      const next = tr.nextElementSibling;
+      let next = tr.nextElementSibling; while (next && next.classList.contains('note-row')) next = next.nextElementSibling;
       if (next && next.dataset.id) { const el = $('[data-k="' + inp.dataset.k + '"]', next); if (el) el.focus(); }
       else { flush(tr.dataset.id); addRows([{}], 'item', tr.closest('tbody').dataset.box, tr.dataset.id); }
     });
@@ -2093,6 +2122,7 @@
         inp.addEventListener('input', (ev) => ev.stopPropagation()); inp.addEventListener('change', (ev) => { ev.stopPropagation(); }); inp.addEventListener('blur', save);
         b.replaceWith(inp); inp.focus(); inp.select(); return;
       }
+      if (act === 'note') { const tr = b.closest('tr'); openNotePop(b, tr.dataset.id || tr.dataset.note); return; }
       if (act === 'del') delRow(b.closest('tr').dataset.id);
       else if (act === 'send') openSendPop(b, b.closest('tr').dataset.id);
       else if (act === 'send-box') openSendBoxPop(b, key);
@@ -2113,6 +2143,7 @@
     grid.addEventListener('focusin', (e) => { const tr = tipCell(e); if (tr) tipFor(tr, true); else hideTip(); });
     grid.addEventListener('focusout', () => hideTip());
     window.addEventListener('scroll', hideTip, true);
+    $('#dv-note').addEventListener('click', (e) => { if (!e.target.closest('[data-go-note]')) return; const tr = $('tr.note-row', grid); if (tr) { tr.scrollIntoView({ behavior: 'smooth', block: 'center' }); tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash'); } });
     $('#dv-subs').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-sub]'); if (!b || e.currentTarget.dataset.dragged) return;
       const k = b.dataset.sub; if (st.fold.has(k)) { st.fold.delete(k); renderView(); }
