@@ -89,6 +89,8 @@
     if (!st.admin || !st.config) return; let o = null; try { o = JSON.parse(localStorage.getItem(OWNREV_KEY)); } catch (e) { o = null; }
     if (!o || +o.y !== st.year || !isFinite(+o.v)) return; const v = Math.round(+o.v);
     if ((st.config.ownRev == null ? null : +st.config.ownRev) !== v) store.saveConfig(st.year, { ownRev: v }).catch(() => {});
+    // 휴대폰 첫 화면 '학교 전체' 카드용: PC 세입 화면과 같은 세입·세출 합계
+    if (o.rt != null && o.et != null) { const sp = { rt: Math.round(+o.rt), et: Math.round(+o.et) }; const c0 = st.config.sumPc || {}; if (c0.rt !== sp.rt || c0.et !== sp.et) store.saveConfig(st.year, { sumPc: sp }).catch(() => {}); }
     if (!v) return; const ids = gyoDepts().map((d) => d.id).sort(); const cur = (cap().depts || []).slice().sort();
     if (JSON.stringify(ids) !== JSON.stringify(cur)) store.saveConfig(st.year, { cap: { amount: +cap().amount || 0, depts: ids } }).then(() => syncMid(ids)).catch(() => {});
   }
@@ -619,6 +621,8 @@
   /* ---------------- 시작 ---------------- */
   const EMBED = params.get('embed') === '1' && window.parent !== window;
   const M = params.get('m') === '1' && !EMBED; // 휴대폰 화면(/web1/m): 부서별 한도·요구서 조정·대화만
+  /** 편성 도우미 계산값(이 브라우저에 저장된 것)을 요구서 설정에 올려도 되는 기기인가: 휴대폰에는 편성 도우미 자료가 없거나 옛것이라 올리지 않아요 */
+  const PUB_OK = !M && !(() => { try { return matchMedia('(max-width: 760px)').matches && matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();
   const tellParent = (msg) => { if (EMBED) try { window.parent.postMessage(Object.assign({ rq: '' }, msg), location.origin); } catch (e) { /* 무시 */ } };
   async function start() {
     if (EMBED) {
@@ -679,7 +683,7 @@
     unsubs.push(store.watchConfig(y, (c) => {
       st.config = c;
       if (!c && st.admin) { setTimeout(initConfig, 0); return; }
-      if (st.admin) { publishPrevCosts(); publishAllocs(); publishDefer(); publishOwnRev(); }
+      if (st.admin && PUB_OK) { publishPrevCosts(); publishAllocs(); publishDefer(); publishOwnRev(); }
       refreshSubs();
       // 세입 칸이 없으면 한 번 만들어 둬요
       if (st.admin && c && Array.isArray(c.depts) && !c.depts.some((d) => d.id === REV)) store.saveConfig(y, { depts: c.depts.concat([{ id: REV, name: '세입', head: '' }]) }).catch(() => {});
@@ -2182,12 +2186,12 @@
     const list = expDepts().filter((d) => myDepts().includes(d.id));
     const card = (d) => { const rows = deptRows(d.id); const t = rows.reduce((a, r) => a + amtB(r), 0); const l = limitOf(d.id); const s = statusOf(d.id); const nn = rows.filter((r) => r.adjNote).length; const un = st.unread[d.id] || 0;
       return '<a class="m-dept" href="#' + d.id + '"><div><b>' + esc(d.name) + '</b><span class="pill ' + s + '">' + (s === 'draft' ? '작성 중' : s === 'submitted' ? '제출' : '확정') + '</span>' + (nn ? '<span class="m-nn">의견 ' + nn + '</span>' : '') + (un ? '<span class="m-un">' + un + '</span>' : '') + '</div><div class="m-amt"><b>' + won(t) + '</b>' + (l != null ? '<small class="' + (t > l ? 'bad' : '') + '">한도 ' + won(l) + '</small>' : '') + '</div></a>'; };
-    return (st.admin ? mTotal() : '') + (x ? mBar(x) : '') + '<div class="m-h">부서별 요구서</div><div class="m-list">' + (list.length ? list.map(card).join('') : '<p class="muted">담당 부서가 아직 없어요.</p>') + '</div><p class="m-pc"><a href="' + (st.admin ? 'index.html' : 'request.html') + '" data-m-pc>PC 화면으로 보기</a></p>';
+    return (st.admin ? mTotal() : '') + (x ? mBar(x) : '') + '<div class="m-h">부서별 요구서</div><div class="m-list">' + (list.length ? list.map(card).join('') : '<p class="muted">담당 부서가 아직 없어요.</p>') + '</div><p class="m-pc"><a href="' + (st.admin ? 'index.html' : 'request.html') + '?pc=1" data-m-pc>PC 화면으로 보기</a></p>';
   }
   /** 행정실: 학교 전체 세입·세출과 차이(조정대상), 인건비 — 요구서에 저장된 줄로 바로 셈해요 */
   function mTotal() {
-    const L = st.rows.filter(live); const rev = L.filter((r) => r.dept === REV).reduce((a, r) => a + amtB(r), 0);
-    const ex = L.filter((r) => r.dept !== REV); const exp = ex.reduce((a, r) => a + amtB(r), 0); if (!rev && !exp) return '';
+    const L = st.rows.filter(live); const sp = (st.config && st.config.sumPc) || null;
+    const ex = L.filter((r) => r.dept !== REV); const rev = sp ? +sp.rt : 0; const exp = sp ? +sp.et : ex.reduce((a, r) => a + amtB(r), 0); if (!rev && !exp) return '';
     const pay = ex.filter((r) => /인건비/.test(deptName(r.dept))).reduce((a, r) => a + amtB(r), 0); const d = rev - exp;
     const line = (lbl, v) => '<div class="mt-l"><span>' + lbl + '</span><b>' + wonW(v) + '</b></div>';
     const say = !rev ? '' : '<div class="m-say ' + (d ? 'bad' : 'ok') + '">' + (d < 0 ? '세출을 <b>' + wonW(-d) + '</b> 줄여야 맞아요' : d > 0 ? '세출을 <b>' + wonW(d) + '</b> 늘려야 맞아요' : '세입과 세출이 <b>딱 맞아요</b>') + '</div>';
@@ -2436,7 +2440,7 @@
     $('#av-seed').onclick = () => seedFromAdmin(false);
     $('#av-seedbar').addEventListener('click', (e) => { const h = e.target.closest('[data-seed-hide]'); if (h) { st.seedHide = +h.dataset.seedHide; renderSeedBar(); return; } if (e.target.closest('[data-seed]')) seedFromAdmin(false); });
     // 편성 도우미에서 작년 자료가 바뀌면 안내 막대도 다시
-    window.addEventListener('storage', (e) => { if (e.key === OWNREV_KEY && st.admin) { publishOwnRev(); renderTabs(); } if (e.key === ADMIN_KEY && st.admin) { publishDefer(); publishAllocs(); } if (e.key === ADMIN_KEY && st.admin && st.view === 'all') renderSeedBar(); });
+    window.addEventListener('storage', (e) => { if (e.key === OWNREV_KEY && st.admin && PUB_OK) { publishOwnRev(); renderTabs(); } if (e.key === ADMIN_KEY && st.admin && PUB_OK) { publishDefer(); publishAllocs(); } if (e.key === ADMIN_KEY && st.admin && st.view === 'all') renderSeedBar(); });
     $('#av-people').addEventListener('click', (e) => {
       const b = e.target.closest('[data-pp]'); if (!b) return;
       const t = peopleTable();
