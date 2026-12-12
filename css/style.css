@@ -966,11 +966,11 @@ table.fs tr.fs-sub td:first-child { padding-left: 18px; }
 .pu-eq .res b { font-size: 15px; font-weight: 700; }
 .pu-eq .act { margin-left: auto; }
 .pu-list, .al-list { list-style: none; margin: 0; padding: 0; }
-.pu-list li { display: grid; grid-template-columns: 108px minmax(40px, 1fr) 96px 104px; gap: 10px; align-items: center; padding: 4px 6px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.pu-list li { display: grid; grid-template-columns: 108px minmax(40px, 1fr) 118px 104px; gap: 10px; align-items: center; padding: 4px 6px; border-radius: 8px; font-size: 13px; cursor: pointer; }
 .pu-list.sub li { grid-template-columns: minmax(0, 1fr) 104px; }
 .pu-list li:hover, .al-list li:hover { background: var(--fill); }
 .pu-list .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pu-list .amt { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.pu-list .amt { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .pu-list .dl { text-align: right; }
 .bar2 { position: relative; height: 8px; border-radius: 4px; background: var(--fill); }
 .bar2 i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; min-width: 2px; }

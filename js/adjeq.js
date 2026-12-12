@@ -2,7 +2,8 @@
    통합교부 맞추기 + 자체 운영비 맞추기 (+ 다른 재원) = 조정대상
    숫자 부호는 '세출을 얼마나 바꿔야 하나'(+ 증액, − 감액)이고, 더하면 조정대상(세입 − 세출)이 돼요. */
 (function () {
-  const fmt = (n) => Math.abs(Math.round(+n || 0)).toLocaleString('ko-KR');
+  // 요약 숫자라 '38억 672만'으로(js/won.js). 없으면 원 단위
+  const fmt = (n) => (window.Won ? window.Won.eok(Math.abs(Math.round(+n || 0))) : Math.abs(Math.round(+n || 0)).toLocaleString('ko-KR'));
   const sg = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(n);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const NAME = { alloc: '맞추기', own: '학교 자체 운영비 맞추기', pay: '인건비 맞추기', fee: '수익자부담 맞추기', etc: '그 밖의 재원 맞추기', rest: '그 밖의 차이' };
