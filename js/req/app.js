@@ -1791,6 +1791,7 @@
     // 행정실 도구 '자료 올리기'에서 보낸 파일(세부사업 목록·업무분장표): 화면 이동 없이 여기서 저장하고 결과를 알려요
     if (e.data.rq === 'hub-file' && st.ready && e.data.buf) { if (!st.admin) { toast('관리자만 올릴 수 있어요.'); return; } const f = new File([e.data.buf], String(e.data.name || 'file')); (e.data.kind === 'duty' ? importDuty(f) : catUpload(f)).then(() => setTimeout(hubState, 600)); }
     if (e.data.rq === 'hub-ask' && st.ready) hubState();
+    if (e.data.rq === 'snap-open' && st.ready) openSnap();
     if (e.data.rq === 'depts-set' && pendingDepts) { const f = pendingDepts; pendingDepts = null; f(); }
   });
 
@@ -1823,6 +1824,120 @@
   }
 
   /* ================= 관리 ================= */
+  /* ---------------- 복원점(행정실): 이름 붙여 통째로 저장해 두고, 필요하면 그 시점으로 되돌려요 ----------------
+   * 저장 위치는 이 컴퓨터(브라우저, js/req/snaps.js). 부서를 확정하면 저절로 하나 저장해요. */
+  const LOCAL_KEY = 'honam-budget-v1';
+  const SNAP_KIND = { named: '', confirm: '확정 때 저절로', before: '되돌리기 직전', file: '파일에서' };
+  const snapClean = (r) => { const o = Object.assign({}, r); delete o.updatedAt; delete o.updatedBy; return o; };
+  const stable = (v) => Array.isArray(v) ? '[' + v.map(stable).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}' : JSON.stringify(v);
+  const rowSig = (r) => { const o = snapClean(r); delete o.id; return stable(o); };
+  const snapTotal = (rows) => rows.filter((r) => live(r) && r.dept !== REV).reduce((a, r) => a + amtB(r), 0);
+  const snapWhen = (iso) => { try { return new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (e) { return String(iso || ''); } };
+  function snapTake() {
+    let local = null;
+    try { local = localStorage.getItem(LOCAL_KEY); const o = JSON.parse(local); if (!o || +o.year !== st.year) local = null; } catch (e) { local = null; }
+    const rows = st.rows.map(snapClean);
+    return { year: st.year, by: (st.allow && st.allow.name) || (st.user && st.user.email) || '', n: rows.filter((r) => live(r) && r.dept !== REV).length, total: snapTotal(rows), req: { rows, status: JSON.parse(JSON.stringify(st.status || {})), config: JSON.parse(JSON.stringify(st.config || {})) }, local };
+  }
+  async function snapSave(name, kind, dept, patch) {
+    if (!st.admin || !window.Snaps || !Snaps.ok || !st.ready) return null;
+    const s = snapTake(); if (patch) patch(s);
+    const o = await Snaps.put(Object.assign(s, { name: String(name || '').slice(0, 40) || '이름 없음', kind: kind || 'named', dept: dept || '' }));
+    if (!$('#snap-modal').hidden) renderSnaps();
+    return o;
+  }
+  /** 복원점과 지금이 다른 줄 수(범위: 부서 하나 또는 전체) */
+  function snapDiff(s, dept) {
+    const inS = (r) => !dept || r.dept === dept;
+    const want = s.req.rows.filter(inS); const wantIds = new Set(want.map((r) => r.id)); const cur = new Map(st.rows.map((r) => [r.id, r]));
+    const del = st.rows.filter((r) => inS(r) && !wantIds.has(r.id)).map((r) => r.id);
+    const put = want.filter((r) => { const c = cur.get(r.id); return !c || rowSig(c) !== rowSig(r); });
+    return { del, put };
+  }
+  async function snapRestore(id, dept, withLocal) {
+    const s = await Snaps.get(id); if (!s || !s.req) { toast('복원점을 찾지 못했어요.'); return; }
+    const before = await snapSave('"' + s.name + '" 되돌리기 직전', 'before', dept);
+    const y = st.year; const { del, put } = snapDiff(s, dept);
+    saving(true);
+    try {
+      for (let i = 0; i < del.length; i += 400) await store.deleteRows(y, del.slice(i, i + 400));
+      if (put.length) await store.putRows(y, put);
+      const was = s.req.status || {};
+      const ds = dept ? [dept] : [...new Set(Object.keys(was).concat(Object.keys(st.status || {})))];
+      for (const d of ds) {
+        const w = Object.assign({}, was[d] || {}); delete w.by; delete w.at; w.state = w.state || 'draft';
+        const c = st.status[d] || {};
+        if (c.state !== w.state || (c.limit == null ? null : c.limit) !== (w.limit == null ? null : w.limit)) await store.setStatus(y, d, w);
+      }
+      if (!dept && s.req.config) await store.saveConfig(y, s.req.config);
+      if (!dept && withLocal && s.local) {
+        if (EMBED) tellParent({ rq: 'snap-local', raw: s.local });
+        else { try { const o = JSON.parse(s.local); o.savedAt = new Date().toISOString(); localStorage.setItem(LOCAL_KEY, JSON.stringify(o)); } catch (e) { /* 무시 */ } }
+      }
+      saving(false);
+      toast('"' + s.name + '"' + (dept ? ' (' + deptName(dept) + ')' : '') + '으로 되돌렸어요. 줄 ' + put.length + '개 고침' + (del.length ? ', ' + del.length + '개 지움' : '') + '.', before ? { label: '되돌리기 취소', fn: () => snapRestore(before.id, dept, withLocal) } : null);
+    } catch (e) { fail(e); }
+    if (!$('#snap-modal').hidden) renderSnaps();
+  }
+  function snapFile(s) {
+    const blob = new Blob([JSON.stringify(Object.assign({ type: 'budget-snap' }, s))], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = '복원점_' + st.year + '_' + String(s.name).replace(/[\\/:*?"<>|\s]+/g, '_') + '_' + String(s.at).slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  async function snapImport(f) {
+    let o = null; try { o = JSON.parse(await f.text()); } catch (e) { o = null; }
+    if (!o || o.type !== 'budget-snap' || !o.req || !Array.isArray(o.req.rows)) { toast('복원점 파일이 아니에요.'); return; }
+    if (+o.year !== st.year) { toast(o.year + '학년도 복원점이에요. 지금은 ' + st.year + '학년도예요.'); return; }
+    delete o.type; delete o.id; o.kind = 'file';
+    await Snaps.put(o); renderSnaps(); toast('"' + o.name + '" 복원점을 불러왔어요.');
+  }
+  let snapOpenId = null;
+  async function renderSnaps() {
+    const L = await Snaps.list(st.year);
+    $('#snap-count').textContent = st.year + '학년도 · ' + L.length + '개';
+    const opts = '<option value="">전체</option>' + expDepts().map((d) => '<option value="' + esc(d.id) + '">' + esc(d.name) + '만</option>').join('');
+    $('#snap-list').innerHTML = L.length ? L.map((x) => '<div class="snap-it' + (x.id === snapOpenId ? ' open' : '') + '" data-id="' + esc(x.id) + '"><div class="snap-main"><b>' + esc(x.name) + '</b>' + (SNAP_KIND[x.kind] ? '<span class="chip sm">' + SNAP_KIND[x.kind] + '</span>' : '') + '<small>' + esc(snapWhen(x.at)) + ' · 줄 ' + (x.n || 0) + ' · ' + won(x.total || 0) + '</small></div>' +
+      '<div class="snap-act"><button class="btn small" data-a="open">되돌리기…</button><button class="btn small ghost" data-a="file" title="파일로 내려받기">파일</button><button class="icon" data-a="del" title="지우기">×</button></div>' +
+      (x.id === snapOpenId ? '<div class="snap-go"><label>범위 <select data-k="dept">' + opts + '</select></label>' + (x.hasLocal ? '<label class="snap-loc"><input type="checkbox" data-k="local" checked> 편성 도우미 작업(세입·학교 정보·일정)도</label>' : '') + '<span class="snap-diff muted small"></span><button class="btn small danger" data-a="go">이 시점으로 되돌리기</button></div>' : '') + '</div>').join('')
+      : '<p class="muted snap-empty">아직 없어요. 이름을 적고 <b>지금 저장</b>을 누르세요.</p>';
+    if (snapOpenId) snapPreview();
+  }
+  async function snapPreview() {
+    const it = $('#snap-list .snap-it.open'); if (!it) return;
+    const dept = $('select[data-k="dept"]', it).value; const loc = $('.snap-loc', it); if (loc) loc.hidden = !!dept;
+    const s = await Snaps.get(it.dataset.id); if (!s) return; const d = snapDiff(s, dept);
+    const el = $('.snap-diff', it); el.textContent = d.put.length + d.del.length ? '지금과 다른 줄 ' + (d.put.length + d.del.length) + '개' : '줄은 지금과 같아요';
+  }
+  function openSnap() {
+    if (!st.admin) { toast('행정실만 쓸 수 있어요.'); return; }
+    if (!window.Snaps || !Snaps.ok) { toast('이 브라우저는 복원점을 저장할 수 없어요.'); return; }
+    const m = $('#snap-modal');
+    if (!m.dataset.bound) {
+      m.dataset.bound = '1';
+      const close = () => { m.hidden = true; snapOpenId = null; if (!document.body.classList.contains('rq-sheet')) tellParent({ rq: 'modal', open: false }); };
+      $('#snap-close').onclick = close;
+      m.addEventListener('click', (e) => { if (e.target === m) close(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !m.hidden) close(); });
+      const saveNow = () => { const n = $('#snap-name').value.trim(); if (!n) { $('#snap-name').focus(); toast('이름을 적어 주세요.'); return; } snapSave(n, 'named').then((o) => { if (o) { $('#snap-name').value = ''; toast('"' + o.name + '" 복원점을 저장했어요.'); } }); };
+      $('#snap-save').onclick = saveNow;
+      $('#snap-name').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) saveNow(); });
+      $('#snap-file').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) snapImport(f); });
+      $('#snap-list').addEventListener('change', (e) => { if (e.target.dataset.k === 'dept') snapPreview(); });
+      $('#snap-list').addEventListener('click', async (e) => {
+        const b = e.target.closest('button[data-a]'); if (!b) return; const id = b.closest('.snap-it').dataset.id;
+        if (b.dataset.a === 'open') { snapOpenId = snapOpenId === id ? null : id; renderSnaps(); }
+        if (b.dataset.a === 'file') { const s = await Snaps.get(id); if (s) snapFile(s); }
+        if (b.dataset.a === 'del') { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = '지울까요?'; b.classList.add('sure'); return; } await Snaps.del(id); renderSnaps(); }
+        if (b.dataset.a === 'go') {
+          const it = b.closest('.snap-it'); const dept = $('select[data-k="dept"]', it).value; const lc = $('input[data-k="local"]', it);
+          if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = (dept ? deptName(dept) + ' 줄을' : '전체를') + ' 정말 되돌릴까요?'; return; }
+          b.disabled = true; snapOpenId = null; await snapRestore(id, dept, !!(lc && lc.checked));
+        }
+      });
+    }
+    m.hidden = false; tellParent({ rq: 'modal', open: true }); renderSnaps(); setTimeout(() => $('#snap-name').focus(), 50);
+  }
   function renderAdmin() {
     const ds = depts();
     const ap = $('#ad-approval'); if (document.activeElement !== ap) ap.value = (st.config && st.config.approval) || '';
@@ -2303,7 +2418,8 @@
       if (e.target.closest('[data-stop]')) return;
       if (!b) { const tr = e.target.closest('tr[data-d]'); if (tr) { e.preventDefault(); go(tr.dataset.d); } return; }
       const d = b.closest('tr').dataset.d;
-      store.setStatus(st.year, d, { state: b.dataset.act === 'confirm' ? 'confirmed' : 'draft' }).then(() => toast(deptName(d) + ': ' + (b.dataset.act === 'confirm' ? '확정했어요. 이제 잠겨요.' : '다시 고칠 수 있게 돌려보냈어요.')), fail);
+      const cf = b.dataset.act === 'confirm';
+      store.setStatus(st.year, d, { state: cf ? 'confirmed' : 'draft' }).then(() => { toast(deptName(d) + ': ' + (cf ? '확정했어요. 이제 잠겨요. 확정본은 복원점에 저장했어요.' : '다시 고칠 수 있게 돌려보냈어요.')); if (cf) snapSave('확정: ' + deptName(d), 'confirm', d, (s) => { s.req.status[d] = Object.assign({}, s.req.status[d], { state: 'confirmed' }); }).catch((e) => console.error(e)); }, fail);
     });
     $('#av-seed').onclick = () => seedFromAdmin(false);
     $('#av-seedbar').addEventListener('click', (e) => { const h = e.target.closest('[data-seed-hide]'); if (h) { st.seedHide = +h.dataset.seedHide; renderSeedBar(); return; } if (e.target.closest('[data-seed]')) seedFromAdmin(false); });
@@ -2334,6 +2450,7 @@
       if (deptRows(id).length) { toast('요구 행이 있는 부서는 지울 수 없어요. 이름을 바꿔 쓰세요.'); return; }
       store.saveConfig(st.year, { depts: depts().filter((d) => d.id !== id) }).catch(fail);
     });
+    $('#ad-snap').onclick = openSnap;
     $('#ad-add-dept').onclick = () => store.saveConfig(st.year, { depts: depts().concat([{ id: 'd' + Date.now().toString(36), name: '새 부서', head: '' }]) }).catch(fail);
     $('#ad-cat-miss').addEventListener('pointerdown', (e) => { const s = e.target.closest('select[data-cm]'); if (s) fillCatSel(s); });
     $('#ad-cat-miss').addEventListener('focusin', (e) => { const s = e.target.closest('select[data-cm]'); if (s) fillCatSel(s); });

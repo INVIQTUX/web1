@@ -42,6 +42,8 @@
       async updateRow(y, id, patch) { const r = yr(y).rows[id]; if (!r) return; Object.assign(r, patch, { updatedBy: me.email, updatedAt: now() }); commit(); },
       async updateRows(y, list) { list.forEach(([id, patch]) => { const r = yr(y).rows[id]; if (r) Object.assign(r, patch, { updatedBy: me.email, updatedAt: now() }); }); commit(); },
       async deleteRows(y, ids) { ids.forEach((id) => delete yr(y).rows[id]); commit(); },
+      // 복원점 되돌리기: 줄을 원래 id 그대로 다시 써요
+      async putRows(y, list) { list.forEach((r) => { const o = Object.assign({}, r, { updatedBy: me.email, updatedAt: now() }); delete o.id; yr(y).rows[r.id] = o; }); commit(); },
       watchStatus(y, cb) { return watch(() => cb(Object.assign({}, yr(y).status))); },
       async setStatus(y, dept, data) { yr(y).status[dept] = Object.assign({}, yr(y).status[dept], data, { by: me.email, at: now() }); commit(); },
       watchChat(y, dept, cb) { return watch(() => cb(yr(y).chat.filter((m) => m.dept === dept))); },
@@ -115,6 +117,14 @@
         for (let i = 0; i < list.length; i += 400) {
           const b = F.writeBatch(fs);
           list.slice(i, i + 400).forEach(([id, patch]) => b.update(F.doc(fs, 'years', String(y), 'rows', id), Object.assign({}, patch, { updatedBy: me(), updatedAt: F.serverTimestamp() })));
+          await b.commit();
+        }
+      },
+      // 복원점 되돌리기(행정실만): 줄을 원래 id 그대로 통째로 다시 써요
+      async putRows(y, list) {
+        for (let i = 0; i < list.length; i += 400) {
+          const b = F.writeBatch(fs);
+          list.slice(i, i + 400).forEach((r) => { const o = Object.assign({}, r, { updatedBy: me(), updatedAt: F.serverTimestamp() }); delete o.id; b.set(F.doc(fs, 'years', String(y), 'rows', r.id), o); });
           await b.commit();
         }
       },
