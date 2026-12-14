@@ -1241,3 +1241,5 @@ body.rq-sheet .rq-body.chat-open .rq-chat { z-index: 90; }
 .mx-wrap .rq-matrix thead th:nth-child(1), .mx-wrap .rq-matrix thead th:nth-child(2) { z-index: 4; }
 .mx-wrap .rq-matrix td:nth-child(1) { min-width: 98px; max-width: 98px; box-sizing: border-box; }
 .mx-wrap .rq-matrix tbody tr:hover td { background: var(--fill); }
+
+.rq-grid td.c-amt .delreq-tag { display: block; font-size: 11px; font-weight: 700; color: #ff5a5f; white-space: nowrap; }
