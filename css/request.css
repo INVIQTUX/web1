@@ -1195,3 +1195,18 @@ body.rq-sheet .rq-body.chat-open .rq-chat { z-index: 90; }
 #trash-list .tr-w { color: var(--text-3); font-size: 12px; text-align: right; }
 #trash-list .tr-btns { display: flex; gap: 8px; margin: 8px 0; }
 #trash-modal header { display: flex; align-items: center; gap: 8px; } #trash-modal header .icon { margin-left: auto; }
+/* 수정 이력 */
+.rq-grid .icon.hist { filter: grayscale(1); opacity: .55; font-size: 12px; }
+.rq-grid .icon.hist:hover { opacity: 1; }
+.hist-pop { max-width: 420px; min-width: 300px; max-height: 360px; }
+.hist-pop .hl { display: flex; flex-direction: column; gap: 2px; padding: 6px 2px; border-bottom: 1px solid var(--line, #eee); font-size: 12.5px; }
+.hist-pop .hl-t { color: var(--text-3, #888); font-size: 11.5px; }
+.log-card { width: min(980px, 96vw); }
+#log-modal header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } #log-modal header .icon { margin-left: auto; }
+.log-filters { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } .log-filters select { font: inherit; font-size: 13px; padding: 3px 6px; border-radius: 8px; border: 1px solid var(--line, #ddd); background: transparent; color: inherit; }
+#log-list .lg-it { padding: 8px 4px; border-bottom: 1px solid var(--line, #eee); font-size: 13px; }
+#log-list .lg-h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#log-list .lg-t { color: var(--text-3, #888); font-variant-numeric: tabular-nums; min-width: 110px; }
+#log-list .lg-r { display: grid; grid-template-columns: minmax(180px, 34%) 1fr; gap: 8px; padding: 3px 0 0 118px; }
+#log-list .lg-w { color: var(--text-2, #555); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip.lg-del, .chip.lg-delreq { background: color-mix(in srgb, #ff5a5f 14%, transparent); }
