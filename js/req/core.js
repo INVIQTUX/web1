@@ -23,6 +23,14 @@
     return m ? parseFloat(m[0]) : null;
   }
 
+  /** 칸에 쓴 식 계산: 6410000/23, 30000*25, 1,200×3 같은 사칙연산. 식이 아니면 null */
+  function calc(v) {
+    if (v == null) return null;
+    const s = String(v).replace(/[,\s원]/g, '').replace(/^=/, '').replace(/[×xX]/g, '*').replace(/÷/g, '/');
+    if (!/[-+*/]/.test(s.replace(/^-/, '')) || !/^[\d.+\-*/()]+$/.test(s)) return null;
+    try { const n = Function('"use strict";return (' + s + ')')(); return typeof n === 'number' && isFinite(n) ? n : null; } catch (e) { return null; }
+  }
+
   /** 행 금액 = 단가×수량×횟수, 에듀파인처럼 1,000원 미만 올림(roundUnit) */
   function amount(row, roundUnit) {
     const p = num(row.price); const q = num(row.qty); const c = num(row.cnt);
@@ -446,7 +454,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { nameSim, parseSubCatalog, fmt, key, num, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
+  const api = { nameSim, parseSubCatalog, fmt, key, num, calc, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
