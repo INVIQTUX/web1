@@ -1472,6 +1472,12 @@
     m.hidden = false; $('#log-list').innerHTML = '<p class="muted small">불러오는 중…</p>';
     if (!logUnsub) logUnsub = store.watchLog(st.year, (L) => { logList = L; renderLog(); }, () => { $('#log-list').innerHTML = '<p class="muted small">이력을 읽지 못했어요. 보안 규칙을 새로 붙였는지 확인해 주세요.</p>'; }, 500);
   }
+  // 편성 도우미 안에서는 요구서가 길게 늘어나 있어요. 창(휴지통·변경 이력 등)이 열리면 바깥에 알려 화면 전체로 띄워요(안 그러면 페이지 한참 아래에 떠요)
+  (function watchModals() {
+    const ms = Array.from(document.querySelectorAll('[id$="-modal"]')); if (!ms.length || !window.MutationObserver) return; let was = null;
+    const sync = () => { const open = ms.some((m) => !m.hidden) || document.body.classList.contains('rq-sheet'); if (open !== was) { was = open; tellParent({ rq: 'modal', open }); } };
+    const ob = new MutationObserver(sync); ms.forEach((m) => ob.observe(m, { attributes: true, attributeFilter: ['hidden'] }));
+  })();
   function histButtons() { const u = $('#dv-undo'); const r = $('#dv-redo'); if (!u) return; u.disabled = !H.undo.length; r.disabled = !H.redo.length; }
   async function travel(from, to, dir) {
     flushAll();

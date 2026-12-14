@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <script>/* 글자 크기: 기본은 보통(1배). 행정실 도구 › 글자 크기에서 원할 때만 키워요(2026-12-11 사용자: 자동 확대는 너무 큼) */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'1',z=+v||1;document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
 <link rel="stylesheet" href="css/style.css?v=57">
-<link rel="stylesheet" href="css/request.css?v=171">
+<link rel="stylesheet" href="css/request.css?v=172">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -135,7 +135,7 @@
           <textarea id="ad-paste-text" rows="6" placeholder="엑셀에서 '이름, 이메일, 부서, 관리자(O)' 열을 복사해 붙여 넣으세요. 부서는 여러 개면 / 로 나눠요."></textarea>
           <div class="actions"><button class="btn primary small" id="ad-paste-ok">명단에 넣기</button><button class="btn ghost small" id="ad-paste-cancel">닫기</button><span class="muted small" id="ad-paste-msg"></span></div>
         </div>
-        <div class="table-wrap flat"><table class="grid rq-matrix" id="ad-allow"></table></div>
+        <div class="mx-wrap"><table class="grid rq-matrix" id="ad-allow"></table></div>
         <form class="rq-add-person" id="ad-add-person"><input id="ad-new-name" placeholder="이름"><input id="ad-new-email" type="email" placeholder="이메일" required><button class="btn small">+ 추가</button></form>
       </div>
       <div class="card" hidden>
@@ -215,11 +215,11 @@
 <script src="js/req/stdformula.js?v=1"></script>
 <script src="js/req/store.js?v=8"></script>
 <script src="js/req/snaps.js?v=1"></script>
-<script src="js/version.js?v=171"></script>
+<script src="js/version.js?v=172"></script>
 <script src="js/combo.js?v=3"></script>
 <script src="data/check-rules.js?v=5"></script>
 <script src="js/won.js?v=1"></script>
 <script src="js/adjeq.js?v=2"></script>
-<script src="js/req/app.js?v=171"></script>
+<script src="js/req/app.js?v=172"></script>
 </body>
 </html>
