@@ -1187,8 +1187,10 @@
       '맞춤형복지비': '교직원 맞춤형복지 포인트'
     };
     const costHelp = (n) => { if (COST_HELP[n]) return COST_HELP[n]; const c = costOpts.find((x) => x.name === n); const d = (c && c.desc) || ''; return d.length > 90 ? d.slice(0, 88) + '…' : d; };
-    const costOpt = (n, cur) => '<option' + (n === cur ? ' selected' : '') + (costHelp(n) ? ' data-help="' + esc(costHelp(n)) + '"' : '') + '>' + esc(n) + '</option>';
-    st.costFull = (cur) => '<option value="">비목 선택</option>' + (freq.length ? '<optgroup label="⭐ 즐겨찾기 · 선생님이 많이 쓰는 비목" data-fav="1">' + freq.map((n) => costOpt(n, cur)).join('') + '</optgroup>' : '') + gOrder.map(([g, list]) => [g, list.filter((n) => !freq.includes(n))]).filter(([, l]) => l.length).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => costOpt(n, cur)).join('') + '</optgroup>').join('') + (cur && !costOpts.some((c) => c.name === cur) ? '<option selected>' + esc(cur) + '</option>' : '');
+    // 업무추진비: 통합교부 사업은 목적사업업무추진비, 학교 자체 사업은 일반업무추진비만 고를 수 있어요(사용자 12-14)
+    const costBlock = (n, al) => (al && n === '일반업무추진비' ? '통합교부 사업은 목적사업업무추진비예요' : !al && n === '목적사업업무추진비' ? '학교 자체 사업은 일반업무추진비예요' : '');
+    const costOpt = (n, cur, al) => { const why = costBlock(n, al); return '<option' + (n === cur ? ' selected' : '') + (why ? ' disabled data-why="' + esc(why) + '"' : '') + (costHelp(n) ? ' data-help="' + esc(costHelp(n)) + '"' : '') + '>' + esc(n) + '</option>'; };
+    st.costFull = (cur, al) => '<option value="">비목 선택</option>' + (freq.length ? '<optgroup label="⭐ 즐겨찾기 · 선생님이 많이 쓰는 비목" data-fav="1">' + freq.map((n) => costOpt(n, cur, al)).join('') + '</optgroup>' : '') + gOrder.map(([g, list]) => [g, list.filter((n) => !freq.includes(n))]).filter(([, l]) => l.length).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => costOpt(n, cur, al)).join('') + '</optgroup>').join('') + (cur && !costOpts.some((c) => c.name === cur) ? '<option selected>' + esc(cur) + '</option>' : '');
     // 담당자: 우리 부서 사람을 먼저, 그 아래 다른 부서 교직원도 고를 수 있어요. 글자를 치면 찾아 줘요(명단에 있는 사람만 고를 수 있음)
     const everyone = allPeople();
     // 바로 윗줄 담당자, 그다음 같은 세부사업 박스에서 이미 맡은 사람을 목록 맨 위에(자주 같은 사람을 고르니까)
@@ -1894,15 +1896,19 @@
     $('#av-stats').innerHTML = gOn ? '' : stats;
     renderPeople(list); renderAllocs();
     const who2 = (ps) => ps.length ? '<span title="' + esc(ps.map((x) => (x.name || '') + ' ' + x.email).join('\n')) + '">' + esc(ps.slice(0, 2).map((x) => x.name || x.email.split('@')[0]).join(', ')) + (ps.length > 2 ? ' 외 ' + (ps.length - 2) : '') + '</span>' : '<a class="pill need" href="#admin" data-stop="1">미지정</a>';
+    // 인건비 부서는 맨 아래로: 인건비 뺀 소계 → 인건비 부서 → 총합계(사용자 12-14)
+    const ownL = list.filter((x) => !isPayDept(x.d.id)); const payL = list.filter((x) => isPayDept(x.d.id)); const ordered = ownL.concat(payL);
+    const sT = ownL.reduce((a, x) => a + x.t, 0); const sP = ownL.reduce((a, x) => a + x.p, 0);
+    const subRow = '<tr class="sub-row"><td colspan="4"><b>소계</b> <small class="muted">인건비 빼고</small></td><td class="num"><b>' + fmt(sT) + '</b></td><td class="num">' + fmt(sP) + '</td><td class="num">' + (sT - sP > 0 ? '+' : '') + fmt(sT - sP) + '</td><td colspan="3"></td></tr>';
     $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th>담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
-      list.concat(depts().filter((d) => false && d.id === REV).map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; })).map((x) => {
+      ordered.concat(depts().filter((d) => false && d.id === REV).map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; })).map((x) => {
         const last = x.rows.map((r) => r.updatedAt || '').sort().slice(-1)[0];
         const lastBy = last ? (x.rows.find((r) => r.updatedAt === last) || {}).updatedBy : '';
         const who = lastBy ? (st.allowList.find((a) => a.email === lastBy) || {}).name || lastBy : '';
         return '<tr data-d="' + x.d.id + '"' + (x.d.id === REV ? ' class="rev-row" title="세입은 위 요구 합계(세출)에 들어가지 않아요"' : '') + '><td>' + (st.admin ? '<span class="dgrip" draggable="true" data-stop title="끌어서 부서 순서 바꾸기. 탭과 검토·총괄도 이 순서를 따라가요">⋮⋮</span>' : '') + '<a href="#' + x.d.id + '" draggable="false"><b>' + esc(x.d.name) + '</b></a>' + (x.d.id === REV ? ' <span class="tag auto">세입</span>' : '') + (st.unread[x.d.id] ? ' <em class="badge" title="안 읽은 대화 ' + st.unread[x.d.id] + '개">💬 ' + st.unread[x.d.id] + '</em>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="who">' + who2(x.people) + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
           '<td><span class="pill ' + STATUS[x.s][1] + '">' + STATUS[x.s][0] + '</span></td><td class="muted small">' + (last ? esc(who) + ' · ' + new Date(last).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</td>' +
           '<td class="' + (x.s === 'draft' ? 'td-empty' : 'actions') + '">' + (x.s === 'submitted' ? '<button class="btn small primary" data-act="confirm">확정</button><button class="btn small ghost" data-act="draft">돌려보내기</button>' : x.s === 'confirmed' ? '<button class="btn small ghost" data-act="draft">확정 취소</button>' : '') + '</td></tr>';
-      }).join('') + '</tbody><tfoot><tr><td colspan="4">합계</td><td class="num"><b>' + fmt(T) + '</b></td><td class="num">' + fmt(P) + '</td><td class="num">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</td><td colspan="3"></td></tr></tfoot>';
+      }).map((h, i) => (i === ownL.length && payL.length && ownL.length ? subRow : '') + h).join('') + '</tbody><tfoot><tr><td colspan="4">' + (payL.length ? '총합계' : '합계') + '</td><td class="num"><b>' + fmt(T) + '</b></td><td class="num">' + fmt(P) + '</td><td class="num">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</td><td colspan="3"></td></tr></tfoot>';
   }
 
   // 편성 도우미 세출 탭에서 부서가 정해진 행을 부서별 요구서의 시작 행으로 넣는다
@@ -2540,7 +2546,7 @@
 
     const grid = $('#dv-grid');
     // 비목 목록은 누를 때 채워요(줄마다 미리 넣으면 줄이 많을 때 화면이 느려져요)
-    ['pointerdown', 'mousedown', 'focusin', 'keydown'].forEach((t) => grid.addEventListener(t, (e) => { const el = e.target; if (el && el.tagName === 'SELECT' && el.dataset.lazy && el.dataset.k === 'cost' && st.costFull) { el.innerHTML = st.costFull(el.value); el.removeAttribute('data-lazy'); } }, true));
+    ['pointerdown', 'mousedown', 'focusin', 'keydown'].forEach((t) => grid.addEventListener(t, (e) => { const el = e.target; if (el && el.tagName === 'SELECT' && el.dataset.lazy && el.dataset.k === 'cost' && st.costFull) { const tr = el.closest('tr[data-id]'); const row = tr && st.rows.find((x) => x.id === tr.dataset.id); el.innerHTML = st.costFull(el.value, !!(row && row.alloc)); el.removeAttribute('data-lazy'); } }, true));
     { const q = $('#dv-q'); const f = $('#dv-find');
       const addWho = (txt) => { const t = String(txt || '').trim(); if (!t) return false; const hit = whoList().filter((p) => !(st.who || []).includes(p.e) && p.n === t); if (hit.length !== 1) return false; st.who = (st.who || []).concat(hit[0].e); st.q = ''; q.value = ''; renderView(); q.focus(); return true; };
       if (q) { q.addEventListener('input', () => { addWho(q.value); });
