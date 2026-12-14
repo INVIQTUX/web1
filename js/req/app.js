@@ -478,7 +478,9 @@
   }
   function catOut(e) { if (!e.target.closest || !e.target.closest('#cat-pop')) closeCatPop(); }
   function closeCatPop() { const p = $('#cat-pop'); if (p) p.remove(); document.removeEventListener('mousedown', catOut, true); }
-  const suggest = (r) => (r && r.dept === REV ? { cost: '', check: false, why: '' } : C.suggestCost(r, guide, prevCosts()));
+  // 학교 규칙(사용자 12-14): 산출내역에 강사비 → 운영수당, 비품구입비 → 비품구입비, 협의회 + 통합교부 → 목적사업업무추진비. 무조건 이 비목
+  const costRule = (r) => { const b = String((r && r.basis) || ''); if (/강사(비|료|수당)/.test(b)) return '운영수당'; if (/비품\s*구입/.test(b)) return '비품구입비'; if (/협의회/.test(b) && rowAllocs(r).length) return '목적사업업무추진비'; return ''; };
+  const suggest = (r) => { if (r && r.dept === REV) return { cost: '', check: false, why: '' }; const k = costRule(r); return k ? { cost: k, check: false, why: '산출내역 규칙' } : C.suggestCost(r, guide, prevCosts()); };
   const ME = 'me'; // 내 담당: 부서와 상관없이 내가 담당자인 줄을 부서 상세와 같은 화면으로 모아 봐요(값만 고침)
   /* 조정자(교감선생님): 행정실이 정한 가용 예산 안에서 맡은 부서의 한도를 나누고, 확정 전까지 줄도 고쳐요 */
   const MID = 'mid';
@@ -1153,7 +1155,8 @@
     // 자주 쓰는 비목을 맨 위에 모아요(올해 요구서 줄 + 작년 예산에서 많이 쓴 순). 인건비 비목은 맨 아래로
     const useCnt = new Map(); const bump = (n, w) => { if (n && costOpts.some((c) => c.name === n)) useCnt.set(n, (useCnt.get(n) || 0) + w); };
     st.rows.forEach((r) => { if (live(r) && r.dept !== REV && !payOf(r)) bump(r.cost, 1); }); prevCosts().forEach((x) => bump(x.cost, 1));
-    const freq = [...useCnt.entries()].filter(([n, c]) => c >= 2 && !/인건비/.test((costOpts.find((x) => x.name === n) || {}).group || '')).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([n]) => n);
+    const PIN = ['교육운영비', '비품구입비', '운영수당'].filter((n) => costOpts.some((c) => c.name === n));
+    const freq = PIN.concat([...useCnt.entries()].filter(([n, c]) => c >= 2 && !/인건비/.test((costOpts.find((x) => x.name === n) || {}).group || '')).sort((x, y) => y[1] - x[1]).map(([n]) => n).filter((n) => !PIN.includes(n))).slice(0, 12);
     const gOrder = Object.entries(groups).sort((x, y) => (/인건비/.test(x[0]) ? 1 : 0) - (/인건비/.test(y[0]) ? 1 : 0));
     st.costFull = (cur) => '<option value="">비목 선택</option>' + (freq.length ? '<optgroup label="자주 쓰는 비목">' + freq.map((n) => '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>' : '') + gOrder.map(([g, list]) => [g, list.filter((n) => !freq.includes(n))]).filter(([, l]) => l.length).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (cur && !costOpts.some((c) => c.name === cur) ? '<option selected>' + esc(cur) + '</option>' : '');
     // 담당자: 우리 부서 사람을 먼저, 그 아래 다른 부서 교직원도 고를 수 있어요. 글자를 치면 찾아 줘요(명단에 있는 사람만 고를 수 있음)
@@ -1477,7 +1480,8 @@
     const patch = Object.assign({}, p);
     ['price', 'qty', 'cnt'].forEach((k) => { if (k in patch) patch[k] = C.num(patch[k]); });
     const m = Object.assign({}, r, patch);
-    if (('s' in p || 'item' in p || 'basis' in p) && r.costAuto !== false) {
+    if ('basis' in p && costRule(m) && costRule(m) !== r.cost) { patch.cost = costRule(m); patch.costCheck = false; patch.costWhy = '산출내역 규칙'; patch.costAuto = true; } // 규칙은 손으로 고른 비목보다 먼저
+    else if (('s' in p || 'item' in p || 'basis' in p) && r.costAuto !== false) {
       const sg = suggest(m);
       patch.cost = sg.cost; patch.costCheck = sg.check; patch.costWhy = sg.why; patch.costAuto = true;
     }
