@@ -1187,8 +1187,8 @@
       '맞춤형복지비': '교직원 맞춤형복지 포인트'
     };
     const costHelp = (n) => { if (COST_HELP[n]) return COST_HELP[n]; const c = costOpts.find((x) => x.name === n); const d = (c && c.desc) || ''; return d.length > 90 ? d.slice(0, 88) + '…' : d; };
-    // 업무추진비: 통합교부 사업은 목적사업업무추진비, 학교 자체 사업은 일반업무추진비만 고를 수 있어요(사용자 12-14)
-    const costBlock = (n, al) => (al && n === '일반업무추진비' ? '통합교부 사업은 목적사업업무추진비예요' : !al && n === '목적사업업무추진비' ? '학교 자체 사업은 일반업무추진비예요' : '');
+    // 업무추진비: 통합교부·목적사업비(추경 예정) 사업은 목적사업업무추진비, 학교 자체 사업은 일반업무추진비만 고를 수 있어요(사용자 12-14)
+    const costBlock = (n, al) => (al && n === '일반업무추진비' ? '통합교부·목적사업은 목적사업업무추진비예요' : !al && n === '목적사업업무추진비' ? '학교 자체 사업은 일반업무추진비예요' : '');
     const costOpt = (n, cur, al) => { const why = costBlock(n, al); return '<option' + (n === cur ? ' selected' : '') + (why ? ' disabled data-why="' + esc(why) + '"' : '') + (costHelp(n) ? ' data-help="' + esc(costHelp(n)) + '"' : '') + '>' + esc(n) + '</option>'; };
     st.costFull = (cur, al) => '<option value="">비목 선택</option>' + (freq.length ? '<optgroup label="⭐ 즐겨찾기 · 선생님이 많이 쓰는 비목" data-fav="1">' + freq.map((n) => costOpt(n, cur, al)).join('') + '</optgroup>' : '') + gOrder.map(([g, list]) => [g, list.filter((n) => !freq.includes(n))]).filter(([, l]) => l.length).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => costOpt(n, cur, al)).join('') + '</optgroup>').join('') + (cur && !costOpts.some((c) => c.name === cur) ? '<option selected>' + esc(cur) + '</option>' : '');
     // 담당자: 우리 부서 사람을 먼저, 그 아래 다른 부서 교직원도 고를 수 있어요. 글자를 치면 찾아 줘요(명단에 있는 사람만 고를 수 있음)
@@ -2546,7 +2546,7 @@
 
     const grid = $('#dv-grid');
     // 비목 목록은 누를 때 채워요(줄마다 미리 넣으면 줄이 많을 때 화면이 느려져요)
-    ['pointerdown', 'mousedown', 'focusin', 'keydown'].forEach((t) => grid.addEventListener(t, (e) => { const el = e.target; if (el && el.tagName === 'SELECT' && el.dataset.lazy && el.dataset.k === 'cost' && st.costFull) { const tr = el.closest('tr[data-id]'); const row = tr && st.rows.find((x) => x.id === tr.dataset.id); el.innerHTML = st.costFull(el.value, !!(row && row.alloc)); el.removeAttribute('data-lazy'); } }, true));
+    ['pointerdown', 'mousedown', 'focusin', 'keydown'].forEach((t) => grid.addEventListener(t, (e) => { const el = e.target; if (el && el.tagName === 'SELECT' && el.dataset.lazy && el.dataset.k === 'cost' && st.costFull) { const tr = el.closest('tr[data-id]'); const row = tr && st.rows.find((x) => x.id === tr.dataset.id); el.innerHTML = st.costFull(el.value, !!(row && (rowAllocs(row).length || deferred(row)))); el.removeAttribute('data-lazy'); } }, true));
     { const q = $('#dv-q'); const f = $('#dv-find');
       const addWho = (txt) => { const t = String(txt || '').trim(); if (!t) return false; const hit = whoList().filter((p) => !(st.who || []).includes(p.e) && p.n === t); if (hit.length !== 1) return false; st.who = (st.who || []).concat(hit[0].e); st.q = ''; q.value = ''; renderView(); q.focus(); return true; };
       if (q) { q.addEventListener('input', () => { addWho(q.value); });
