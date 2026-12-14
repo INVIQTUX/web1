@@ -625,7 +625,11 @@
   const EMBED = params.get('embed') === '1' && window.parent !== window;
   const M = params.get('m') === '1' && !EMBED; // 휴대폰 화면(/web1/m): 부서별 한도·요구서 조정·대화만
   /** 편성 도우미 계산값(이 브라우저에 저장된 것)을 요구서 설정에 올려도 되는 기기인가: 휴대폰에는 편성 도우미 자료가 없거나 옛것이라 올리지 않아요 */
-  const PUB_OK = !M && !(() => { try { return matchMedia('(max-width: 760px)').matches && matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();
+  const PUB_DEV = !M && !(() => { try { return matchMedia('(max-width: 760px)').matches && matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();
+  // 편성 도우미 값(세입·통합교부 등)은 최종관리자(보안 규칙의 관리자 이메일을 이 컴퓨터에서 정한 사람) 컴퓨터에서만 올려요.
+  // 다른 관리자(교감선생님 등) 컴퓨터의 빈 편성 도우미 값이 덮어쓰지 않게
+  const pubMine = () => { if (store.mode !== 'firebase') return true; const o = String(localStorage.getItem(OWNER_KEY) || '').toLowerCase(); return !!(o && st.user && String(st.user.email || '').toLowerCase() === o); };
+  const PUB_OK_ = () => PUB_DEV && pubMine();
   const tellParent = (msg) => { if (EMBED) try { window.parent.postMessage(Object.assign({ rq: '' }, msg), location.origin); } catch (e) { /* 무시 */ } };
   async function start() {
     if (EMBED) {
@@ -686,7 +690,7 @@
     unsubs.push(store.watchConfig(y, (c) => {
       st.config = c;
       if (!c && st.admin) { setTimeout(initConfig, 0); return; }
-      if (st.admin && PUB_OK) { publishPrevCosts(); publishAllocs(); publishDefer(); publishOwnRev(); }
+      if (st.admin && PUB_OK_()) { publishPrevCosts(); publishAllocs(); publishDefer(); publishOwnRev(); }
       refreshSubs();
       // 세입 칸이 없으면 한 번 만들어 둬요
       if (st.admin && c && Array.isArray(c.depts) && !c.depts.some((d) => d.id === REV)) store.saveConfig(y, { depts: c.depts.concat([{ id: REV, name: '세입', head: '' }]) }).catch(() => {});
@@ -2489,7 +2493,7 @@
     $('#av-seed').onclick = () => seedFromAdmin(false);
     $('#av-seedbar').addEventListener('click', (e) => { const h = e.target.closest('[data-seed-hide]'); if (h) { st.seedHide = +h.dataset.seedHide; renderSeedBar(); return; } if (e.target.closest('[data-seed]')) seedFromAdmin(false); });
     // 편성 도우미에서 작년 자료가 바뀌면 안내 막대도 다시
-    window.addEventListener('storage', (e) => { if (e.key === OWNREV_KEY && st.admin && PUB_OK) { publishOwnRev(); renderTabs(); } if (e.key === ADMIN_KEY && st.admin && PUB_OK) { publishDefer(); publishAllocs(); } if (e.key === ADMIN_KEY && st.admin && st.view === 'all') renderSeedBar(); });
+    window.addEventListener('storage', (e) => { if (e.key === OWNREV_KEY && st.admin && PUB_OK_()) { publishOwnRev(); renderTabs(); } if (e.key === ADMIN_KEY && st.admin && PUB_OK_()) { publishDefer(); publishAllocs(); } if (e.key === ADMIN_KEY && st.admin && st.view === 'all') renderSeedBar(); });
     $('#av-people').addEventListener('click', (e) => {
       const b = e.target.closest('[data-pp]'); if (!b) return;
       const t = peopleTable();
