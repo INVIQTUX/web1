@@ -1210,3 +1210,19 @@ body.rq-sheet .rq-body.chat-open .rq-chat { z-index: 90; }
 #log-list .lg-r { display: grid; grid-template-columns: minmax(180px, 34%) 1fr; gap: 8px; padding: 3px 0 0 118px; }
 #log-list .lg-w { color: var(--text-2, #555); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip.lg-del, .chip.lg-delreq { background: color-mix(in srgb, #ff5a5f 14%, transparent); }
+
+/* 세부항목 맨 위 통합교부 한 줄: 정해진 돈 · 적은 돈 · 남은 돈(넘친 돈) */
+.rq-grid tbody.box > tr.al-head > td.c-no { position: relative; }
+.rq-grid tbody.box > tr.al-head > td.c-no::before { content: ''; position: absolute; left: 3px; top: 50%; bottom: -1px; width: 6px; border-left: 2px solid var(--al); border-top: 2px solid var(--al); border-top-left-radius: 7px; pointer-events: none; }
+.rq-grid tr.al-head td { padding-top: 6px; padding-bottom: 4px; border-bottom: 0; }
+.al-h { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 12.5px; padding: 4px 12px; border-radius: 10px; background: var(--fill); color: var(--text-2); }
+.al-h b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.al-h .al-n { font-weight: 700; color: var(--text); }
+.al-h.ok { background: var(--green-soft, rgba(52,199,89,.16)); }
+.al-h.ok .al-d { color: var(--green, #248a3d); font-weight: 700; }
+.al-h.short { background: var(--orange-soft); }
+.al-h.short .al-d, .al-h.short .al-d b { color: var(--orange); }
+.al-h.over { background: rgba(255,59,48,.12); }
+.al-h.over .al-d, .al-h.over .al-d b { color: var(--red, #d70015); }
+.al-h .al-x { font-size: 11.5px; color: var(--text-3); }
+.al-h + .al-h { margin-left: 8px; }
