@@ -625,8 +625,7 @@ body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns
 .rq-grid .box-go { font-size: 12px; color: var(--blue); text-decoration: none; white-space: nowrap; } .rq-grid .box-go:hover { text-decoration: underline; }
 .rq-grid tr.row-locked > td { opacity: .6; }
 .rq-grid .tag.lockt { background: var(--fill); color: var(--text-2); font-style: normal; margin-right: 6px; }
-body.me-view .rq-chat { display: none !important; }
-@media (min-width: 1501px) { body.me-view:not(.rq-sheet) .rq-body.chat-open { grid-template-columns: 200px minmax(0, 1fr); } }
+.chat-dept { margin-left: 6px; font: inherit; font-weight: 700; border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 2px 6px; background: transparent; color: inherit; }
 
 /* v43: 세부항목 > 원가통계비목 묶음(사업관리카드처럼 이름은 한 번만), 세부항목 소계, 작년 산출식 팝업 */
 .rq-grid td.rep textarea, .rq-grid td.rep input, .rq-grid td.rep select { color: transparent; background-image: none; transition: color .12s; }
@@ -1175,3 +1174,11 @@ body.rq-m .rq-main { padding-bottom: calc(120px + env(safe-area-inset-bottom, 0p
 body.rq-m .m-pc { padding-bottom: 24px; }
 .mb-k span { flex-wrap: wrap; column-gap: 7px; row-gap: 0; white-space: nowrap; }
 .mb-k span small { flex-basis: 100%; padding-left: 16px; white-space: nowrap; }
+/* 대화방은 어느 화면 폭에서나 떠 있는 창(옮기고 크기 바꾸기). 표 칸을 밀어내 비율이 깨지지 않게 */
+@media (min-width: 761px) {
+  .rq-body.chat-open { grid-template-columns: 200px minmax(0, 1fr); }
+  .rq-body.chat-open .rq-chat { position: fixed; top: auto; right: 16px; bottom: 16px; width: 320px; height: min(560px, calc(100vh - 220px)); max-height: none; z-index: 60; box-shadow: var(--shadow-lg); resize: both; overflow: hidden; min-width: 260px; min-height: 260px; }
+  .rq-chat header { cursor: move; user-select: none; touch-action: none; }
+}
+@media (min-width: 761px) and (max-width: 1500px) { .rq-body.chat-open { grid-template-columns: 180px minmax(0, 1fr); } }
+body.rq-sheet .rq-body.chat-open .rq-chat { z-index: 90; }
