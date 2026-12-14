@@ -499,6 +499,7 @@
   }
   function gyoShare() {
     const R0 = st.config && st.config.ownRev; if (R0 == null || !+R0) return null;
+    if (!st.admin && !st.allRead) return null; // 모든 부서 줄을 못 받으면 행정실 줄이 빠져 숫자가 틀려요 → 안 보여요
     const x = { rev: +R0, office: 0, gyo: 0, fixed: 0, dept: {} };
     // 통합교부는 배부액대로 편성된다고 보고 교무실 몫과 완전히 따로 셈해요. 배부액과 다른 사업은 따로 알려요(그 부서 화면에서 맞추기)
     st.rows.forEach((r) => { if (!live(r) || r.dept === REV) return; const k = ownKind(r); if (!k) return; const a = amtB(r); const off = isOffice(r.dept);
@@ -546,6 +547,8 @@
   const midCan = (id) => st.mid && myDepts().includes(id) && statusOf(id) !== 'confirmed';
   const editable = (id) => id !== ME && id !== ALLR && id !== MID && (st.admin || statusOf(id) === 'draft' || midCan(id));
   const rowOpen = (r) => st.admin || statusOf(r.dept) === 'draft' || midCan(r.dept);
+  // 줄 내용은 우리 부서 줄이나 내가 맡은 줄만 고쳐요. 담당자 칸은 아직 제출 전인 부서면 누구나 바꿀 수 있어요
+  const rowMine = (r) => st.admin || myDepts().includes(r.dept) || !!(st.user && r.owner === st.user.email);
   function limitNote(id, t) {
     const l = limitOf(id); if (l == null) return '';
     const d = l - t;
@@ -695,7 +698,13 @@
       unsubs.push(store.watchRequests((list) => { st.requests = list.filter((r) => !st.allowList.some((a) => a.email === r.email)); st.reqErr = false; renderTabs(); if (st.view === 'admin') renderAdmin(); }, () => { st.reqErr = true; if (st.view === 'admin') renderAdmin(); }));
       unsubs.push(store.watchAllow((list) => { st.allowList = list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'ko')); publishPeople(); if (st.view === 'admin') renderAdmin(); else renderView(); }));
     } else {
-      // 선생님: 자기 부서만 구독 (규칙이 다른 부서 읽기를 막음)
+      // 선생님: 모든 줄을 받아 봐요(새 보안 규칙). 규칙이 아직 옛것이면 자기 부서·내 줄만 받아요
+      const afterMine = () => {
+        if (st.autoMe) { st.autoMe = false; if (myRows().length > 10) { go(ALLR); return; } }
+        if (!st.view && st.config) route(); else { renderView(); renderTabs(); }
+      };
+      let fell = false;
+      const perDept = () => {
       const rowsBy = {}; let extra = []; const stSub = new Set(st.allow.depts || []);
       const mix = () => { const m = new Map(); [].concat(...Object.values(rowsBy), extra).forEach((r) => m.set(r.id, r)); st.rows = [...m.values()]; };
       (st.allow.depts || []).forEach((d) => {
@@ -706,9 +715,11 @@
       unsubs.push(store.watchMine(y, u.email, (rows) => {
         extra = rows; mix();
         rows.forEach((r) => { if (r.dept && !stSub.has(r.dept)) { stSub.add(r.dept); unsubs.push(store.watchStatus(y, (s) => { Object.assign(st.status, s); renderView(); }, () => {}, r.dept)); } });
-        if (st.autoMe) { st.autoMe = false; if (myRows().length > 10) { go(ALLR); return; } }
-        if (!st.view && st.config) route(); else renderView();
+        afterMine();
       }, () => {}));
+      };
+      unsubs.push(store.watchRows(y, null, (rows) => { st.allRead = true; st.rows = rows; afterMine(); }, () => { if (fell) return; fell = true; st.allRead = false; perDept(); }));
+      unsubs.push(store.watchStatus(y, (s) => { Object.assign(st.status, s); renderView(); renderTabs(); }, () => {}));
     }
   }
 
@@ -764,7 +775,7 @@
     const nMe = myRows().length; tellParent({ rq: 'view', v: st.view, n: st.admin ? st.requests.length : 0 });
     // 첫 줄: 부서 현황 · 전체 보기 · 내 것만 보기(+ 조정 · 관리), 둘째 줄: 부서별 단추
     const me = st.user ? st.user.email : ''; const onRows = st.view === ALLR; const mineOn = onRows && !st.focusIds && (st.who || []).length === 1 && st.who[0] === me;
-    const rowsTab = st.admin || nMe || onRows ? '<button data-v="' + ALLR + '" data-who="all" class="' + (onRows && !mineOn ? 'on' : '') + '">전체 보기</button>' : '';
+    const rowsTab = st.admin || nMe || onRows || st.allRead ? '<button data-v="' + ALLR + '" data-who="all" class="' + (onRows && !mineOn ? 'on' : '') + '"' + (st.admin ? '' : ' title="모든 부서의 줄을 봐요. 내 사업이면 담당자를 나로 바꾸세요"') + '>전체 보기</button>' : '';
     const mineTab = nMe ? '<button data-v="' + ALLR + '" data-who="me" class="' + (mineOn ? 'on' : '') + '" title="내 이름이 붙은 줄만 모아 봐요">내 것만 보기</button>' : '';
     const tail = (st.mid || st.admin ? tab('mid', '조정') : '') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
     const head = (st.admin ? tab('all', '부서 현황') : '') + rowsTab + mineTab + sumBox() + tail;
@@ -1114,7 +1125,7 @@
     $('#dv-fill-own').innerHTML = '담당자 빈 칸 채우기 <em class="badge soft">' + noOwner + '</em>';
     const costOpts = guide.cost.filter((c) => c.pri !== false);
     const groups = {}; costOpts.forEach((c) => { const g = (c.group || '').replace(/^\w+\s*/, ''); (groups[g] = groups[g] || []).push(c.name); });
-    let rowCan = can; // 내 담당에서는 줄마다 그 부서가 열려 있는지로 정해요
+    let rowCan = can; let ownCan = can; // 내 담당에서는 줄마다 그 부서가 열려 있는지로 정해요
     const costSelect = (r) => '<select data-k="cost" data-lazy="1"' + (rowCan ? '' : ' disabled') + '>' + (r.cost ? '<option selected>' + esc(r.cost) + '</option>' : '<option value="">비목 선택</option>') + '</select>';
     st.costFull = (cur) => '<option value="">비목 선택</option>' + Object.entries(groups).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (cur && !costOpts.some((c) => c.name === cur) ? '<option selected>' + esc(cur) + '</option>' : '');
     // 담당자: 우리 부서 사람을 먼저, 그 아래 다른 부서 교직원도 고를 수 있어요. 글자를 치면 찾아 줘요(명단에 있는 사람만 고를 수 있음)
@@ -1126,7 +1137,7 @@
       const top = near.map(known); const people = deptPeople(isMe ? r.dept : id).filter((x) => !near.includes(x.e)); const others = everyone.filter((x) => !near.includes(x.e) && !people.some((y) => y.e === x.e));
       const has = !r.owner || near.includes(r.owner) || people.some((x) => x.e === r.owner) || others.some((x) => x.e === r.owner);
       const opt = (x) => '<option value="' + esc(x.e) + '"' + (x.e === r.owner ? ' selected' : '') + '>' + esc(x.n || x.e.split('@')[0]) + '</option>';
-      return '<select data-k="owner" data-combo="1" class="own' + (r.owner ? '' : ' empty') + (cls ? ' ' + cls : '') + '"' + (can ? '' : ' disabled') + ' title="이 줄을 맡은 사람(에듀파인 사업담당 권한 기준). 이름을 치면 전 교직원 중에서 찾아요"><option value="">담당자 없음</option>' + (top.length ? '<optgroup label="바로 위·이 박스">' + top.map(opt).join('') + '</optgroup>' : '') + (people.length ? (top.length ? '<optgroup label="우리 부서">' + people.map(opt).join('') + '</optgroup>' : people.map(opt).join('')) : '') + (others.length ? '<optgroup label="다른 부서">' + others.map(opt).join('') + '</optgroup>' : '') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
+      return '<select data-k="owner" data-combo="1" class="own' + (r.owner ? '' : ' empty') + (cls ? ' ' + cls : '') + '"' + (ownCan ? '' : ' disabled') + ' title="이 줄을 맡은 사람(에듀파인 사업담당 권한 기준). 이름을 치면 전 교직원 중에서 찾아요"><option value="">담당자 없음</option>' + (top.length ? '<optgroup label="바로 위·이 박스">' + top.map(opt).join('') + '</optgroup>' : '') + (people.length ? (top.length ? '<optgroup label="우리 부서">' + people.map(opt).join('') + '</optgroup>' : people.map(opt).join('')) : '') + (others.length ? '<optgroup label="다른 부서">' + others.map(opt).join('') + '</optgroup>' : '') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
     const colsRow = '<tr class="box-cols"><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요"><button class="g-all" data-fold-all title="소계가 있는 세부항목을 모두 접거나 모두 펴요" aria-label="모두 접기·펴기">▸▾</button></th>' + COLS.map((c, ci) => (ci === 1 ? '<th class="c-cost" title="' + (isRev ? '수익자부담금·보조금및지원금은 어느 세부사업에 쓰는 돈인지 적어요' : '회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요') + '">' + (isRev ? '세부사업' : '원가통계비목') + '</th>' : '') + '<th class="' + c.cls + '" title="' + esc(isRev && c.k === 'item' ? '에듀파인 세입예산관리의 원가통계비목 이름 그대로 (예: 이자수입)' : c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : isRev && c.k === 'item' ? '원가통계비목' : c.h) + '</th>').join('') + '<th class="c-amt" title="' + '단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요' + '">요구금액</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev" title="작년 금액과 올해 요구금액의 차이. 칸에 마우스를 올리면 작년 산출식이 보여요">작년<span class="dh">증감</span></th><th class="c-x"></th></tr>';
     // 칸 폭은 colgroup으로(첫 줄이 세부사업 책갈피라 칸이 합쳐져 있어서)
     const head = '<colgroup><col class="c-no">' + COLS.map((c, ci) => (ci === 1 ? '<col class="c-cost">' : '') + '<col class="' + c.cls + '">').join('') + '<col class="c-amt"><col class="c-own"><col class="c-prev"><col class="c-x"></colgroup><thead>' + colsRow.replace(' class="box-cols"', '') + '</thead>';
@@ -1150,7 +1161,7 @@
     const noteRow = (r) => (r.adjNote ? '<tr class="note-row" data-note="' + r.id + '"><td class="c-no"></td><td colspan="10"><div class="adj-note"><span class="an-k">의견</span><span class="an-t">' + esc(r.adjNote) + '</span><span class="an-by">' + esc(r.adjNoteBy || '') + '</span>' + (noteCan(r) ? '<button class="an-ed" data-act="note">고치기</button>' : '') + '</div></td></tr>' : '');
     const rowHtml = (r, i) => {
       const bad = C.problems(r); const a = amt(r); const diff = a - (+r.prev || 0); const gf = flags[r.id] || { head: true, n: 1 };
-      rowCan = isMe ? rowOpen(r) : can; const isRev = r.dept === REV;
+      rowCan = isMe ? rowMine(r) && rowOpen(r) : can; ownCan = isMe ? rowOpen(r) : can; const isRev = r.dept === REV;
       const cell = (c) => {
         const v = val(r, c.k); const dis = rowCan ? '' : ' disabled';
         const revItem = isRev && c.k === 'item';
@@ -1177,7 +1188,7 @@
           : (isMe ? '<span class="box-dept" title="이 부서의 예산이에요">' + esc(b.deptName) + '</span>' + (rowOpen({ dept: b.dept }) ? '' : '<span class="tag lockt">' + (statusOf(b.dept) === 'confirmed' ? '확정' : '제출됨') + ' 🔒</span>') : '') + '<span class="box-label">' + (isRev || b.dept === REV ? '세입 구분' : '세부사업') + '</span><input class="box-name" data-box-name value="' + esc(b.name) + '" placeholder="' + (isRev ? '에듀파인 탭 이름을 골라요 (예: 일반)' : '세부사업 이름을 고르거나 적어요') + '" list="' + (isRev ? 'dl-revtabs' : 'dl-subs') + '"' + (can ? '' : ' disabled') + '>') +
         '<span class="muted small">' + b.rows.length + '줄</span></div></td><td colspan="3" class="shelf">' + (can ? '<button class="box-plus" data-act="add-item" title="줄을 하나 더해요 (마지막 줄에서 Enter도 돼요)">' + (isRev ? '+ 줄 추가' : '+ 세부항목') + '</button>' + catBtn(b) : '') + '</td>' +
         '<td class="c-amt num"><b>' + fmt(t) + '</b></td>' +
-        '<td class="c-own">' + (isMe ? (b.dept && (isAll || myDepts().includes(b.dept)) ? '<a class="box-go" href="#' + b.dept + '" title="줄 추가·순서 바꾸기는 부서 화면에서 해요">부서 화면 ›</a>' : '') : '<label class="box-own" title="사업담당: 고르면 이 세부사업의 빈 줄(과 예전 사업담당 줄)이 이 사람으로 채워져요">' + ownSelect({ owner: boxOwner(b) }, 'box-owner').replace('data-k="owner"', 'data-box-owner') + '</label>') + '</td>' +
+        '<td class="c-own">' + (isMe ? (b.dept && (st.admin || myDepts().includes(b.dept)) ? '<a class="box-go" href="#' + b.dept + '" title="줄 추가·순서 바꾸기는 부서 화면에서 해요">부서 화면 ›</a>' : '') : '<label class="box-own" title="사업담당: 고르면 이 세부사업의 빈 줄(과 예전 사업담당 줄)이 이 사람으로 채워져요">' + ownSelect({ owner: boxOwner(b) }, 'box-owner').replace('data-k="owner"', 'data-box-owner') + '</label>') + '</td>' +
         '<td class="c-prev num">' + (p0 ? fmt(p0) + diffHtml(t, p0) : '') + '</td><td class="c-x">' + (can && st.admin && !isRev && b.key !== '' && b.rows.length && b.rows.every((q) => q.dept === st.view) ? '<button class="icon send" data-act="send-box" title="이 세부사업을 통째로 다른 부서로 보내기 (' + AN0() + ' 연결도 같이 따라가요)">⇄</button>' : '') + (can ? '<button class="icon" data-act="del-box" title="이 세부사업과 줄을 모두 지우기">×</button>' : '') + '</td></tr>'; };
     const catBtn = (b) => { if (isRev || isMe || b.key === '') return ''; const have = new Set(b.rows.map((r) => C.key(r.item))); const n = catItems(b.name).filter((x) => !have.has(C.key(x))).length; return n ? '<button class="box-plus cat" data-act="cat-items" title="작년 세부사업 목록에 있는데 여기 아직 없는 세부항목을 골라 넣어요">작년 세부항목 ' + n + ' ▾</button>' : ''; };
     // 세부사업 박스 맨 아래 합계 줄(세부항목이 2개 이상일 때만 — 하나면 소계와 같은 숫자라 겹쳐요)
