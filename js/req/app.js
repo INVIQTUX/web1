@@ -1140,6 +1140,9 @@
     const noOwner = rows.filter((r) => !r.owner).length;
     const mineOn2 = isAll ? (st.who || []).length === 1 && st.who[0] === (st.user && st.user.email) : !!st.mine;
     $('#dv-mine').classList.toggle('on', mineOn2);
+    // '내 것만 보기'는 혼자 보는 화면이라 대화방 단추는 보이되 눌리지 않아요
+    { const cb = $('#dv-chat-btn'); const off = isAll && mineOn2; cb.disabled = off; cb.title = off ? '내 것만 보기에서는 대화방을 쓰지 않아요. 부서 화면이나 전체 보기에서 열어요' : '부서원끼리 의견을 나누는 대화방을 열고 닫아요';
+      if (off && $('.rq-body').classList.contains('chat-open')) { $('.rq-body').classList.remove('chat-open'); cb.classList.remove('on'); } }
     $('#dv-mine').innerHTML = (mineOn2 ? '✓ ' : '') + '내 줄만' + (noOwner ? ' <em class="badge soft" title="담당자가 없는 줄">' + noOwner + '</em>' : '');
     $('#dv-fill-own').style.display = noOwner && can && !isMe ? '' : 'none';
     $('#dv-fill-own').innerHTML = '담당자 빈 칸 채우기 <em class="badge soft">' + noOwner + '</em>';
