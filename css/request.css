@@ -747,7 +747,7 @@ td.c-amt small.defer { display: block; margin-top: 1px; font-size: 10.5px; font-
 /* 부서 탭이 많아도 숨는 탭이 없게 줄을 바꿔요. 조정·관리는 늘 오른쪽 끝에 */
 .rq-tabs { flex-wrap: wrap; overflow: visible; row-gap: 2px; }
 .rq-tabs button[data-v="mid"], .rq-tabs button[data-v="admin"] { margin-left: auto; }
-.rq-tabs button[data-v="mid"] + button[data-v="admin"] { margin-left: 0; }
+.rq-tabs button[data-v="mid"] + button[data-v="admin"], .rq-tabs button[data-v="mid"] + .trash-tab, .rq-tabs .trash-tab + button[data-v="admin"] { margin-left: 0; }
 /* 첫 줄은 부서 현황 · 전체 보기 · 내 것만 보기, 부서별 단추는 그 아랫줄에 */
 .rq-tabs .tabs-br { flex-basis: 100%; height: 0; }
 /* 편성 도우미 안에서는 조정·관리 단추가 위쪽 '새 창' 옆에 있어요 */
