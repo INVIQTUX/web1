@@ -51,7 +51,8 @@
         html += '<div class="cb-o' + (it.o.selected ? ' sel' : '') + '" data-i="' + shown.length + '" title="' + esc(t) + '">' + esc(t) + '</div>'; shown.push(it);
       });
       list.innerHTML = html || '<div class="cb-none">찾는 이름이 없어요</div>';
-      cur.shown = shown; var at = q ? 0 : shown.findIndex(function (it) { return it.o.selected; }); mark(shown.length ? Math.max(at, 0) : -1);
+      // 빈 칸이면 바로 위 줄 담당자에 먼저 놓여요
+      cur.shown = shown; var pref = !q && !cur.sel.value && cur.sel.dataset.pref; var at = q ? 0 : shown.findIndex(function (it) { return pref ? it.o.value === pref : it.o.selected; }); mark(shown.length ? Math.max(at, 0) : -1);
     }
     function mark(i) {
       cur.at = i; var els = list.querySelectorAll('.cb-o');
