@@ -682,7 +682,7 @@
     }
     st.admin = !!st.allow.admin; st.mid = !st.admin && !!st.allow.mid;
     show('main');
-    const y = st.year;
+    const y = st.year; loadHist();
     unsubs.push(store.watchConfig(y, (c) => {
       st.config = c;
       if (!c && st.admin) { setTimeout(initConfig, 0); return; }
@@ -1330,15 +1330,19 @@
 
   /* ---------------- 되돌리기·다시 실행 (행 단위) ---------------- */
   const H = { undo: [], redo: [] };
-  function pushHist(op) { H.undo.push(op); if (H.undo.length > 100) H.undo.shift(); H.redo = []; histButtons(); }
+  // 되돌리기 기록은 이 컴퓨터에 남겨 둬요(화면을 나갔다 와도, 새로 고쳐도 되돌릴 수 있게). 사람·학년도마다 따로
+  const histKey = () => 'honam-req-hist-' + st.year + '-' + ((st.user && st.user.email) || '');
+  function saveHist() { const keep = (a) => a.slice(-60); try { localStorage.setItem(histKey(), JSON.stringify({ undo: keep(H.undo), redo: keep(H.redo) })); } catch (e) { try { localStorage.setItem(histKey(), JSON.stringify({ undo: H.undo.slice(-10), redo: [] })); } catch (e2) { /* 자리가 없으면 이번 화면에서만 */ } } }
+  function loadHist() { let o = null; try { o = JSON.parse(localStorage.getItem(histKey())); } catch (e) { o = null; } H.undo = (o && Array.isArray(o.undo)) ? o.undo : []; H.redo = (o && Array.isArray(o.redo)) ? o.redo : []; histButtons(); }
+  function pushHist(op) { op.at = Date.now(); H.undo.push(op); if (H.undo.length > 100) H.undo.shift(); H.redo = []; histButtons(); saveHist(); }
   function histButtons() { const u = $('#dv-undo'); const r = $('#dv-redo'); if (!u) return; u.disabled = !H.undo.length; r.disabled = !H.redo.length; }
   async function travel(from, to, dir) {
     flushAll();
     const op = from.pop(); if (!op) { toast(dir === 'undo' ? '더 되돌릴 내용이 없어요.' : '다시 실행할 내용이 없어요.'); return; }
     try {
       for (const [id, before, after] of op.rows) await store.updateRow(st.year, id, dir === 'undo' ? before : after);
-      to.push(op); histButtons(); toast((dir === 'undo' ? '되돌렸어요: ' : '다시 실행했어요: ') + op.label);
-    } catch (e) { from.push(op); histButtons(); fail(e); }
+      to.push(op); histButtons(); saveHist(); toast((dir === 'undo' ? '되돌렸어요: ' : '다시 실행했어요: ') + op.label);
+    } catch (e) { from.push(op); histButtons(); saveHist(); fail(e); }
   }
   const undoOp = () => travel(H.undo, H.redo, 'undo');
   const redoOp = () => travel(H.redo, H.undo, 'redo');
@@ -1390,9 +1394,15 @@
     }
     if (keys.length) pushHist({ label: sib.length ? '세부항목 이름 바꿈(' + (sib.length + 1) + '줄)' : '입력 고침', rows: [[id, pick(r, keys), pick(Object.assign({}, r, patch), keys)]].concat(sib) });
     if (sib.length) store.updateRows(st.year, sib.map(([x, , a]) => [x, a])).catch(fail);
-    store.updateRow(st.year, id, patch).then(() => saving(false), (e) => { st.pending[id] = Object.assign(p, st.pending[id] || {}); fail(e); });
+    return store.updateRow(st.year, id, patch).then(() => { saving(false); return true; }, (e) => { st.pending[id] = Object.assign(p, st.pending[id] || {}); fail(e); return false; });
   }
-  function flushAll() { Object.keys(st.pending).forEach((id) => { clearTimeout(timers[id]); flush(id); }); }
+  function flushAll() { return Promise.all(Object.keys(st.pending).map((id) => { clearTimeout(timers[id]); return flush(id); })); }
+  /** [저장] 단추: 치는 중인 칸까지 바로 저장하고 결과를 알려요 */
+  async function saveNow() {
+    const a = document.activeElement; if (a && a.closest && a.closest('#dv-grid') && a.blur) a.blur();
+    const n = Object.keys(st.pending).length; saving(true);
+    const ok = (await flushAll()).every((x) => x !== false); if (ok) { saving(false); toast(n ? '저장했어요.' : '모두 저장되어 있어요.'); } else toast('저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+  }
 
   /** 줄 추가. boxKey: 넣을 세부사업 박스(없으면 마지막 박스), afterId: 이 줄 바로 아래에 */
   async function addRows(list, focusK, boxKey, afterId) {
@@ -2416,6 +2426,7 @@
       e.preventDefault(); if (k === 'y' || e.shiftKey) redoOp(); else undoOp();
     });
     $('#dv-submit').onclick = toggleSubmit;
+    $('#dv-save').onclick = saveNow;
     $('#dv-print').onclick = openPrint;
     $('#pv-close').onclick = () => ($('#pv-modal').hidden = true);
     $('#pv-approval').oninput = () => ($('#pv-paper').innerHTML = printHtml(chatId(), $('#pv-approval').value));
