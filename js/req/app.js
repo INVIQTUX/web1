@@ -1560,10 +1560,12 @@
       lo = last.order || 0; const nx = flat[flat.indexOf(last) + 1]; hi = nx ? nx.order || 0 : null;
       if (hi != null && !(hi > lo)) hi = null;
     } else { lo = Math.max(0, ...flat.map((r) => r.order || 0)); hi = null; }
+    // 새 줄 담당자: 바로 위 줄(같은 세부항목이면 그 사람)을 먼저, 없으면 박스에서 많이 맡은 사람
+    const aft = afterId ? st.rows.find((r) => r.id === afterId) : null; const nearOwner = (aft && aft.owner) || '';
     const n = (list || [{}]).length;
     const ordAt = (k) => (hi != null ? lo + ((hi - lo) * (k + 1)) / (n + 1) : lo + 1024 * (k + 1));
     const bf = b ? boxFields(b) : { s: '', g: null };
-    const base = Object.assign({ dept: id, item: '', basis: '', price: null, qty: null, qtyU: '명', cnt: 1, cntU: '회', cost: '', costAuto: true, prev: 0, deleted: false, owner: defaultOwner(id, b) }, bf);
+    const base = Object.assign({ dept: id, item: '', basis: '', price: null, qty: null, qtyU: '명', cnt: 1, cntU: '회', cost: '', costAuto: true, prev: 0, deleted: false, owner: nearOwner || defaultOwner(id, b) }, bf);
     const rows = (list || [{}]).map((o, k) => { const r = Object.assign({}, base, o, { order: ordAt(k) }); if (r.s || r.item || r.basis) { const sg = suggest(r); if (r.costAuto !== false && !o.cost) Object.assign(r, { cost: sg.cost, costCheck: sg.check, costWhy: sg.why }); } return r; });
     try { const ids = await store.addRows(st.year, rows); pushHist({ label: '줄 추가', rows: ids.map((x) => [x, { deleted: true }, { deleted: false }]) }); if (focusK !== false) st.wantFocus = { id: ids[0], k: focusK || 'item' }; renderView(); saving(false); return ids; } catch (e) { fail(e); return []; }
   }
