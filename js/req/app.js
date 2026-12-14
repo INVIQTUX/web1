@@ -1087,7 +1087,7 @@
     const total = rows.reduce((a, r) => a + amtB(r), 0); const prev = rows.reduce((a, r) => a + prevB(r), 0);
     $('#dv-title').textContent = isAll ? '전체 보기' : isMe ? '내 담당' : d.name;
     $('#dv-head').innerHTML = isAll ? (st.focusIds ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · 이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 부서 줄 다 보기</a>' : (qs.length || who.length ? (who.length ? esc(who.map(personName).join(', ')) + ' 담당 ' : '찾은 줄 ') + rows.length + '줄 · 합계는 보이는 줄만 더한 값이에요' : '' + (st.admin ? '모든 부서의' : '내가 볼 수 있는') + ' 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요')) : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, total);
-    $('#dv-status').style.display = isMe ? 'none' : ''; ['dv-mine', 'dv-chat-btn', 'dv-print', 'dv-submit'].forEach((x) => { $('#' + x).style.display = isMe ? 'none' : ''; }); $('#dv-add').style.display = 'none';
+    $('#dv-status').style.display = isMe ? 'none' : ''; ['dv-mine', 'dv-chat-btn', 'dv-print', 'dv-submit'].forEach((x) => { $('#' + x).style.display = isMe && !chatId() ? 'none' : ''; }); $('#dv-add').style.display = 'none';
     $('#dv-status').textContent = STATUS[s][0]; $('#dv-status').className = 'pill ' + STATUS[s][1];
     gyoBar($('#dv-gyo'), isAll ? null : id);
     $('#dv-stats').innerHTML = stat(won(total), '요구액') + stat(won(prev), '작년') + diffStat(rows) + stat(rows.length, '줄');
@@ -1098,9 +1098,11 @@
     $('#dv-rev-up').style.display = isRev && can ? '' : 'none';
     $('#dv-guide').hidden = st.admin || isRev || isMe;
     const ft = $('#view-dept .rq-foot'); if (ft) { if (!ft.dataset.exp) ft.dataset.exp = ft.innerHTML; const h = isRev ? '세입은 에듀파인 <b>세입예산관리</b> 화면과 같은 모양이에요. 박스 = 에듀파인 탭, 줄 = 원가통계비목·산출내역. <b>에듀파인 목록 올리기</b>로 에듀파인에서 내려받은 목록 파일을 올리면 줄이 작년 값으로 채워져요. 바뀐 <b>단가 × 수량 × 횟수</b>만 고치면 금액이 계산되고(에듀파인처럼 1,000원 미만 올림), <b>에듀파인에 옮기기</b>에서 산출식을 줄 순서대로 복사할 수 있어요. 교특전입금은 교육청 교부계획이 에듀파인에 바로 들어오니 적지 않아도 돼요.' : ft.dataset.exp; if (ft.innerHTML !== h) ft.innerHTML = h; }
-    $('#dv-submit').textContent = s === 'draft' ? '제출하기' : s === 'submitted' ? '제출 취소' : '확정됨';
-    $('#dv-submit').disabled = s === 'confirmed' && !st.admin;
-    $('#dv-submit').className = 'btn ' + (s === 'draft' ? 'primary' : '');
+    { const sid = isMe ? chatId() : id; const s2 = sid ? statusOf(sid) : s; const pre = isMe && sid ? deptName(sid) + ' ' : '';
+      $('#dv-submit').textContent = pre + (s2 === 'draft' ? '제출하기' : s2 === 'submitted' ? '제출 취소' : '확정됨');
+      $('#dv-submit').disabled = s2 === 'confirmed' && !st.admin;
+      $('#dv-submit').className = 'btn ' + (s2 === 'draft' ? 'primary' : '');
+      $('#dv-print').textContent = pre ? pre + '인쇄' : '인쇄'; }
     const note = $('#dv-note');
     note.hidden = s === 'draft';
     if (st.mid && !isMe && midCan(id)) $('#dv-submit').style.display = 'none'; // 제출·제출 취소는 부서가 해요
@@ -1119,8 +1121,9 @@
     if (st.mine) for (let i = boxes.length - 1; i >= 0; i--) if (!boxes[i].rows.length) boxes.splice(i, 1);
     const shown = boxes.flatMap((b) => (st.fold.has(b.key) ? [] : b.rows));
     const noOwner = rows.filter((r) => !r.owner).length;
-    $('#dv-mine').classList.toggle('on', !!st.mine);
-    $('#dv-mine').innerHTML = (st.mine ? '✓ ' : '') + '내 줄만' + (noOwner ? ' <em class="badge soft" title="담당자가 없는 줄">' + noOwner + '</em>' : '');
+    const mineOn2 = isAll ? (st.who || []).length === 1 && st.who[0] === (st.user && st.user.email) : !!st.mine;
+    $('#dv-mine').classList.toggle('on', mineOn2);
+    $('#dv-mine').innerHTML = (mineOn2 ? '✓ ' : '') + '내 줄만' + (noOwner ? ' <em class="badge soft" title="담당자가 없는 줄">' + noOwner + '</em>' : '');
     $('#dv-fill-own').style.display = noOwner && can && !isMe ? '' : 'none';
     $('#dv-fill-own').innerHTML = '담당자 빈 칸 채우기 <em class="badge soft">' + noOwner + '</em>';
     const costOpts = guide.cost.filter((c) => c.pri !== false);
@@ -1488,7 +1491,7 @@
   }
 
   async function toggleSubmit() {
-    const id = st.view; const s = statusOf(id);
+    const id = chatId(); if (!id) return; const s = statusOf(id);
     flushAll();
     if (s === 'draft') {
       const rows = deptRows(id);
@@ -1506,9 +1509,16 @@
   /* ---------------- 대화방 ---------------- */
   let chatUnsub = null; const chatUnsubs = {};
   const seenKey = (d) => 'honam-req-seen-' + st.year + '-' + d;
+  // 전체 보기·내 담당에서는 대화방·인쇄·제출이 '내 부서'(여럿이면 고른 부서)를 향해요
+  const multiView = () => st.view === ALLR || st.view === ME;
+  function chatId() {
+    if (!multiView()) return st.view;
+    const ms = myDepts().filter((d) => d !== REV); if (!ms.includes(st.chatDept)) st.chatDept = ms[0] || '';
+    return st.chatDept;
+  }
   function watchChat() {
     if (chatUnsub) { chatUnsub(); chatUnsub = null; }
-    const id = st.view; if (!id || id === 'all' || id === 'admin' || id === 'me' || id === MID) return;
+    const id = chatId(); renderChatDept(); if (!id || id === 'all' || id === 'admin' || id === 'me' || id === MID) return;
     chatUnsub = store.watchChat(st.year, id, (msgs) => { st.chat = msgs; renderChat(); }, fail);
   }
   function watchUnread() {
@@ -1516,7 +1526,7 @@
     myDepts().forEach((d) => {
       chatUnsubs[d] = store.watchChat(st.year, d, (msgs) => {
         const seen = localStorage.getItem(seenKey(d)) || '';
-        st.unread[d] = st.view === d && chatOpen() ? 0 : msgs.filter((m) => String(m.at) > seen && m.by !== st.user.email).length;
+        st.unread[d] = chatId() === d && chatOpen() ? 0 : msgs.filter((m) => String(m.at) > seen && m.by !== st.user.email).length;
         renderTabs(); renderChatBadge(); tellUnread();
         if (st.view === 'all' || document.body.classList.contains('rq-sheet')) renderAll();
       }, () => {});
@@ -1532,17 +1542,24 @@
     }).join('') : '<p class="muted small rq-chat-empty">부서원끼리 의견을 나누는 곳이에요. 어떤 사업에 얼마를 쓸지 먼저 맞춰 보세요.</p>';
     if (atBottom || !box.dataset.init) { box.scrollTop = box.scrollHeight; box.dataset.init = 1; }
     const last = st.chat.slice(-1)[0];
-    if (last && chatOpen()) { localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; }
+    if (last && chatOpen()) { localStorage.setItem(seenKey(chatId()), String(last.at)); st.unread[chatId()] = 0; }
     renderChatBadge(); tellUnread(); renderTabs();
   }
   const chatOpen = () => $('.rq-body').classList.contains('chat-open');
   // 편성 도우미의 '예산요구서' 메뉴에도 안 읽은 대화 수를 보여 줘요
   function tellUnread() { tellParent({ rq: 'unread', n: Object.values(st.unread).reduce((a, n) => a + (n || 0), 0) }); }
-  function renderChatBadge() { const n = st.unread[st.view] || 0; const b = $('#dv-chat-badge'); b.hidden = !n || chatOpen(); b.textContent = n; }
+  function renderChatBadge() { const n = st.unread[chatId()] || 0; const b = $('#dv-chat-badge'); b.hidden = !n || chatOpen(); b.textContent = n; }
   function sendChat() {
     const ta = $('#dv-text'); const t = ta.value.trim(); if (!t) return;
     ta.value = '';
-    store.sendChat(st.year, st.view, t, (st.allow && st.allow.name) || st.user.name || '').catch((e) => { ta.value = t; fail(e); });
+    store.sendChat(st.year, chatId(), t, (st.allow && st.allow.name) || st.user.name || '').catch((e) => { ta.value = t; fail(e); });
+  }
+  /** 대화방 제목: 전체 보기에서 부서가 여럿이면 고르는 칸 */
+  function renderChatDept() {
+    const el = $('#dv-chat-dept'); if (!el) return; const ms = myDepts().filter((d) => d !== REV);
+    const on = multiView() && ms.length > 1; el.hidden = !on;
+    if (on) el.innerHTML = ms.map((d) => '<option value="' + esc(d) + '"' + (d === chatId() ? ' selected' : '') + '>' + esc(deptName(d)) + '</option>').join('');
+    const t = $('#dv-chat-title'); if (t) t.textContent = multiView() && !on && chatId() ? deptName(chatId()) + ' 대화방' : '부서 대화방';
   }
 
   /* ---------------- 인쇄 ---------------- */
@@ -1564,13 +1581,13 @@
   }
   function openPrint() {
     flushAll();
-    const id = st.view; const saved = st.status[id] && st.status[id].approval;
+    const id = chatId(); if (!id) return; const saved = st.status[id] && st.status[id].approval;
     $('#pv-approval').value = saved || (st.config && st.config.approval) || '담당, 부장, 교감, 교장';
     $('#pv-paper').innerHTML = printHtml(id, $('#pv-approval').value);
     $('#pv-modal').hidden = false;
   }
   function doPrint() {
-    const id = st.view; const ap = $('#pv-approval').value;
+    const id = chatId(); const ap = $('#pv-approval').value;
     $('#rq-print').innerHTML = printHtml(id, ap);
     if (editable(id) && ap !== ((st.status[id] || {}).approval || '')) store.setStatus(st.year, id, { state: statusOf(id), approval: ap }).catch(() => {});
     window.print();
@@ -2387,7 +2404,7 @@
     });
     $('#dv-add').onclick = () => addBox();
     $('#dv-fill-own').onclick = () => fillOwners(deptRows(st.view).filter((r) => !r.owner).map((r) => r.id), '');
-    $('#dv-mine').onclick = () => { st.mine = !st.mine; renderView(); if (st.mine && !deptRows(st.view).some((r) => r.owner === st.user.email)) toast('내가 맡은 줄이 아직 없어요. 줄의 담당자 칸에서 내 이름을 고르세요.'); };
+    $('#dv-mine').onclick = () => { if (multiView()) { const me = st.user.email; const only = (st.who || []).length === 1 && st.who[0] === me; st.who = only ? [] : [me]; st.focusIds = null; renderView(); renderTabs(); return; } st.mine = !st.mine; renderView(); if (st.mine && !deptRows(st.view).some((r) => r.owner === st.user.email)) toast('내가 맡은 줄이 아직 없어요. 줄의 담당자 칸에서 내 이름을 고르세요.'); };
     $('#dv-undo').onclick = undoOp; $('#dv-redo').onclick = redoOp;
     document.addEventListener('keydown', (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || $('#view-dept').hidden) return;
@@ -2401,10 +2418,10 @@
     $('#dv-submit').onclick = toggleSubmit;
     $('#dv-print').onclick = openPrint;
     $('#pv-close').onclick = () => ($('#pv-modal').hidden = true);
-    $('#pv-approval').oninput = () => ($('#pv-paper').innerHTML = printHtml(st.view, $('#pv-approval').value));
+    $('#pv-approval').oninput = () => ($('#pv-paper').innerHTML = printHtml(chatId(), $('#pv-approval').value));
     $('#pv-print').onclick = doPrint;
     const CHAT_KEY = 'honam-req-chat-open';
-    const setChat = (open, save) => { $('.rq-body').classList.toggle('chat-open', open); $('#dv-chat-btn').classList.toggle('on', open); $('#dv-chat-btn').setAttribute('aria-pressed', open ? 'true' : 'false'); if (save !== false) localStorage.setItem(CHAT_KEY, open ? '1' : '0'); if (open) { const last = st.chat.slice(-1)[0]; if (last) localStorage.setItem(seenKey(st.view), String(last.at)); st.unread[st.view] = 0; renderTabs(); renderChatBadge(); tellUnread(); if (document.body.classList.contains('rq-sheet')) renderAll(); } };
+    const setChat = (open, save) => { $('.rq-body').classList.toggle('chat-open', open); $('#dv-chat-btn').classList.toggle('on', open); $('#dv-chat-btn').setAttribute('aria-pressed', open ? 'true' : 'false'); if (save !== false) localStorage.setItem(CHAT_KEY, open ? '1' : '0'); if (open) { const last = st.chat.slice(-1)[0]; if (last) localStorage.setItem(seenKey(chatId()), String(last.at)); st.unread[chatId()] = 0; renderTabs(); renderChatBadge(); tellUnread(); if (document.body.classList.contains('rq-sheet')) renderAll(); } };
     // 대화방: 처음 한 번만 열렸다가 버튼 쪽으로 접혀 들어가요(어디 있는지 보이게). 그다음부터는 마지막에 둔 대로
     const INTRO_KEY = 'honam-req-chat-intro';
     let introT = null;
@@ -2435,6 +2452,8 @@
     setChat(localStorage.getItem(CHAT_KEY) === '1', false);
     $('#dv-chat-btn').onclick = () => { clearTimeout(introT); introT = null; setChat(!$('.rq-body').classList.contains('chat-open')); placeChat(); };
     bindChatWindow();
+    $('#dv-chat-dept').onchange = (e) => { st.chatDept = e.target.value; watchChat(); renderChatBadge(); renderView(); };
+    $('#dv-chat-dept').onmousedown = (e) => e.stopPropagation();
     $('#dv-chat-close').onclick = () => { clearTimeout(introT); introT = null; minimizeChat(); };
     $('#dv-send').onsubmit = (e) => { e.preventDefault(); sendChat(); };
     $('#dv-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); } });
