@@ -90,7 +90,8 @@
     if (!o || +o.y !== st.year || !isFinite(+o.v)) return; const v = Math.round(+o.v);
     if ((st.config.ownRev == null ? null : +st.config.ownRev) !== v) store.saveConfig(st.year, { ownRev: v }).catch(() => {});
     // 휴대폰 첫 화면 '학교 전체' 카드용: PC 세입 화면과 같은 세입·세출 합계
-    if (o.rt != null && o.et != null) { const sp = { rt: Math.round(+o.rt), et: Math.round(+o.et) }; const c0 = st.config.sumPc || {}; if (c0.rt !== sp.rt || c0.et !== sp.et) store.saveConfig(st.year, { sumPc: sp }).catch(() => {}); }
+    // 휴대폰·다른 화면용: 직접 넣은 세입(rb)만 올리고, 세출·자동 세입(인건비·수익자부담)은 보는 쪽이 서버 줄로 바로 셈해요
+    if (o.rt != null && o.et != null) { const c0 = st.config.sumPc || {}; const rb = o.rb != null ? Math.round(+o.rb) : null; if (c0.rb !== rb || c0.rt == null) { const L = liveTotals(rb); const sp = { rt: Math.round(L ? L.rt : +o.rt), et: Math.round(L ? L.et : +o.et), rb }; store.saveConfig(st.year, { sumPc: sp }).catch(() => {}); } }
     if (!v) return; const ids = gyoDepts().map((d) => d.id).sort(); const cur = (cap().depts || []).slice().sort();
     if (JSON.stringify(ids) !== JSON.stringify(cur)) store.saveConfig(st.year, { cap: { amount: +cap().amount || 0, depts: ids } }).then(() => syncMid(ids)).catch(() => {});
   }
@@ -549,6 +550,8 @@
   const rowOpen = (r) => st.admin || statusOf(r.dept) === 'draft' || midCan(r.dept);
   // 줄 내용은 우리 부서 줄이나 내가 맡은 줄만 고쳐요. 담당자 칸은 아직 제출 전인 부서면 누구나 바꿀 수 있어요
   const rowMine = (r) => st.admin || myDepts().includes(r.dept) || !!(st.user && r.owner === st.user.email);
+  // 부서 한도는 교감 조정 화면과 같은 기준(학교 자체 운영비 줄)으로 견줘요
+  const limSum = (id) => { const G = gyoShare(); return deptRows(id).filter((r) => !G || ownKind(r) === 'own').reduce((a, r) => a + amtB(r), 0); };
   function limitNote(id, t) {
     const l = limitOf(id); if (l == null) return '';
     const d = l - t;
@@ -765,7 +768,15 @@
   function go(v) { location.hash = v; }
   /** 행정실: 에듀파인 세출예산관리처럼 세입예산 · 세출예산 · 조정대상을 위쪽에 늘 보여요(편성 도우미가 계산한 값) */
   /** 편성 도우미가 계산해 둔 세입·세출·조정대상 계산식(같은 브라우저). 올해 것이 아니면 null */
-  function ownRevSnap() { let o = null; try { o = JSON.parse(localStorage.getItem(OWNREV_KEY)); } catch (e) { o = null; } return o && +o.y === st.year && o.rt != null && o.et != null ? o : null; }
+  function ownRevRaw() { let o = null; try { o = JSON.parse(localStorage.getItem(OWNREV_KEY)); } catch (e) { o = null; } return o && +o.y === st.year && o.rt != null && o.et != null ? o : null; }
+  /** 세입·세출 합계를 서버 줄로 바로 셈해요. 세입 = 직접 넣은 세입(rb) + 인건비·수익자부담 줄(세출과 같은 금액으로 저절로 잡히는 세입) */
+  function liveTotals(rb) {
+    if (rb == null || !(st.admin || st.allRead)) return null;
+    let et = 0, auto = 0; st.rows.forEach((r) => { if (!live(r) || r.dept === REV) return; const a = amtB(r); et += a; const k = ownKind(r); if (k === 'pay' || k === 'fee') auto += a; });
+    return { rt: +rb + auto, et };
+  }
+  // 이 컴퓨터 편성 도우미가 마지막으로 셈한 값. 세입·세출 합계는 서버 줄로 다시 셈해 덮어써요(편성 도우미가 닫혀 있어도 지금 줄 기준)
+  function ownRevSnap() { const o = ownRevRaw(); if (!o) return null; const L = liveTotals(o.rb != null ? o.rb : null); return L ? Object.assign({}, o, L) : o; }
   function sumBox() {
     if (!st.admin || st.view === 'all') return ''; const o = ownRevSnap(); if (!o) return ''; const d = +o.rt - +o.et; // 부서 현황은 아래 큰 문장이 같은 숫자를 보여요
     return '<span class="rq-sum-top" title="세입예산 − 세출예산. 0이 되어야 해요"><span>세입예산</span><b>' + won(o.rt) + '</b><span>세출예산</span><b>' + won(o.et) + '</b><span>조정대상</span><b class="' + (d ? 'bad-text' : 'ok-text') + '">' + wonS(d) + '</b></span>';
@@ -1092,7 +1103,7 @@
     const rows = (isAll ? (st.focusIds ? allRows.filter((r) => st.focusIds.ids.has(r.id)) : allRows).filter((r) => (!who.length || who.includes(r.owner)) && (!qs.length || qHit(r))) : isMe ? myRows() : deptRows(id)).map(merged);
     const total = rows.reduce((a, r) => a + amtB(r), 0); const prev = rows.reduce((a, r) => a + prevB(r), 0);
     $('#dv-title').textContent = isAll ? '전체 보기' : isMe ? '내 담당' : d.name;
-    $('#dv-head').innerHTML = isAll ? (st.focusIds ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · 이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 부서 줄 다 보기</a>' : (qs.length || who.length ? (who.length ? esc(who.map(personName).join(', ')) + ' 담당 ' : '찾은 줄 ') + rows.length + '줄 · 합계는 보이는 줄만 더한 값이에요' : '' + (st.admin ? '모든 부서의' : '내가 볼 수 있는') + ' 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요')) : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, total);
+    $('#dv-head').innerHTML = isAll ? (st.focusIds ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · 이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 부서 줄 다 보기</a>' : (qs.length || who.length ? (who.length ? esc(who.map(personName).join(', ')) + ' 담당 ' : '찾은 줄 ') + rows.length + '줄 · 합계는 보이는 줄만 더한 값이에요' : '' + (st.admin ? '모든 부서의' : '내가 볼 수 있는') + ' 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요')) : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, limSum(id));
     $('#dv-status').style.display = isMe ? 'none' : ''; ['dv-mine', 'dv-chat-btn', 'dv-print', 'dv-submit'].forEach((x) => { $('#' + x).style.display = isMe && !chatId() ? 'none' : ''; }); $('#dv-add').style.display = 'none';
     $('#dv-status').textContent = STATUS[s][0]; $('#dv-status').className = 'pill ' + STATUS[s][1];
     gyoBar($('#dv-gyo'), isAll ? null : id);
@@ -1346,8 +1357,12 @@
     flushAll();
     const op = from.pop(); if (!op) { toast(dir === 'undo' ? '더 되돌릴 내용이 없어요.' : '다시 실행할 내용이 없어요.'); return; }
     try {
-      for (const [id, before, after] of op.rows) await store.updateRow(st.year, id, dir === 'undo' ? before : after);
-      to.push(op); histButtons(); saveHist(); toast((dir === 'undo' ? '되돌렸어요: ' : '다시 실행했어요: ') + op.label);
+      // 그 사이 다른 사람이 같은 칸을 고친 줄은 건너뛰어요(남이 고친 값을 지우지 않게)
+      const same = (x, y) => JSON.stringify(x == null || x === '' ? null : x) === JSON.stringify(y == null || y === '' ? null : y);
+      let skip = 0; const go2 = [];
+      for (const [id, before, after] of op.rows) { const cur = st.rows.find((x) => x.id === id); const want = dir === 'undo' ? after : before; if (cur && Object.keys(want).some((k) => !same(cur[k], want[k]))) { skip++; continue; } go2.push([id, dir === 'undo' ? before : after]); }
+      if (go2.length) await store.updateRows(st.year, go2);
+      to.push(op); histButtons(); saveHist(); toast((dir === 'undo' ? '되돌렸어요: ' : '다시 실행했어요: ') + op.label + (skip ? ' · 그 사이 다른 사람이 고친 ' + skip + '줄은 그대로 뒀어요' : ''));
     } catch (e) { from.push(op); histButtons(); saveHist(); fail(e); }
   }
   const undoOp = () => travel(H.undo, H.redo, 'undo');
@@ -2296,13 +2311,13 @@
     const x = st.admin ? gyoShare() : null;
     const list = expDepts().filter((d) => myDepts().includes(d.id));
     const card = (d) => { const rows = deptRows(d.id); const t = rows.reduce((a, r) => a + amtB(r), 0); const l = limitOf(d.id); const s = statusOf(d.id); const nn = rows.filter((r) => r.adjNote).length; const un = st.unread[d.id] || 0;
-      return '<a class="m-dept" href="#' + d.id + '"><div><b>' + esc(d.name) + '</b><span class="pill ' + s + '">' + (s === 'draft' ? '작성 중' : s === 'submitted' ? '제출' : '확정') + '</span>' + (nn ? '<span class="m-nn">의견 ' + nn + '</span>' : '') + (un ? '<span class="m-un">' + un + '</span>' : '') + '</div><div class="m-amt"><b>' + won(t) + '</b>' + (l != null ? '<small class="' + (t > l ? 'bad' : '') + '">한도 ' + won(l) + '</small>' : '') + '</div></a>'; };
+      return '<a class="m-dept" href="#' + d.id + '"><div><b>' + esc(d.name) + '</b><span class="pill ' + s + '">' + (s === 'draft' ? '작성 중' : s === 'submitted' ? '제출' : '확정') + '</span>' + (nn ? '<span class="m-nn">의견 ' + nn + '</span>' : '') + (un ? '<span class="m-un">' + un + '</span>' : '') + '</div><div class="m-amt"><b>' + won(t) + '</b>' + (l != null ? '<small class="' + (limSum(d.id) > l ? 'bad' : '') + '">한도 ' + won(l) + '</small>' : '') + '</div></a>'; };
     return (st.admin ? mTotal() : '') + (x ? mBar(x) : '') + '<div class="m-h">부서별 요구서</div><div class="m-list">' + (list.length ? list.map(card).join('') : '<p class="muted">담당 부서가 아직 없어요.</p>') + '</div><p class="m-pc"><a href="' + (st.admin ? 'index.html' : 'request.html') + '?pc=1" data-m-pc>PC 화면으로 보기</a></p>';
   }
   /** 행정실: 학교 전체 세입·세출과 차이(조정대상), 인건비 — 요구서에 저장된 줄로 바로 셈해요 */
   function mTotal() {
     const L = st.rows.filter(live); const sp = (st.config && st.config.sumPc) || null;
-    const ex = L.filter((r) => r.dept !== REV); const rev = sp ? +sp.rt : 0; const exp = sp ? +sp.et : ex.reduce((a, r) => a + amtB(r), 0); if (!rev && !exp) return '';
+    const ex = L.filter((r) => r.dept !== REV); const LT = sp ? liveTotals(sp.rb != null ? sp.rb : null) : null; const rev = LT ? LT.rt : sp ? +sp.rt : 0; const exp = LT ? LT.et : sp ? +sp.et : ex.reduce((a, r) => a + amtB(r), 0); if (!rev && !exp) return '';
     const pay = ex.filter((r) => /인건비/.test(deptName(r.dept))).reduce((a, r) => a + amtB(r), 0); const d = rev - exp;
     const line = (lbl, v) => '<div class="mt-l"><span>' + lbl + '</span><b>' + wonW(v) + '</b></div>';
     const say = !rev ? '' : '<div class="m-say ' + (d ? 'bad' : 'ok') + '">' + (d < 0 ? '세출을 <b>' + wonW(-d) + '</b> 줄여야 맞아요' : d > 0 ? '세출을 <b>' + wonW(d) + '</b> 늘려야 맞아요' : '세입과 세출이 <b>딱 맞아요</b>') + '</div>';
@@ -2313,7 +2328,7 @@
   function mDept(id) {
     const rows = deptRows(id); const t = rows.reduce((a, r) => a + amtB(r), 0); const l = limitOf(id); const can = editable(id);
     const un = st.unread[id] || 0;
-    const head = '<div class="m-top"><a class="m-back" href="#home" data-m-home>‹ 부서</a><b>' + esc(deptName(id)) + '</b><span class="m-tot">' + won(t) + (l != null ? '<small class="' + (t > l ? 'bad' : '') + '">/ ' + won(l) + '</small>' : '') + '</span></div>' +
+    const head = '<div class="m-top"><a class="m-back" href="#home" data-m-home>‹ 부서</a><b>' + esc(deptName(id)) + '</b><span class="m-tot">' + won(t) + (l != null ? '<small class="' + (limSum(id) > l ? 'bad' : '') + '">/ ' + won(l) + '</small>' : '') + '</span></div>' +
       '<div class="m-seg"><button data-m-tab="rows" class="' + (st.mTab === 'rows' ? 'on' : '') + '">요구서</button><button data-m-tab="chat" class="' + (st.mTab === 'chat' ? 'on' : '') + '">대화' + (un && st.mTab !== 'chat' ? ' <em>' + un + '</em>' : '') + '</button></div>';
     if (st.mTab === 'chat') {
       const me = st.user.email;

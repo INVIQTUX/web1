@@ -216,7 +216,8 @@
       // 학교 자체 운영비가 어디서 왔나(교육청 표와 같은 말): 학교기본운영비 전출액 − 통합교부 − 법인부담금으로 대신한 몫 + 그 밖의 일반 세입
       const boRow = sum(state.revenue.filter((r) => r.src === 'basicop'), revAmount); const tr = boRow ? boResult().transfer : 0;
       const b = boRow ? { t: tr, a: x.aTot, c: tr - boRow, o: x.R.gen - boRow } : null;
-      const s = JSON.stringify({ y: +state.year, v, rt: revTotal(), et: expTotal(), b, p: adjParts(x).map((q) => ({ k: q.k, v: Math.round(q.v), sub: q.sub || '' })) });
+      const rb = sum(state.revenue.filter((r) => r.src !== 'fund'), revAmount); // 직접 넣은 세입(자동 세입 빼고)
+      const s = JSON.stringify({ y: +state.year, v, rt: revTotal(), et: expTotal(), rb, b, p: adjParts(x).map((q) => ({ k: q.k, v: Math.round(q.v), sub: q.sub || '' })) });
       if (localStorage.getItem('honam-own-rev') !== s) localStorage.setItem('honam-own-rev', s); } catch (e) { /* 무시 */ }
   }
   /** 다른 탭(창)이 더 새로 저장했으면 그 값을 받아들인다. 이 탭의 예전 화면이 새 값을 덮어쓰지 않게 하려는 것 */
