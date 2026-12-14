@@ -10,7 +10,9 @@
     + '.cb-g{padding:6px 10px 2px;font-size:11.5px;color:var(--text-3,#86868b)}'
     + '.cb-o{padding:6px 10px;border-radius:8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
     + '.cb-o.on{background:var(--blue,#0071e3);color:#fff}.cb-o.sel{font-weight:600}.cb-o mark{background:none;color:inherit;text-decoration:underline;font-weight:700}'
-    + '.cb-none{padding:10px;color:var(--text-3,#86868b)}';
+    + '.cb-none{padding:10px;color:var(--text-3,#86868b)}'
+    + '.cb-g.fav{color:var(--text,#1d1d1f);font-weight:700}.cb-o .cb-h{display:block;font-size:11.5px;color:var(--text-3,#86868b);white-space:normal;line-height:1.35;margin-top:1px}.cb-o.on .cb-h{color:rgba(255,255,255,.85)}.cb-o.fav{white-space:normal}'
+    + '.cb-help{margin:0 0 4px;padding:8px 12px;background:var(--card,#fff);color:var(--text-2,#424245);border:1px solid var(--line-2,rgba(0,0,0,.14));border-radius:10px;font-size:12.5px;line-height:1.45;box-shadow:var(--shadow-lg,0 20px 60px rgba(0,0,0,.18))}.cb-help[hidden]{display:none}.cb-help b{color:var(--text,#1d1d1f)}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var norm = function (s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); };
@@ -30,25 +32,26 @@
     var items = [];
     for (var i = 0; i < sel.children.length; i++) {
       var ch = sel.children[i];
-      if (ch.tagName === 'OPTGROUP') { for (var j = 0; j < ch.children.length; j++) items.push({ o: ch.children[j], g: ch.label }); } else if (ch.tagName === 'OPTION') items.push({ o: ch, g: '' });
+      if (ch.tagName === 'OPTGROUP') { for (var j = 0; j < ch.children.length; j++) items.push({ o: ch.children[j], g: ch.label, fav: !!ch.dataset.fav }); } else if (ch.tagName === 'OPTION') items.push({ o: ch, g: '' });
     }
     var r = sel.getBoundingClientRect();
     var pop = document.createElement('div'); pop.className = 'cb-pop';
     var w = Math.max(r.width, 280); var left = Math.min(r.left, window.innerWidth - w - 8);
     pop.style.left = Math.max(4, left) + 'px'; pop.style.width = w + 'px';
-    var up = window.innerHeight - r.bottom < 220 && r.top > 300;
+    var up = window.innerHeight - r.bottom < 360 && r.top > 360;
     if (up) { pop.classList.add('up'); pop.style.bottom = (window.innerHeight - r.bottom) + 'px'; } else pop.style.top = r.top + 'px';
     var selOpt = sel.options[sel.selectedIndex];
-    pop.innerHTML = '<input type="text" autocomplete="off" spellcheck="false" style="height:' + Math.max(r.height, 30) + 'px" placeholder="' + esc(selOpt ? selOpt.textContent : '') + ' — 글자를 치면 찾아요"><div class="cb-list"></div>';
+    pop.innerHTML = '<input type="text" autocomplete="off" spellcheck="false" style="height:' + Math.max(r.height, 30) + 'px" placeholder="' + esc(selOpt ? selOpt.textContent : '') + ' — 글자를 치면 찾아요"><div class="cb-list"></div><div class="cb-help" hidden></div>';
     document.body.appendChild(pop);
-    var inp = pop.firstChild; var list = pop.lastChild;
+    var inp = pop.firstChild; var list = pop.children[1]; var help = pop.lastChild;
     cur = { sel: sel, pop: pop, items: items, shown: [], at: -1 };
     function draw() {
       var q = norm(inp.value); var html = ''; var g0 = null; var shown = [];
       items.forEach(function (it) {
         var t = it.o.textContent; if (q && norm(t).indexOf(q) < 0) return;
-        if (it.g && it.g !== g0) html += '<div class="cb-g">' + esc(it.g) + '</div>'; g0 = it.g;
-        html += '<div class="cb-o' + (it.o.selected ? ' sel' : '') + '" data-i="' + shown.length + '" title="' + esc(t) + '">' + esc(t) + '</div>'; shown.push(it);
+        if (it.g && it.g !== g0) html += '<div class="cb-g' + (it.fav ? ' fav' : '') + '">' + esc(it.g) + '</div>'; g0 = it.g;
+        var h = it.o.dataset.help || ''; // 즐겨찾기 비목은 쉬운 설명을 이름 아래 늘 보여 줘요(휴대폰은 마우스를 올릴 수 없으니까)
+        html += '<div class="cb-o' + (it.o.selected ? ' sel' : '') + (it.fav && h ? ' fav' : '') + '" data-i="' + shown.length + '" title="' + esc(h ? t + ' — ' + h : t) + '">' + esc(t) + (it.fav && h ? '<span class="cb-h">' + esc(h) + '</span>' : '') + '</div>'; shown.push(it);
       });
       list.innerHTML = html || '<div class="cb-none">찾는 이름이 없어요</div>';
       // 빈 칸이면 바로 위 줄 담당자에 먼저 놓여요
@@ -58,7 +61,10 @@
       cur.at = i; var els = list.querySelectorAll('.cb-o');
       for (var k = 0; k < els.length; k++) els[k].classList.toggle('on', k === i);
       if (els[i]) els[i].scrollIntoView({ block: 'nearest' });
+      showHelp(i);
     }
+    // 고른 줄(마우스를 올린 줄)의 도움말을 목록 아래에 보여 줘요
+    function showHelp(i) { var it = cur && cur.shown[i]; var h = it && it.o.dataset.help; help.hidden = !h; if (h) help.innerHTML = '<b>' + esc(it.o.textContent) + '</b> · ' + esc(h); }
     function pick(i) {
       var it = cur.shown[i]; if (!it) return; var s = cur.sel; var changed = !it.o.selected;
       close(true);
@@ -78,7 +84,7 @@
       else if (e.key === 'Tab') { if (inp.value && cur.at >= 0) pick(cur.at); else close(true); } // 원래 칸으로 돌아간 뒤 Tab이 다음 칸으로 넘어가요
     });
     list.addEventListener('mousedown', function (e) { e.preventDefault(); var o = e.target.closest('.cb-o'); if (o) pick(+o.dataset.i); });
-    list.addEventListener('mousemove', function (e) { var o = e.target.closest('.cb-o'); if (o && +o.dataset.i !== cur.at) { cur.at = +o.dataset.i; var els = list.querySelectorAll('.cb-o'); for (var k = 0; k < els.length; k++) els[k].classList.toggle('on', k === cur.at); } });
+    list.addEventListener('mousemove', function (e) { var o = e.target.closest('.cb-o'); if (o && +o.dataset.i !== cur.at) { cur.at = +o.dataset.i; var els = list.querySelectorAll('.cb-o'); for (var k = 0; k < els.length; k++) els[k].classList.toggle('on', k === cur.at); showHelp(cur.at); } });
     if (seed) inp.value = seed;
     draw(); inp.focus({ preventScroll: true });
     setTimeout(function () { if (cur && cur.pop === pop) { document.addEventListener('mousedown', outside, true); window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', onResize); } }, 0);
