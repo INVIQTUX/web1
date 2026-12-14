@@ -494,6 +494,7 @@
   const ME = 'me'; // 내 담당: 부서와 상관없이 내가 담당자인 줄을 부서 상세와 같은 화면으로 모아 봐요(값만 고침)
   /* 조정자(교감선생님): 행정실이 정한 가용 예산 안에서 맡은 부서의 한도를 나누고, 확정 전까지 줄도 고쳐요 */
   const MID = 'mid';
+  const BIZ = 'biz'; // 협의회비(일반업무추진비) 한도 관리: 행정실만
   const ALLR = 'rows'; // 모든 줄(행정실): 모든 부서의 줄을 한 표로 봐요. 내 담당과 같은 화면(값만 고침)
   const cap = () => (st.config && st.config.cap) || { amount: 0, depts: [] };
   /* 세 덩어리: 인건비(행정실(인건비)) · 행정실 · 교무실(그 밖의 모든 부서). 교무실 몫 = 학교 자체 운영비 세입 − 행정실 쪽 자체 운영비 */
@@ -768,11 +769,11 @@
 
   /* ---------------- 탭 ---------------- */
   function route() {
-    let h = (location.hash.match(/^#(d\w+|rev|all|rows|admin|me|mid)$/) || [])[1];
+    let h = (location.hash.match(/^#(d\w+|rev|all|rows|admin|me|mid|biz)$/) || [])[1];
     const mine = myDepts(); const midOk = st.admin || st.mid;
     if (h === 'me') h = ALLR; // '내 담당'은 '전체 보기'(내 이름표)로 합쳤어요
-    let v = h && (h === 'all' || h === 'admin' ? st.admin : h === 'mid' ? midOk : h === ALLR || mine.includes(h)) ? h : st.view; if (v === 'me') v = ALLR;
-    if (!v || (v !== 'all' && v !== 'admin' && v !== ALLR && v !== 'me' && v !== 'mid' && !mine.includes(v))) v = st.admin ? 'all' : st.mid ? 'mid' : mine[0] || (myRows().length ? ALLR : null);
+    let v = h && (h === 'all' || h === 'admin' || h === BIZ ? st.admin : h === 'mid' ? midOk : h === ALLR || mine.includes(h)) ? h : st.view; if (v === 'me') v = ALLR;
+    if (!v || (v !== 'all' && v !== 'admin' && v !== BIZ && v !== ALLR && v !== 'me' && v !== 'mid' && !mine.includes(v))) v = st.admin ? 'all' : st.mid ? 'mid' : mine[0] || (myRows().length ? ALLR : null);
     if (M) v = h && mine.includes(h) && h !== REV ? h : (!st.admin && !st.mid && mine.filter((d) => d !== REV).length === 1 ? mine.filter((d) => d !== REV)[0] : null);
     if (v !== st.view) { st.view = v; st.subFilter = ''; watchChat(); }
     renderView();
@@ -793,6 +794,31 @@
     if (!st.admin || st.view === 'all') return ''; const o = ownRevSnap(); if (!o) return ''; const d = +o.rt - +o.et; // 부서 현황은 아래 큰 문장이 같은 숫자를 보여요
     return '<span class="rq-sum-top" title="세입예산 − 세출예산. 0이 되어야 해요"><span>세입예산</span><b>' + won(o.rt) + '</b><span>세출예산</span><b>' + won(o.et) + '</b><span>조정대상</span><b class="' + (d ? 'bad-text' : 'ok-text') + '">' + wonS(d) + '</b></span>';
   }
+  /* 협의회비: 일반업무추진비 줄 합을 지침 한도(교당 + 교직원 × + 운영위원(정원)·간사 ×)와 견줘요 */
+  function bizLim() {
+    const b = guide && guide.bizLimit; if (!b) return 0;
+    const a = adminState(); const sc = Object.assign({}, window.SCHOOL_DEFAULT || {}, (a && a.school) || {});
+    const com = +(sc.committeeBasis !== 'current' && sc.committeeQuota != null ? sc.committeeQuota : sc.committee) || 0;
+    const sec = b.secretary ? (sc.secretary == null ? 1 : +sc.secretary || 0) : 0;
+    return { lim: b.perSchool + b.perStaff * (+sc.staff || 0) + b.perCommittee * (com + sec), staff: +sc.staff || 0, com, sec, b };
+  }
+  const bizRows = (cost) => st.rows.filter((r) => live(r) && r.dept !== REV && r.cost === cost);
+  const bizOver = () => { const L = bizLim(); return !!(L && L.lim && bizRows('일반업무추진비').reduce((x, r) => x + amtB(r), 0) > L.lim); };
+  function renderBiz() {
+    const L = bizLim(); const rs = bizRows('일반업무추진비'); const ps = bizRows('목적사업업무추진비');
+    const used = rs.reduce((x, r) => x + amtB(r), 0); const left = L ? L.lim - used : 0;
+    $('#bz-sum').innerHTML = L ? '<div class="bz-card"><span>한도</span><b>' + fmt(L.lim) + '</b><small>' + fmt(L.b.perSchool) + ' + 교직원 ' + L.staff + '명 × ' + fmt(L.b.perStaff) + ' + 운영위원 ' + L.com + (L.sec ? '·간사 ' + L.sec : '') + '명 × ' + fmt(L.b.perCommittee) + '</small></div>' +
+      '<div class="bz-card"><span>편성</span><b>' + fmt(used) + '</b><small>일반업무추진비 ' + rs.length + '줄</small></div>' +
+      '<div class="bz-card ' + (left < 0 ? 'over' : 'ok') + '"><span>' + (left < 0 ? '넘침' : '남은 돈') + '</span><b>' + fmt(Math.abs(left)) + '</b><small>' + (L.lim ? Math.round(used / L.lim * 100) : 0) + '% 씀</small></div>' : '';
+    const byDept = depts().map((d) => { const x = rs.filter((r) => r.dept === d.id); return { d, x, a: x.reduce((y, r) => y + amtB(r), 0) }; }).filter((o) => o.x.length).sort((p, q) => q.a - p.a);
+    const line = (r) => '<tr data-bz="' + r.id + '"><td>' + esc(deptName(r.dept)) + '</td><td>' + esc(r.s || '') + '</td><td>' + esc(r.item || '') + '</td><td>' + esc(r.basis || '') + '</td><td class="num"><b>' + fmt(amtB(r)) + '</b></td><td class="muted small">' + esc(personName(r.owner) || '') + '</td></tr>';
+    const order = (a) => a.slice().sort((p, q) => depts().findIndex((d) => d.id === p.dept) - depts().findIndex((d) => d.id === q.dept) || String(p.s).localeCompare(String(q.s)) || amtB(q) - amtB(p));
+    const head = '<thead><tr><th>부서</th><th>세부사업</th><th>세부항목</th><th>산출내역</th><th class="num">금액</th><th>담당자</th></tr></thead>';
+    $('#bz-dept').innerHTML = '<thead><tr><th>부서</th><th class="num">줄 수</th><th class="num">금액</th><th class="num">한도 대비</th></tr></thead><tbody>' + byDept.map((o) => '<tr data-bzd="' + o.d.id + '"><td><b>' + esc(o.d.name) + '</b></td><td class="num">' + o.x.length + '</td><td class="num"><b>' + fmt(o.a) + '</b></td><td class="num muted">' + (L && L.lim ? (o.a / L.lim * 100).toFixed(1) + '%' : '') + '</td></tr>').join('') + '</tbody><tfoot><tr><td>합계</td><td class="num">' + rs.length + '</td><td class="num"><b>' + fmt(used) + '</b></td><td class="num">' + (L && L.lim ? (used / L.lim * 100).toFixed(1) + '%' : '') + '</td></tr></tfoot>';
+    $('#bz-rows').innerHTML = head + '<tbody>' + order(rs).map(line).join('') + '</tbody>';
+    $('#bz-pur').innerHTML = head + '<tbody>' + order(ps).map(line).join('') + '</tbody><tfoot><tr><td colspan="4">합계 · 한도에 안 들어가요</td><td class="num"><b>' + fmt(ps.reduce((x, r) => x + amtB(r), 0)) + '</b></td><td></td></tr></tfoot>';
+    $('#bz-pur-h').textContent = '목적사업업무추진비 ' + ps.length + '줄';
+  }
   function renderTabs() {
     if (!st.config) return;
     const mine = myDepts();
@@ -806,7 +832,7 @@
     const mineTab = nMe ? '<button data-v="' + ALLR + '" data-who="me" class="' + (mineOn ? 'on' : '') + '" title="내 이름이 붙은 줄만 모아 봐요">내 것만 보기</button>' : '';
     const nDel = st.admin ? st.rows.filter((r) => live(r) && r.delReq && r.dept !== REV).length : 0;
     const trashBtn = st.admin ? '<button class="trash-tab" data-trash-tab title="지운 줄 되살리기 · 선생님이 빼 달라는 줄 승인">🗑 휴지통' + (nDel ? '<em class="badge">' + nDel + '</em>' : '') + '</button>' : '';
-    const tail = (st.mid || st.admin ? tab('mid', '조정') : '') + trashBtn + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
+    const tail = (st.mid || st.admin ? tab('mid', '조정') : '') + (st.admin ? tab(BIZ, '협의회비', bizOver() ? '<em class="badge">!</em>' : '') : '') + trashBtn + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
     const head = (st.admin ? tab('all', '부서 현황') : '') + rowsTab + mineTab + sumBox() + tail;
     const deptTabs = mine.slice().sort((x, y) => { const k = (id) => (/^행정실/.test(deptName(id)) ? 2 : isSubjId(id) ? 1 : 0); return k(x) - k(y); }).filter((id) => id !== REV && (!st.mid || id === st.view || !midIds().includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('');
     $('#rq-tabs').innerHTML = head + (head && deptTabs ? '<i class="tabs-br" aria-hidden="true"></i>' : '') + deptTabs;
@@ -815,18 +841,18 @@
     if (!st.config || !st.user) return;
     if (M) { renderM(); return; }
     const v = st.view;
-    const isDept = !!(v && v !== 'all' && v !== 'admin' && v !== MID);
+    const isDept = !!(v && v !== 'all' && v !== 'admin' && v !== MID && v !== BIZ);
     const sheet = isDept && st.admin; // 행정실은 부서 상세를 전체 현황 위의 창으로 봐요
     if (document.body.classList.contains('rq-sheet') !== sheet) { document.body.classList.toggle('rq-sheet', sheet); tellParent({ rq: 'modal', open: sheet }); }
     $('#view-dept').hidden = !isDept;
     $('#view-all').hidden = !(v === 'all' || sheet);
-    $('#view-admin').hidden = v !== 'admin'; $('#view-mid').hidden = v !== MID;
+    $('#view-admin').hidden = v !== 'admin'; $('#view-mid').hidden = v !== MID; $('#view-biz').hidden = v !== BIZ;
     document.body.classList.toggle('me-view', v === ME || v === ALLR);
     $('#view-none').hidden = !!v;
     $('#dv-guide').hidden = st.admin;
     if (st.admin) { trashCount(); if (!$('#trash-modal').hidden) renderTrash(); }
     if (!v) return;
-    if (v === 'all') renderAll(); else if (v === 'admin') renderAdmin(); else if (v === MID) renderMid(); else { if (sheet) renderAll(); renderDept(v); }
+    if (v === 'all') renderAll(); else if (v === BIZ) renderBiz(); else if (v === 'admin') renderAdmin(); else if (v === MID) renderMid(); else { if (sheet) renderAll(); renderDept(v); }
     if (isDept && v !== ME && v !== ALLR && v !== lastView && openChatDefault) openChatDefault();
     lastView = v;
     // 부서마다 창 색을 아주 옅게 다르게(어느 부서 창인지 한눈에)
@@ -2555,6 +2581,11 @@
           else if (e.key === 'Backspace' && !q.value && (st.who || []).length) { st.who = st.who.slice(0, -1); renderView(); q.focus(); } }); }
       if (f) f.addEventListener('click', (e) => { const x = e.target.closest('[data-who-x]'); if (x) { st.who = (st.who || []).filter((y) => y !== x.dataset.whoX); renderView(); } else if (e.target === f || e.target.id === 'dv-chips') q.focus(); }); }
     { let qT = null; const q = $('#dv-q'); if (q) q.addEventListener('input', () => { st.q = q.value; clearTimeout(qT); qT = setTimeout(() => { if (st.view === ALLR) renderView(); }, 200); }); }
+    $('#view-biz').addEventListener('click', (e) => { // 줄·부서를 누르면 전체 보기에서 그 줄만
+      const t = e.target.closest('[data-bz],[data-bzd]'); if (!t) return;
+      const ids = t.dataset.bz ? [t.dataset.bz] : bizRows('일반업무추진비').filter((r) => r.dept === t.dataset.bzd).map((r) => r.id);
+      st.focusIds = { ids: new Set(ids), label: '협의회비' + (t.dataset.bzd ? ' · ' + deptName(t.dataset.bzd) : '') }; if (st.view === ALLR) renderView(); else go(ALLR);
+    });
     $('#dv-head').addEventListener('click', (e) => { if (e.target.closest('[data-focus-clear]')) { e.preventDefault(); st.focusIds = null; renderView(); } });
     grid.addEventListener('input', (e) => {
       const t = e.target; const tr = t.closest('tr[data-id]'); if (!tr || !t.dataset.k || t.dataset.k === 'cost') return;

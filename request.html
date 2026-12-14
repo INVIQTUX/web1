@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <script>/* 글자 크기: 기본은 보통(1배). 행정실 도구 › 글자 크기에서 원할 때만 키워요(2026-12-11 사용자: 자동 확대는 너무 큼) */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'1',z=+v||1;document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
 <link rel="stylesheet" href="css/style.css?v=57">
-<link rel="stylesheet" href="css/request.css?v=178">
+<link rel="stylesheet" href="css/request.css?v=179">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -118,6 +118,17 @@
     <div class="card"><table class="grid rq-sum rq-mid" id="mv-table"></table></div>
   </section>
 
+  <!-- 협의회비 (행정실) -->
+  <section id="view-biz" hidden>
+    <div class="rq-bar"><div class="rq-title"><h2>협의회비</h2></div></div>
+    <div class="bz-sum" id="bz-sum"></div>
+    <div class="card"><table class="grid rq-sum bz-t" id="bz-dept"></table></div>
+    <h3 class="bz-h">일반업무추진비 줄</h3>
+    <div class="card"><table class="grid rq-sum bz-t" id="bz-rows"></table></div>
+    <h3 class="bz-h" id="bz-pur-h"></h3>
+    <div class="card"><table class="grid rq-sum bz-t muted-t" id="bz-pur"></table></div>
+  </section>
+
   <!-- 관리 (행정실) -->
   <section id="view-admin" hidden>
     <div class="rq-bar"><div class="rq-title"><h2>관리</h2></div><div class="actions"><button class="btn small" id="ad-snap" title="지금 상태를 이름 붙여 저장하거나 그 시점으로 되돌려요">복원점</button><button class="btn small" id="ad-log" title="누가 언제 무엇을 바꿨는지 학교 전체를 시간순으로 봐요">변경 이력</button><button class="btn small" id="ad-trash" title="지운 줄과 선생님이 빼 달라는 줄을 보고 되살리거나 빼요">휴지통</button></div></div>
@@ -215,11 +226,11 @@
 <script src="js/req/stdformula.js?v=1"></script>
 <script src="js/req/store.js?v=8"></script>
 <script src="js/req/snaps.js?v=1"></script>
-<script src="js/version.js?v=178"></script>
+<script src="js/version.js?v=179"></script>
 <script src="js/combo.js?v=4"></script>
 <script src="data/check-rules.js?v=5"></script>
 <script src="js/won.js?v=1"></script>
 <script src="js/adjeq.js?v=2"></script>
-<script src="js/req/app.js?v=178"></script>
+<script src="js/req/app.js?v=179"></script>
 </body>
 </html>
