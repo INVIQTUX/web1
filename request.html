@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <script>/* 글자 크기: 기본은 보통(1배). 행정실 도구 › 글자 크기에서 원할 때만 키워요(2026-12-11 사용자: 자동 확대는 너무 큼) */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'1',z=+v||1;document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
 <link rel="stylesheet" href="css/style.css?v=57">
-<link rel="stylesheet" href="css/request.css?v=159">
+<link rel="stylesheet" href="css/request.css?v=161">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -101,6 +101,7 @@
         <button class="btn" id="av-seed" hidden title="작년 예산 자료의 줄을 각 부서 요구서에 미리 넣어요. 선생님들은 바뀐 것만 고치면 돼요.">작년 예산으로 부서별 표 채우기</button>
       </div>
     </div>
+    <div class="rq-note trash-note" id="av-trash-note" hidden></div>
     <div class="gyo-bar" id="av-gyo" hidden></div>
     <div class="rq-seedbar" id="av-seedbar" hidden></div>
     <div class="rq-people" id="av-people"></div>
@@ -119,7 +120,7 @@
 
   <!-- 관리 (행정실) -->
   <section id="view-admin" hidden>
-    <div class="rq-bar"><div class="rq-title"><h2>관리</h2></div><div class="actions"><button class="btn small" id="ad-snap" title="지금 상태를 이름 붙여 저장하거나 그 시점으로 되돌려요">복원점</button></div></div>
+    <div class="rq-bar"><div class="rq-title"><h2>관리</h2></div><div class="actions"><button class="btn small" id="ad-snap" title="지금 상태를 이름 붙여 저장하거나 그 시점으로 되돌려요">복원점</button><button class="btn small" id="ad-trash" title="지운 줄과 선생님이 빼 달라는 줄을 보고 되살리거나 빼요">휴지통</button></div></div>
     <div class="rq-admin">
       <div class="card">
         <div class="card-head"><h3>부서와 부서장</h3><div class="actions"><input type="file" id="ad-duty" accept=".hwpx" hidden><button class="btn small" id="ad-add-dept">+ 부서</button></div></div>
@@ -184,6 +185,12 @@
     <footer><label class="btn ghost snap-file">파일에서 불러오기<input type="file" id="snap-file" accept=".json,application/json" hidden></label><span class="muted small snap-where">이 컴퓨터에 저장돼요. 부서를 확정하면 저절로 저장돼요.</span><button class="btn ghost" id="snap-close">닫기</button></footer>
   </div>
 </div>
+<div class="modal" id="trash-modal" hidden>
+  <div class="modal-card rq-dp-card rq-snap-card">
+    <header><b>휴지통</b> <span class="muted small" id="trash-count"></span><button class="icon" id="trash-close" title="닫기">×</button></header>
+    <div class="rq-dp-body" id="trash-list"></div>
+  </div>
+</div>
 <div id="rq-print"></div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -198,15 +205,15 @@
 <script src="data/school-honam.js?v=16"></script>
 <script src="js/school-profile.js?v=1"></script>
 <script src="data/firebase-config.js?v=3"></script>
-<script src="js/req/core.js?v=15"></script>
+<script src="js/req/core.js?v=16"></script>
 <script src="js/req/stdformula.js?v=1"></script>
 <script src="js/req/store.js?v=7"></script>
 <script src="js/req/snaps.js?v=1"></script>
-<script src="js/version.js?v=159"></script>
+<script src="js/version.js?v=161"></script>
 <script src="js/combo.js?v=1"></script>
 <script src="data/check-rules.js?v=5"></script>
 <script src="js/won.js?v=1"></script>
 <script src="js/adjeq.js?v=2"></script>
-<script src="js/req/app.js?v=159"></script>
+<script src="js/req/app.js?v=161"></script>
 </body>
 </html>

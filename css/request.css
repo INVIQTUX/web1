@@ -1182,3 +1182,16 @@ body.rq-m .m-pc { padding-bottom: 24px; }
 }
 @media (min-width: 761px) and (max-width: 1500px) { .rq-body.chat-open { grid-template-columns: 180px minmax(0, 1fr); } }
 body.rq-sheet .rq-body.chat-open .rq-chat { z-index: 90; }
+/* 선생님이 '빼 주세요' 한 줄 */
+.rq-grid tbody tr.del-req > td { background: color-mix(in srgb, #ff5a5f 7%, transparent); }
+.rq-grid tbody tr.del-req td.c-no { box-shadow: inset 3px 0 0 #ff5a5f; }
+.rq-grid tbody tr.del-req td.c-amt b { text-decoration: line-through; text-decoration-color: #ff5a5f; }
+.icon.del-req.on { color: #ff5a5f; }
+/* 휴지통 */
+#trash-list h6 { margin: 14px 0 6px; font-size: 13px; }
+#trash-list .tr-it { display: grid; grid-template-columns: 22px 110px minmax(0, 1fr) 110px 170px; gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--line, #eee); font-size: 13px; cursor: pointer; }
+#trash-list .tr-d { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#trash-list .tr-a { text-align: right; font-variant-numeric: tabular-nums; }
+#trash-list .tr-w { color: var(--text-3); font-size: 12px; text-align: right; }
+#trash-list .tr-btns { display: flex; gap: 8px; margin: 8px 0; }
+#trash-modal header { display: flex; align-items: center; gap: 8px; } #trash-modal header .icon { margin-left: auto; }
