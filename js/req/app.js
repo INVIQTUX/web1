@@ -1201,7 +1201,7 @@
         '<td class="c-amt num">' + amtCell(r, a) + '</td>' +
         '<td class="c-own">' + ownSelect(r) + '</td>' +
         '<td class="c-prev num">' + prevCell(r, a) + '</td>' +
-        '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button>' + (!isRev ? '<button class="icon send" data-act="send" title="다른 세부사업·다른 부서로 보내기">⇄</button>' : '') + (r.delReq && !st.admin ? '<button class="icon del-req on" data-act="del" title="빼 달라는 요청을 거둬요">↺</button>' : '<button class="icon" data-act="del" title="' + (!st.admin && keepRow(r) ? '행정실에 이 줄을 빼 달라고 해요(작년 예산·' + AN0() + '에 이어진 줄)' : '이 줄 지우기') + '">×</button>') : '') + (noteCan(r) ? '<button class="icon note' + (r.adjNote ? ' on' : '') + '" data-act="note" title="이 줄에 의견 남기기 (선생님 화면에 보여요)">✎</button>' : '') + '</td></tr>';
+        '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button>' + (!isRev ? '<button class="icon send" data-act="send" title="다른 세부사업·다른 부서로 보내기">⇄</button>' : '') + (r.delReq && !st.admin ? '<button class="icon del-req on" data-act="del" title="빼 달라는 요청을 거둬요">↺</button>' : '<button class="icon" data-act="del" title="' + (!st.admin && keepRow(r) ? '행정실에 이 줄을 빼 달라고 해요(작년 예산·' + AN0() + '에 이어진 줄)' : '이 줄 지우기') + '">×</button>') : '') + '<button class="icon hist" data-act="hist" title="이 줄 수정 이력 (언제·누가·무엇을)">🕘</button>' + (noteCan(r) ? '<button class="icon note' + (r.adjNote ? ' on' : '') + '" data-act="note" title="이 줄에 의견 남기기 (선생님 화면에 보여요)">✎</button>' : '') + '</td></tr>';
     };
     const foot = '<tr class="grand"><td></td><td colspan="6">이 화면 전체 합계 <b class="grand-narrow">' + fmt(total) + '원</b></td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td class="c-prev num">' + fmt(prev) + diffHtml(total, prev) + '</td><td></td></tr>';
     const boxHead = (b) => { const t = bSum(b); const p0 = bPrev(b); const f = st.fold.has(b.key);
@@ -1354,7 +1354,82 @@
   const histKey = () => 'honam-req-hist-' + st.year + '-' + ((st.user && st.user.email) || '');
   function saveHist() { const keep = (a) => a.slice(-60); try { localStorage.setItem(histKey(), JSON.stringify({ undo: keep(H.undo), redo: keep(H.redo) })); } catch (e) { try { localStorage.setItem(histKey(), JSON.stringify({ undo: H.undo.slice(-10), redo: [] })); } catch (e2) { /* 자리가 없으면 이번 화면에서만 */ } } }
   function loadHist() { let o = null; try { o = JSON.parse(localStorage.getItem(histKey())); } catch (e) { o = null; } H.undo = (o && Array.isArray(o.undo)) ? o.undo : []; H.redo = (o && Array.isArray(o.redo)) ? o.redo : []; histButtons(); }
-  function pushHist(op) { op.at = Date.now(); H.undo.push(op); if (H.undo.length > 100) H.undo.shift(); H.redo = []; histButtons(); saveHist(); }
+  function pushHist(op) { op.at = Date.now(); H.undo.push(op); if (H.undo.length > 100) H.undo.shift(); H.redo = []; histButtons(); saveHist(); logOp(op.label, op.rows, 'do'); }
+  /* ---------------- 수정 이력(서버에 쌓기만, 아무도 못 지움) ---------------- */
+  const LOG_SKIP = new Set(['order', 'g', 'costAuto', 'costCheck', 'touched', 'updatedBy', 'updatedAt', 'srcId', 'delReqAt', 'adjNoteBy', 'adjNoteAt', 'adjBy', 'prevSet', 'allocX']);
+  const short = (v) => (v == null ? null : typeof v === 'string' ? v.slice(0, 80) : typeof v === 'number' || typeof v === 'boolean' ? v : JSON.stringify(v).slice(0, 80));
+  function logKind(list) {
+    const has = (k) => list.some(([, b, a]) => a && k in a);
+    if (list.some(([, b, a]) => a && a.deleted === false && b && b.deleted === true)) return /추가/.test(String(list.label || '')) ? 'new' : 'restore';
+    if (list.some(([, , a]) => a && a.deleted === true)) return 'del';
+    if (has('delReq')) return 'delreq';
+    if (list.some(([, b, a]) => a && 'dept' in a && b && a.dept !== b.dept)) return 'move';
+    if (has('alloc')) return 'alloc';
+    if (list.every(([, , a]) => a && Object.keys(a).every((k) => k === 'owner'))) return 'owner';
+    if (has('adjNote')) return 'note';
+    return 'edit';
+  }
+  /** 저장이 서버에 반영됐는지 잠깐 뒤 확인하고(거절된 수정은 빼고) 이력을 한 건 남겨요 */
+  function logOp(label, list, how) {
+    if (!st.user || !store.addLog || !list || !list.length) return;
+    const lst = list.slice(0, 300); lst.label = label;
+    setTimeout(() => {
+      const same = (x, y) => JSON.stringify(x == null || x === '' ? null : x) === JSON.stringify(y == null || y === '' ? null : y);
+      const rows = [];
+      lst.forEach(([id, b, a]) => {
+        const want = how === 'undo' ? b : a; const was = how === 'undo' ? a : b; const cur = st.rows.find((x) => x.id === id); if (!cur || !want) return;
+        if (Object.keys(want).some((k) => !LOG_SKIP.has(k) && !same(cur[k], want[k]))) return; // 반영 안 된 줄
+        const ch = Object.keys(want).filter((k) => !LOG_SKIP.has(k) && !same((was || {})[k], want[k])).map((k) => ({ k, b: short((was || {})[k]), a: short(want[k]) })); // 파이어베이스는 배열 안 배열을 못 받아요
+        if (!ch.length) return;
+        rows.push({ id, dept: cur.dept || '', s: short(cur.s || ''), item: short(cur.item || ''), basis: short(cur.basis || ''), a: amt(cur), ch });
+      });
+      if (!rows.length) return;
+      const kind = how === 'do' ? logKind(lst) : 'undo';
+      store.addLog(st.year, { name: askName(), label: (how === 'undo' ? '되돌리기: ' : how === 'redo' ? '다시 실행: ' : '') + String(label || '').slice(0, 60), kind, how, ids: rows.map((r) => r.id), depts: [...new Set(rows.map((r) => r.dept))], rows }).catch(() => {});
+    }, 2500);
+  }
+  const LOG_KIND = { new: '새 줄', edit: '고침', del: '지움', restore: '되살림', delreq: '빼 주세요', move: '부서·사업 옮김', owner: '담당자', alloc: '통합교부 연결', note: '의견', undo: '되돌리기' };
+  const LOG_FIELD = { price: '단가', qty: '수량', qtyU: '수량 단위', cnt: '횟수', cntU: '횟수 단위', item: '세부항목', basis: '산출내역', s: '세부사업', cost: '원가통계비목', owner: '담당자', dept: '부서', deleted: '지움', delReq: '빼 주세요', alloc: '통합교부', adjNote: '의견', prev: '작년', sub: '구분' };
+  function logVal(k, v) {
+    if (v == null || v === '') return k === 'owner' ? '없음' : '빈 칸';
+    if (k === 'owner') return personName(v) || v; if (k === 'dept') return deptName(v);
+    if (k === 'deleted') return v ? '지움' : '살아 있음'; if (k === 'delReq') return v ? '요청(' + v + ')' : '취소';
+    if (['price', 'qty', 'cnt', 'prev'].includes(k) && !isNaN(+v)) return fmt(+v);
+    return String(v);
+  }
+  const logCh = (ch) => ch.map((c) => [c.k, c.b, c.a]).map(([k, b, a]) => (k === 'deleted' ? (a ? '줄 지움' : '줄 되살림') : k === 'delReq' ? (a ? '빼 달라고 함' : '빼 주세요 취소') : '<b>' + esc(LOG_FIELD[k] || k) + '</b> ' + esc(logVal(k, b)) + ' → ' + esc(logVal(k, a)))).join(', ');
+  const logWhen = (v) => { const t = new Date(v); return isNaN(t) ? '' : t.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  async function openRowHist(btn, id) {
+    closeCatPop();
+    const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop hist-pop'; pop.innerHTML = '<p class="muted small">이력을 불러오는 중…</p>';
+    document.body.appendChild(pop);
+    const place = () => { const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px'; };
+    place(); setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
+    let L = []; try { L = await store.rowLog(st.year, id); } catch (e) { pop.innerHTML = '<p class="muted small">이력을 읽지 못했어요. 보안 규칙을 새로 붙였는지 확인해 주세요.</p>'; place(); return; }
+    const r0 = st.rows.find((x) => x.id === id) || {};
+    pop.innerHTML = '<p><b>이 줄 수정 이력</b> <span class="muted small">' + esc(r0.item || r0.s || '') + '</span></p>' + (L.length ? L.map((x) => { const rr = (x.rows || []).find((q) => q.id === id) || { ch: [] }; return '<div class="hl"><span class="hl-t">' + esc(logWhen(x.at)) + ' · ' + esc(x.name || personName(x.by) || x.by || '') + '</span><span class="hl-c">' + (x.how !== 'do' ? '<em>' + esc(LOG_KIND[x.kind] || '') + '</em> ' : '') + logCh(rr.ch || []) + '</span></div>'; }).join('') : '<p class="muted small">아직 기록이 없어요. 기록은 12월 14일 오후부터 쌓여요.</p>');
+    place();
+  }
+  /* 행정실 '변경 이력' 화면 */
+  let logUnsub = null; let logList = []; const logF = { dept: '', who: '', kind: '' };
+  function renderLog() {
+    const L = logList.filter((x) => (!logF.dept || (x.depts || []).includes(logF.dept)) && (!logF.who || x.by === logF.who) && (!logF.kind || x.kind === logF.kind));
+    const whos = [...new Map(logList.map((x) => [x.by, x.name || personName(x.by) || x.by])).entries()];
+    const sel = (k, opts, all) => '<select data-lf="' + k + '"><option value="">' + all + '</option>' + opts.map(([v, t]) => '<option value="' + esc(v) + '"' + (logF[k] === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
+    $('#log-filters').innerHTML = sel('dept', expDepts().map((d) => [d.id, d.name]), '모든 부서') + sel('who', whos, '모든 사람') + sel('kind', Object.entries(LOG_KIND), '모든 종류') + '<span class="muted small">' + L.length + '건' + (logList.length >= 500 ? ' (최근 500건)' : '') + '</span>';
+    $('#log-list').innerHTML = L.length ? L.map((x) => { const rs = x.rows || []; return '<div class="lg-it"><div class="lg-h"><span class="lg-t">' + esc(logWhen(x.at)) + '</span><b>' + esc(x.name || personName(x.by) || x.by || '') + '</b><span class="chip sm lg-' + esc(x.kind || '') + '">' + esc(LOG_KIND[x.kind] || x.kind || '') + '</span><span class="muted small">' + esc(x.label || '') + (rs.length > 1 ? ' · ' + rs.length + '줄' : '') + '</span></div>' +
+      rs.slice(0, 4).map((r) => '<div class="lg-r"><span class="lg-w">' + esc(deptName(r.dept)) + ' › ' + esc(r.s || '') + ' › ' + esc(r.item || '') + '</span><span>' + logCh(r.ch || []) + '</span></div>').join('') + (rs.length > 4 ? '<div class="lg-r muted small">외 ' + (rs.length - 4) + '줄</div>' : '') + '</div>'; }).join('') : '<p class="muted small">아직 기록이 없어요. 기록은 12월 14일 오후부터 쌓여요.</p>';
+  }
+  function openLog() {
+    if (!st.admin) return; const m = $('#log-modal');
+    if (!m.dataset.bound) {
+      m.dataset.bound = '1';
+      $('#log-close').onclick = () => { m.hidden = true; if (logUnsub) { logUnsub(); logUnsub = null; } };
+      m.addEventListener('change', (e) => { const f = e.target.closest('[data-lf]'); if (f) { logF[f.dataset.lf] = f.value; renderLog(); } });
+    }
+    m.hidden = false; $('#log-list').innerHTML = '<p class="muted small">불러오는 중…</p>';
+    if (!logUnsub) logUnsub = store.watchLog(st.year, (L) => { logList = L; renderLog(); }, () => { $('#log-list').innerHTML = '<p class="muted small">이력을 읽지 못했어요. 보안 규칙을 새로 붙였는지 확인해 주세요.</p>'; }, 500);
+  }
   function histButtons() { const u = $('#dv-undo'); const r = $('#dv-redo'); if (!u) return; u.disabled = !H.undo.length; r.disabled = !H.redo.length; }
   async function travel(from, to, dir) {
     flushAll();
@@ -1364,7 +1439,7 @@
       const same = (x, y) => JSON.stringify(x == null || x === '' ? null : x) === JSON.stringify(y == null || y === '' ? null : y);
       let skip = 0; const go2 = [];
       for (const [id, before, after] of op.rows) { const cur = st.rows.find((x) => x.id === id); const want = dir === 'undo' ? after : before; if (cur && Object.keys(want).some((k) => !same(cur[k], want[k]))) { skip++; continue; } go2.push([id, dir === 'undo' ? before : after]); }
-      if (go2.length) await store.updateRows(st.year, go2);
+      if (go2.length) { await store.updateRows(st.year, go2); const keep = new Set(go2.map((g) => g[0])); logOp(op.label, op.rows.filter((x) => keep.has(x[0])), dir); }
       to.push(op); histButtons(); saveHist(); toast((dir === 'undo' ? '되돌렸어요: ' : '다시 실행했어요: ') + op.label + (skip ? ' · 그 사이 다른 사람이 고친 ' + skip + '줄은 그대로 뒀어요' : ''));
     } catch (e) { from.push(op); histButtons(); saveHist(); fail(e); }
   }
@@ -2469,6 +2544,7 @@
       }
       if (act === 'note') { const tr = b.closest('tr'); openNotePop(b, tr.dataset.id || tr.dataset.note); return; }
       if (act === 'del') delRow(b.closest('tr').dataset.id);
+      else if (act === 'hist') openRowHist(b, b.closest('tr').dataset.id);
       else if (act === 'send') openSendPop(b, b.closest('tr').dataset.id);
       else if (act === 'send-box') openSendBoxPop(b, key);
       else if (act === 'add-below') { const tr = b.closest('tr'); flush(tr.dataset.id); const src = st.rows.find((x) => x.id === tr.dataset.id) || {}; const same = src.item && src.dept !== REV; addRows([same ? Object.assign({ item: src.item, cost: src.cost || '', costCheck: !!src.costCheck, costWhy: src.costWhy || '' }, src.alloc ? { alloc: src.alloc, allocX: Array.isArray(src.allocX) ? src.allocX : [] } : {}) : {}], same ? 'basis' : 'item', key, tr.dataset.id); }
@@ -2598,7 +2674,7 @@
       if (deptRows(id).length) { toast('요구 행이 있는 부서는 지울 수 없어요. 이름을 바꿔 쓰세요.'); return; }
       store.saveConfig(st.year, { depts: depts().filter((d) => d.id !== id) }).catch(fail);
     });
-    $('#ad-snap').onclick = openSnap;
+    $('#ad-snap').onclick = openSnap; $('#ad-log').onclick = openLog;
     $('#ad-trash').onclick = openTrash; $('#av-trash-note').onclick = (e) => { if (e.target.closest('[data-trash-open]')) openTrash(); };
     $('#ad-add-dept').onclick = () => store.saveConfig(st.year, { depts: depts().concat([{ id: 'd' + Date.now().toString(36), name: '새 부서', head: '' }]) }).catch(fail);
     $('#ad-cat-miss').addEventListener('pointerdown', (e) => { const s = e.target.closest('select[data-cm]'); if (s) fillCatSel(s); });
