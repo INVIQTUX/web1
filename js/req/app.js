@@ -1093,7 +1093,7 @@
     const at = new Date().toISOString(); let nReq = 0;
     const changes = b.rows.map((r) => (!st.admin && keepRow(r) ? (nReq++, [r.id, { delReq: r.delReq || null, delReqAt: r.delReqAt || null }, { delReq: askName(), delReqAt: at }]) : [r.id, { deleted: false }, { deleted: true }]));
     pushHist({ label: '세부사업 지움', rows: changes });
-    try { await store.updateRows(st.year, changes.map(([x, , p2]) => [x, p2])); toast(nReq ? (b.name || '이 세부사업') + ': ' + (b.rows.length - nReq ? (b.rows.length - nReq) + '줄은 지우고, ' : '') + '작년 예산·' + AN0() + '에 이어진 ' + nReq + '줄은 행정실에 "빼 주세요"를 보냈어요.' : (b.name || '이 세부사업') + '의 줄 ' + b.rows.length + '개를 지웠어요.', { label: '되돌리기', fn: undoOp }); } catch (e) { fail(e); }
+    try { await store.updateRows(st.year, changes.map(([x, , p2]) => [x, p2])); toast(nReq ? (b.name || '이 세부사업') + ': ' + (b.rows.length - nReq ? (b.rows.length - nReq) + '줄은 지우고, ' : '') + '작년 예산이 있던 ' + nReq + '줄은 행정실에 "빼 주세요"를 보냈어요.' : (b.name || '이 세부사업') + '의 줄 ' + b.rows.length + '개를 지웠어요.', { label: '되돌리기', fn: undoOp }); } catch (e) { fail(e); }
   }
   const newBoxKey = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -1636,8 +1636,8 @@
     setTimeout(() => document.addEventListener('mousedown', out, true));
     inp.focus(); inp.select();
   }
-  /** 작년 예산이 있거나 통합교부에 이어진 줄은 선생님이 바로 지우지 않고 행정실에 '빼 주세요'를 보내요 */
-  const keepRow = (r) => (+r.prev || 0) > 0 || rowAllocs(r).length > 0;
+  /** 작년 예산이 있는 줄은 선생님이 바로 지우지 않고 행정실에 '빼 주세요'를 보내요. 새로 넣은 줄은 통합교부에 이어져 있어도 바로 지워요(사용자 12-14) */
+  const keepRow = (r) => (+r.prev || 0) > 0;
   const askName = () => (st.allow && st.allow.name) || (st.user && st.user.email) || '';
   function delRow(id) {
     const r = st.rows.find((x) => x.id === id); if (!r) return;
@@ -1648,7 +1648,7 @@
     if (!st.admin && keepRow(r)) {
       const after = { delReq: askName(), delReqAt: new Date().toISOString() };
       pushHist({ label: '빼 주세요 요청', rows: [[id, { delReq: null, delReqAt: null }, after]] });
-      store.updateRow(st.year, id, after).then(() => toast('작년 예산이나 ' + AN0() + '에 이어진 줄이라 바로 지우지 않고 행정실에 "빼 주세요"를 보냈어요. 행정실이 확인하면 빠져요.'), fail); return;
+      store.updateRow(st.year, id, after).then(() => toast('작년 예산이 있던 줄이라 바로 지우지 않고 행정실에 "빼 주세요"를 보냈어요. 행정실이 확인하면 빠져요.'), fail); return;
     }
     const after = st.admin ? { deleted: true, delReq: null, delReqAt: null } : { deleted: true };
     pushHist({ label: '줄 지움', rows: [[id, st.admin ? { deleted: false, delReq: r.delReq || null, delReqAt: r.delReqAt || null } : { deleted: false }, after]] });
