@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>숫자 대조 점검 · 호남중 본예산</title>
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<style>
+  body { font: 15px/1.55 -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; margin: 0; padding: 20px; max-width: 1100px; margin-inline: auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #888; margin: 0 0 16px; font-size: 13px; }
+  .sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 12px 0 18px; }
+  .sum div { border: 1px solid #8884; border-radius: 10px; padding: 8px 12px; }
+  .sum span { display: block; font-size: 12px; color: #888; }
+  .sum b { font-size: 17px; font-variant-numeric: tabular-nums; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { border: 1px solid #8884; border-radius: 10px; padding: 8px 12px; margin: 6px 0; display: grid; grid-template-columns: 28px 1fr; gap: 2px 8px; }
+  li i { font-style: normal; font-size: 18px; grid-row: span 2; }
+  li b { font-weight: 600; }
+  li small { color: #888; grid-column: 2; word-break: keep-all; }
+  li.bad { border-color: #e5484d; } li.warn { border-color: #f5a524; }
+  button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid #8886; background: transparent; cursor: pointer; }
+  #msg { margin: 10px 0; }
+</style>
+</head>
+<body>
+<h1>숫자 대조 점검</h1>
+<p class="sub">서버에 저장된 요구서 줄로 합계를 따로 다시 셈해서, 화면들이 보여 주는 숫자와 맞는지 봐요. 읽기만 하고 아무것도 고치지 않아요.</p>
+<div><select id="y"></select> <button id="go">다시 점검</button></div>
+<div id="msg">불러오는 중…</div>
+<div class="sum" id="sum"></div>
+<ul id="list"></ul>
+<script src="data/firebase-config.js?v=3"></script>
+<script src="js/calc.js?v=1"></script>
+<script src="js/req/core.js?v=15"></script>
+<script src="js/audit.js?v=1"></script>
+<script type="module">
+  const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
+  const $ = (q) => document.querySelector(q);
+  const f = (n) => (n == null ? '—' : Math.round(n).toLocaleString('ko-KR') + '원');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let cfg = window.FIREBASE_CONFIG; try { const s = localStorage.getItem('honam-req-fb'); if (!cfg && s) cfg = JSON.parse(s); } catch (e) { /* 무시 */ }
+  const ysel = $('#y'); [2027, 2028, 2026].forEach((y) => ysel.add(new Option(y + '학년도', y)));
+  try { const a = JSON.parse(localStorage.getItem('honam-budget-v1')); if (a && a.year) ysel.value = a.year; } catch (e) { /* 무시 */ }
+  const [app, A, F] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
+  const fa = app.initializeApp(cfg); const auth = A.getAuth(fa); await auth.authStateReady(); const fs = F.getFirestore(fa);
+  async function check() {
+    if (!auth.currentUser) { $('#msg').textContent = '로그인돼 있지 않아요. 편성 도우미(예산요구서)에서 행정실 계정으로 먼저 로그인한 뒤 이 화면을 새로 고쳐 주세요.'; return; }
+    $('#msg').textContent = '불러오는 중…';
+    const y = String(ysel.value);
+    try {
+      const c = (await F.getDoc(F.doc(fs, 'years', y))).data() || {};
+      const rows = (await F.getDocs(F.collection(fs, 'years', y, 'rows'))).docs.map((d) => Object.assign({ id: d.id }, d.data()));
+      const status = {}; (await F.getDocs(F.collection(fs, 'years', y, 'status'))).docs.forEach((d) => (status[d.id] = d.data()));
+      let local = null; let ownSnap = null;
+      try { local = JSON.parse(localStorage.getItem('honam-budget-v1')); } catch (e) { local = null; }
+      try { ownSnap = JSON.parse(localStorage.getItem('honam-own-rev')); } catch (e) { ownSnap = null; }
+      const r = window.Audit.run({ cfg: c, rows, status, local, ownSnap, year: +y }, { C: window.ReqCore, K: window.Calc });
+      const n = r.nums; const bad = r.checks.filter((x) => x.lv === 'bad').length; const warn = r.checks.filter((x) => x.lv === 'warn').length;
+      $('#msg').innerHTML = '<b>' + (bad ? '✗ 맞지 않는 곳 ' + bad + '개' : '✓ 모두 맞아요') + '</b>' + (warn ? ' · 살펴볼 곳 ' + warn + '개' : '') + ' <small>(' + new Date().toLocaleTimeString('ko-KR') + ' 기준, 줄 ' + rows.filter((x) => !x.deleted && x.dept !== 'rev').length + '개)</small>';
+      const box = (l, v) => '<div><span>' + l + '</span><b>' + v + '</b></div>';
+      $('#sum').innerHTML = box('세출 합계(서버 줄)', f(n.et)) + (n.rt != null ? box('세입 합계', f(n.rt)) + box('조정대상(세입−세출)', f(n.adj)) : '') + box('학교 자체 운영비 줄', f(n.g.own)) + box('통합교부 배부 / 편성', f(n.aBudget) + ' / ' + f(n.aUsed)) + box('교무실 견주면', f(n.left)) + box('목적사업비(추경 예정, 합계 제외)', f(n.g.defer));
+      $('#list').innerHTML = r.checks.map((x) => '<li class="' + x.lv + '"><i>' + (x.lv === 'ok' ? '✅' : x.lv === 'warn' ? '⚠️' : '❌') + '</i><b>' + esc(x.title) + '</b><small>' + esc(x.detail) + '</small></li>').join('');
+    } catch (e) { $('#msg').textContent = '읽지 못했어요: ' + (e && e.code === 'permission-denied' ? '행정실(관리자) 계정이어야 모든 줄을 읽을 수 있어요.' : (e && e.message) || e); }
+  }
+  $('#go').onclick = check; ysel.onchange = check; check();
+</script>
+</body>
+</html>
