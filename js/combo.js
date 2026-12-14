@@ -9,6 +9,7 @@
     + '.cb-list{margin:4px 0;max-height:280px;overflow:auto;background:var(--card,#fff);color:var(--text,#1d1d1f);border:1px solid var(--line-2,rgba(0,0,0,.14));border-radius:12px;box-shadow:var(--shadow-lg,0 20px 60px rgba(0,0,0,.18));padding:4px;font-size:13.5px}'
     + '.cb-g{padding:6px 10px 2px;font-size:11.5px;color:var(--text-3,#86868b)}'
     + '.cb-o{padding:6px 10px;border-radius:8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.cb-o.off{color:var(--text-3,#86868b);cursor:not-allowed}.cb-o.off .cb-why{color:#d70015}.cb-o.off.on{background:var(--fill,#f2f2f7);color:var(--text-3,#86868b)}.cb-o.off.on .cb-why{color:#d70015}'
     + '.cb-o.on{background:var(--blue,#0071e3);color:#fff}.cb-o.sel{font-weight:600}.cb-o mark{background:none;color:inherit;text-decoration:underline;font-weight:700}'
     + '.cb-none{padding:10px;color:var(--text-3,#86868b)}'
     + '.cb-g.fav{color:var(--text,#1d1d1f);font-weight:700}.cb-o .cb-h{display:block;font-size:11.5px;color:var(--text-3,#86868b);white-space:normal;line-height:1.35;margin-top:1px}.cb-o.on .cb-h{color:rgba(255,255,255,.85)}.cb-o.fav{white-space:normal}'
@@ -51,7 +52,8 @@
         var t = it.o.textContent; if (q && norm(t).indexOf(q) < 0) return;
         if (it.g && it.g !== g0) html += '<div class="cb-g' + (it.fav ? ' fav' : '') + '">' + esc(it.g) + '</div>'; g0 = it.g;
         var h = it.o.dataset.help || ''; // 즐겨찾기 비목은 쉬운 설명을 이름 아래 늘 보여 줘요(휴대폰은 마우스를 올릴 수 없으니까)
-        html += '<div class="cb-o' + (it.o.selected ? ' sel' : '') + (it.fav && h ? ' fav' : '') + '" data-i="' + shown.length + '" title="' + esc(h ? t + ' — ' + h : t) + '">' + esc(t) + (it.fav && h ? '<span class="cb-h">' + esc(h) + '</span>' : '') + '</div>'; shown.push(it);
+        var why = it.o.disabled ? (it.o.dataset.why || '고를 수 없어요') : ''; // 막힌 항목은 회색으로, 이유를 이름 아래에
+        html += '<div class="cb-o' + (it.o.selected ? ' sel' : '') + (why ? ' off' : '') + (it.fav && h ? ' fav' : '') + '" data-i="' + shown.length + '" title="' + esc(why ? t + ' — ' + why : h ? t + ' — ' + h : t) + '">' + esc(t) + (why ? '<span class="cb-h cb-why">' + esc(why) + '</span>' : it.fav && h ? '<span class="cb-h">' + esc(h) + '</span>' : '') + '</div>'; shown.push(it);
       });
       list.innerHTML = html || '<div class="cb-none">찾는 이름이 없어요</div>';
       // 빈 칸이면 바로 위 줄 담당자에 먼저 놓여요
@@ -66,7 +68,7 @@
     // 고른 줄(마우스를 올린 줄)의 도움말을 목록 아래에 보여 줘요
     function showHelp(i) { var it = cur && cur.shown[i]; var h = it && it.o.dataset.help; help.hidden = !h; if (h) help.innerHTML = '<b>' + esc(it.o.textContent) + '</b> · ' + esc(h); }
     function pick(i) {
-      var it = cur.shown[i]; if (!it) return; var s = cur.sel; var changed = !it.o.selected;
+      var it = cur.shown[i]; if (!it || it.o.disabled) return; var s = cur.sel; var changed = !it.o.selected;
       close(true);
       if (!changed) return;
       var tr = s.closest('tr[data-id]'); var id = tr && tr.dataset.id; var k = s.dataset.k;

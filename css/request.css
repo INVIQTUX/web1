@@ -1243,3 +1243,6 @@ body.rq-sheet .rq-body.chat-open .rq-chat { z-index: 90; }
 .mx-wrap .rq-matrix tbody tr:hover td { background: var(--fill); }
 
 .rq-grid td.c-amt .delreq-tag { display: block; font-size: 11px; font-weight: 700; color: #ff5a5f; white-space: nowrap; }
+
+/* 부서 현황: 인건비 뺀 소계 줄 */
+#av-table tr.sub-row td { background: var(--fill, #f2f2f7); border-top: 1px solid var(--line, #d2d2d7); }
