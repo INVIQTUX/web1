@@ -751,7 +751,6 @@ td.c-amt small.defer { display: block; margin-top: 1px; font-size: 10.5px; font-
 /* 첫 줄은 부서 현황 · 전체 보기 · 내 것만 보기, 부서별 단추는 그 아랫줄에 */
 .rq-tabs .tabs-br { flex-basis: 100%; height: 0; }
 /* 편성 도우미 안에서는 조정·관리 단추가 위쪽 '새 창' 옆에 있어요 */
-body.rq-embed .rq-tabs button[data-v="mid"], body.rq-embed .rq-tabs button[data-v="admin"] { display: none; }
 /* 다른 곳으로 보내기: 범위(이 줄만/세부항목 모두)와 받는 세부사업 고르기 */
 .send-pop h6 { margin: 6px 6px 2px; font-size: 10.5px; font-weight: 600; color: var(--text-3); }
 .send-pop .seg2 { display: flex; gap: 2px; padding: 2px; margin: 0 2px 4px; background: var(--fill); border-radius: 9px; }
@@ -1232,3 +1231,13 @@ body.rq-sheet .rq-body.chat-open .rq-chat { z-index: 90; }
 .rq-grid tr[data-id] > td.c-amt:hover b { text-decoration: underline dotted; text-underline-offset: 3px; }
 .rq-grid td.c-amt input.tgt { width: 100%; box-sizing: border-box; height: 30px; padding: 0 8px; border: 1.5px solid var(--blue); border-radius: 8px; text-align: right; font: inherit; font-weight: 700; background: var(--card); color: var(--text); }
 .rq-grid td.c-amt .calc-hint { display: block; font-size: 11px; color: var(--blue); }
+
+/* 관리 › 교직원·부서 권한 표: 상자 안에서만 스크롤, 이름·이메일 열과 부서 이름 줄은 고정 */
+.mx-wrap { max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.mx-wrap .rq-matrix { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
+.mx-wrap .rq-matrix thead th { position: sticky; top: 0; z-index: 3; background: var(--card); box-shadow: inset 0 -1px 0 var(--line); }
+.mx-wrap .rq-matrix th:nth-child(1), .mx-wrap .rq-matrix td:nth-child(1) { position: sticky; left: 0; z-index: 2; background: var(--card); }
+.mx-wrap .rq-matrix th:nth-child(2), .mx-wrap .rq-matrix td:nth-child(2) { position: sticky; left: 98px; z-index: 2; background: var(--card); box-shadow: inset -1px 0 0 var(--line); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-wrap .rq-matrix thead th:nth-child(1), .mx-wrap .rq-matrix thead th:nth-child(2) { z-index: 4; }
+.mx-wrap .rq-matrix td:nth-child(1) { min-width: 98px; max-width: 98px; box-sizing: border-box; }
+.mx-wrap .rq-matrix tbody tr:hover td { background: var(--fill); }
