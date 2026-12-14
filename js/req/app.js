@@ -1491,6 +1491,31 @@
 
   // 입력 → 화면 즉시 반영, 0.6초 뒤 저장
   const timers = {};
+  /** 식 계산 결과: 단가는 원 단위로 내려요(천 원 미만은 금액에서 올리므로 목표 금액에 맞아요), 수량·횟수는 소수 둘째 자리까지 */
+  function calcFix(k, n) { return k === 'price' ? Math.floor(n + 1e-9) : Math.round(n * 100) / 100; }
+  function calcPreview(tr, t) { const r = st.rows.find((x) => x.id === tr.dataset.id); if (!r) return; const m = Object.assign({}, merged(r), { [t.dataset.k]: calcFix(t.dataset.k, C.calc(t.value)) }); const a = amt(m); $('.c-amt', tr).innerHTML = amtCell(m, a) + '<small class="calc-hint">= ' + fmt(m[t.dataset.k]) + '</small>'; }
+  /** 요구금액 칸을 눌러 맞출 금액을 적으면, 수량·횟수는 그대로 두고 단가를 거꾸로 계산해 넣어요 */
+  function openTarget(tr) {
+    const id = tr.dataset.id; const r = st.rows.find((x) => x.id === id); if (!r) return;
+    const pi = $('input[data-k="price"]', tr); if (!pi || pi.disabled) return;
+    const m = merged(r); const q = C.num(m.qty) || 1; const c = C.num(m.cnt) || 1; const td = $('.c-amt', tr);
+    td.innerHTML = '<input class="num tgt" inputmode="decimal" placeholder="맞출 금액" value="' + (amt(m) ? fmt(amt(m)) : '') + '" title="금액을 적고 Enter: 수량 ' + fmt(q) + ' × 횟수 ' + fmt(c) + '로 나눠 단가를 넣어요. 식도 돼요(예: 6410000-500000)">';
+    const inp = $('input', td); inp.focus(); inp.select(); let done = false;
+    const onBlur = () => finish(true);
+    const finish = (ok) => {
+      if (done) return; done = true; inp.removeEventListener('blur', onBlur); if (document.activeElement === inp) inp.blur();
+      const v = C.calc(inp.value); const want = v != null ? v : C.num(inp.value);
+      if (ok && want != null && want > 0 && want !== amt(m)) {
+        const price = Math.floor(want / (q * c) + 1e-9);
+        if (!(C.num(m.qty) > 0)) edit(id, 'qty', '1'); if (!(C.num(m.cnt) > 0)) edit(id, 'cnt', '1');
+        edit(id, 'price', String(price)); pi.value = fmt(price); flush(id);
+        const got = amt(Object.assign({}, m, { price, qty: q, cnt: c }));
+        toast(fmt(want) + '원 ÷ ' + fmt(q * c) + ' = 단가 ' + fmt(price) + '원' + (got === want ? '으로 맞췄어요.' : '. 끝수 때문에 금액은 ' + fmt(got) + '원이에요.'));
+      } else { td.innerHTML = amtCell(m, amt(m)); }
+    };
+    inp.addEventListener('keydown', (e) => { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); } });
+    inp.addEventListener('blur', onBlur);
+  }
   function edit(id, k, v) {
     st.pending[id] = st.pending[id] || {};
     st.pending[id][k] = v;
@@ -2525,6 +2550,7 @@
       if (t.classList.contains('unit') && !e.isComposing && e.inputType !== 'insertReplacementText' && /[A-Za-z]/.test(t.value)) t.value = C.toHangul(t.value);
       if (t.classList.contains('unit')) { const ok = C.unitOk(t.value); t.classList.toggle('unk', !ok); t.title = ok ? '단위: 직접 치거나 목록에서 골라요' : '에듀파인 단위 목록에 없는 단위예요. 목록에서 골라 주세요'; }
       if (t.tagName === 'TEXTAREA') grow(t);
+      if (['price', 'qty', 'cnt'].includes(t.dataset.k) && C.calc(t.value) != null) { calcPreview(tr, t); return; } // 식을 치는 중: 다 치고 나가면 계산해서 넣어요
       edit(tr.dataset.id, t.dataset.k, t.value);
     });
     grid.addEventListener('change', (e) => {
@@ -2532,7 +2558,7 @@
       const k = e.target.dataset.k;
       if (k === 'owner') { const r0 = st.rows.find((x) => x.id === tr.dataset.id) || {}; const after = { owner: e.target.value }; e.target.classList.toggle('empty', !e.target.value); pushHist({ label: '담당자 바꿈', rows: [[tr.dataset.id, pick(r0, ['owner']), after]] }); store.updateRow(st.year, tr.dataset.id, after).then(() => saving(false), fail); return; }
       if (k === 'cost') { const r0 = st.rows.find((x) => x.id === tr.dataset.id) || {}; const after = { cost: e.target.value, costAuto: false, costCheck: false }; pushHist({ label: '비목 바꿈', rows: [[tr.dataset.id, pick(r0, Object.keys(after)), after]] }); store.updateRow(st.year, tr.dataset.id, after).then(() => saving(false), fail); return; }
-      if (['price', 'qty', 'cnt'].includes(k)) { const n = C.num(e.target.value); e.target.value = n == null ? '' : fmt(n); }
+      if (['price', 'qty', 'cnt'].includes(k)) { const c = C.calc(e.target.value); const n = c != null ? calcFix(k, c) : C.num(e.target.value); if (c != null) { edit(tr.dataset.id, k, String(n)); toast((k === 'price' ? '단가' : k === 'qty' ? '수량' : '횟수') + '를 계산해서 ' + fmt(n) + '(으)로 넣었어요.'); } e.target.value = n == null ? '' : fmt(n); }
       flush(tr.dataset.id);
     });
     grid.addEventListener('keydown', (e) => {
@@ -2572,6 +2598,7 @@
       if (e.target.hasAttribute('data-box-owner')) setBoxOwner(e.target.closest('tr').dataset.box, e.target.value);
     });
     grid.addEventListener('click', (e) => {
+      const ac = e.target.closest('tr[data-id] > td.c-amt'); if (ac && !e.target.closest('input,button,a')) { openTarget(ac.closest('tr')); return; }
       const sg = e.target.closest('tr.item-sum.fold, tr.item-sum .g-arrow'); if (sg) { flushAll(); const g = sg.closest('tr').dataset.g; if (st.gfold.has(g)) st.gfold.delete(g); else st.gfold.add(g); renderView(); return; }
       if (e.target.closest('[data-fold-all]')) { flushAll(); const all = $$('tr.item-sum[data-g]', grid).map((t) => t.dataset.g); if (all.some((g) => !st.gfold.has(g))) all.forEach((g) => st.gfold.add(g)); else st.gfold.clear(); renderView(); return; }
       const b = e.target.closest('button[data-act]'); if (!b) return;

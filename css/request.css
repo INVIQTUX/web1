@@ -1226,3 +1226,9 @@ body.rq-sheet .rq-body.chat-open .rq-chat { z-index: 90; }
 .al-h.over .al-d, .al-h.over .al-d b { color: var(--red, #d70015); }
 .al-h .al-x { font-size: 11.5px; color: var(--text-3); }
 .al-h + .al-h { margin-left: 8px; }
+
+/* 계산기: 요구금액 칸을 눌러 맞출 금액 적기, 칸에 식 쓰기 */
+.rq-grid tr[data-id] > td.c-amt { cursor: text; }
+.rq-grid tr[data-id] > td.c-amt:hover b { text-decoration: underline dotted; text-underline-offset: 3px; }
+.rq-grid td.c-amt input.tgt { width: 100%; box-sizing: border-box; height: 30px; padding: 0 8px; border: 1.5px solid var(--blue); border-radius: 8px; text-align: right; font: inherit; font-weight: 700; background: var(--card); color: var(--text); }
+.rq-grid td.c-amt .calc-hint { display: block; font-size: 11px; color: var(--blue); }
