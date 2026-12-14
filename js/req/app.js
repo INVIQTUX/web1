@@ -1150,7 +1150,12 @@
     const groups = {}; costOpts.forEach((c) => { const g = (c.group || '').replace(/^\w+\s*/, ''); (groups[g] = groups[g] || []).push(c.name); });
     let rowCan = can; let ownCan = can; // 내 담당에서는 줄마다 그 부서가 열려 있는지로 정해요
     const costSelect = (r) => '<select data-k="cost" data-lazy="1"' + (rowCan ? '' : ' disabled') + '>' + (r.cost ? '<option selected>' + esc(r.cost) + '</option>' : '<option value="">비목 선택</option>') + '</select>';
-    st.costFull = (cur) => '<option value="">비목 선택</option>' + Object.entries(groups).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (cur && !costOpts.some((c) => c.name === cur) ? '<option selected>' + esc(cur) + '</option>' : '');
+    // 자주 쓰는 비목을 맨 위에 모아요(올해 요구서 줄 + 작년 예산에서 많이 쓴 순). 인건비 비목은 맨 아래로
+    const useCnt = new Map(); const bump = (n, w) => { if (n && costOpts.some((c) => c.name === n)) useCnt.set(n, (useCnt.get(n) || 0) + w); };
+    st.rows.forEach((r) => { if (live(r) && r.dept !== REV && !payOf(r)) bump(r.cost, 1); }); prevCosts().forEach((x) => bump(x.cost, 1));
+    const freq = [...useCnt.entries()].filter(([n, c]) => c >= 2 && !/인건비/.test((costOpts.find((x) => x.name === n) || {}).group || '')).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([n]) => n);
+    const gOrder = Object.entries(groups).sort((x, y) => (/인건비/.test(x[0]) ? 1 : 0) - (/인건비/.test(y[0]) ? 1 : 0));
+    st.costFull = (cur) => '<option value="">비목 선택</option>' + (freq.length ? '<optgroup label="자주 쓰는 비목">' + freq.map((n) => '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>' : '') + gOrder.map(([g, list]) => [g, list.filter((n) => !freq.includes(n))]).filter(([, l]) => l.length).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (cur && !costOpts.some((c) => c.name === cur) ? '<option selected>' + esc(cur) + '</option>' : '');
     // 담당자: 우리 부서 사람을 먼저, 그 아래 다른 부서 교직원도 고를 수 있어요. 글자를 치면 찾아 줘요(명단에 있는 사람만 고를 수 있음)
     const everyone = allPeople();
     // 바로 윗줄 담당자, 그다음 같은 세부사업 박스에서 이미 맡은 사람을 목록 맨 위에(자주 같은 사람을 고르니까)
