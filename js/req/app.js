@@ -1158,7 +1158,25 @@
     const PIN = ['교육운영비', '비품구입비', '운영수당'].filter((n) => costOpts.some((c) => c.name === n));
     const freq = PIN.concat([...useCnt.entries()].filter(([n, c]) => c >= 2 && !/인건비/.test((costOpts.find((x) => x.name === n) || {}).group || '')).sort((x, y) => y[1] - x[1]).map(([n]) => n).filter((n) => !PIN.includes(n))).slice(0, 12);
     const gOrder = Object.entries(groups).sort((x, y) => (/인건비/.test(x[0]) ? 1 : 0) - (/인건비/.test(y[0]) ? 1 : 0));
-    st.costFull = (cur) => '<option value="">비목 선택</option>' + (freq.length ? '<optgroup label="자주 쓰는 비목">' + freq.map((n) => '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>' : '') + gOrder.map(([g, list]) => [g, list.filter((n) => !freq.includes(n))]).filter(([, l]) => l.length).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</optgroup>').join('') + (cur && !costOpts.some((c) => c.name === cur) ? '<option selected>' + esc(cur) + '</option>' : '');
+    // 비목 도움말: 선생님이 자주 쓰는 것은 쉬운 말로, 나머지는 지침 설명을 줄여서 보여 줘요(마우스를 올리거나 화살표로 고르면 목록 아래에)
+    const COST_HELP = {
+      '교육운영비': '학생 교육활동에 드는 돈. 수업 재료·교구, 행사·대회·체험학습 차량·식비, 상품 등. 가장 많이 써요',
+      '비품구입비': '오래 쓰고 학교 물품 대장에 올리는 물건. 예: 노트북·프로젝터·책상. 산출내역에 비품구입이면 이것',
+      '운영수당': '외부 강사비, 강사 교통비·숙박비. 산출내역에 강사비가 있으면 이것',
+      '일반수용비': '사무용품·인쇄·소모품, 작은 수선, 각종 사용료·수수료 (교육활동이 아닌 일반 운영)',
+      '학습준비물': '수업 시간에 학생이 쓰는 학습준비물',
+      '학생복지비': '장학금, 동아리·학생자치 지원, 졸업앨범, 학생 검사비 등 학생을 위한 지원',
+      '목적사업업무추진비': '교육청 지원(통합교부) 사업의 협의회 다과·식사. 협의회 + 통합교부면 이것',
+      '일반업무추진비': '학교 자체 돈으로 하는 협의회·회의 다과·식사',
+      '교직원복지비': '교직원 연수비, 피복비, 보건검사, 생일 경비 등 (맞춤형복지비는 빼고)',
+      '여비': '교직원 출장비',
+      '도서구입비': '도서관 장서로 등록하는 책',
+      '기타공공요금': '우편·전화·인터넷 요금, 보험료 등',
+      '맞춤형복지비': '교직원 맞춤형복지 포인트'
+    };
+    const costHelp = (n) => { if (COST_HELP[n]) return COST_HELP[n]; const c = costOpts.find((x) => x.name === n); const d = (c && c.desc) || ''; return d.length > 90 ? d.slice(0, 88) + '…' : d; };
+    const costOpt = (n, cur) => '<option' + (n === cur ? ' selected' : '') + (costHelp(n) ? ' data-help="' + esc(costHelp(n)) + '"' : '') + '>' + esc(n) + '</option>';
+    st.costFull = (cur) => '<option value="">비목 선택</option>' + (freq.length ? '<optgroup label="⭐ 즐겨찾기 · 선생님이 많이 쓰는 비목" data-fav="1">' + freq.map((n) => costOpt(n, cur)).join('') + '</optgroup>' : '') + gOrder.map(([g, list]) => [g, list.filter((n) => !freq.includes(n))]).filter(([, l]) => l.length).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map((n) => costOpt(n, cur)).join('') + '</optgroup>').join('') + (cur && !costOpts.some((c) => c.name === cur) ? '<option selected>' + esc(cur) + '</option>' : '');
     // 담당자: 우리 부서 사람을 먼저, 그 아래 다른 부서 교직원도 고를 수 있어요. 글자를 치면 찾아 줘요(명단에 있는 사람만 고를 수 있음)
     const everyone = allPeople();
     // 바로 윗줄 담당자, 그다음 같은 세부사업 박스에서 이미 맡은 사람을 목록 맨 위에(자주 같은 사람을 고르니까)
