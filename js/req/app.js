@@ -712,7 +712,7 @@
       route(); renderTabs();
     }, fail));
     if (st.admin) {
-      unsubs.push(store.watchRows(y, null, (rows) => { st.rows = rows; if (!st.ready) tellParent({ rq: 'ready' }); st.ready = true; renderView(); queueSync(); if (gotoQueued) { const m = gotoQueued; gotoQueued = null; window.postMessage(m, location.origin); } if (seedQueued) { const f = seedQueued; seedQueued = null; f(); } }, fail));
+      unsubs.push(store.watchRows(y, null, (rows) => { st.rows = rows; if (!st.ready) tellParent({ rq: 'ready' }); st.ready = true; renderView(); if (st.admin) renderTabs(); queueSync(); if (gotoQueued) { const m = gotoQueued; gotoQueued = null; window.postMessage(m, location.origin); } if (seedQueued) { const f = seedQueued; seedQueued = null; f(); } }, fail));
       unsubs.push(store.watchStatus(y, (s) => { st.status = s; renderView(); renderTabs(); queueSync(); }, fail));
       unsubs.push(store.watchRequests((list) => { st.requests = list.filter((r) => !st.allowList.some((a) => a.email === r.email)); st.reqErr = false; renderTabs(); if (st.view === 'admin') renderAdmin(); }, () => { st.reqErr = true; if (st.view === 'admin') renderAdmin(); }));
       unsubs.push(store.watchAllow((list) => { st.allowList = list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'ko')); publishPeople(); if (st.view === 'admin') renderAdmin(); else renderView(); }));
@@ -804,7 +804,9 @@
     const me = st.user ? st.user.email : ''; const onRows = st.view === ALLR; const mineOn = onRows && !st.focusIds && (st.who || []).length === 1 && st.who[0] === me;
     const rowsTab = st.admin || nMe || onRows || st.allRead ? '<button data-v="' + ALLR + '" data-who="all" class="' + (onRows && !mineOn ? 'on' : '') + '"' + (st.admin ? '' : ' title="모든 부서의 줄을 봐요. 내 사업이면 담당자를 나로 바꾸세요"') + '>전체 보기</button>' : '';
     const mineTab = nMe ? '<button data-v="' + ALLR + '" data-who="me" class="' + (mineOn ? 'on' : '') + '" title="내 이름이 붙은 줄만 모아 봐요">내 것만 보기</button>' : '';
-    const tail = (st.mid || st.admin ? tab('mid', '조정') : '') + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
+    const nDel = st.admin ? st.rows.filter((r) => live(r) && r.delReq && r.dept !== REV).length : 0;
+    const trashBtn = st.admin ? '<button class="trash-tab" data-trash-tab title="지운 줄 되살리기 · 선생님이 빼 달라는 줄 승인">🗑 휴지통' + (nDel ? '<em class="badge">' + nDel + '</em>' : '') + '</button>' : '';
+    const tail = (st.mid || st.admin ? tab('mid', '조정') : '') + trashBtn + (st.admin ? tab('admin', '관리', st.requests.length ? '<em class="badge">' + st.requests.length + '</em>' : '') : '');
     const head = (st.admin ? tab('all', '부서 현황') : '') + rowsTab + mineTab + sumBox() + tail;
     const deptTabs = mine.slice().sort((x, y) => { const k = (id) => (/^행정실/.test(deptName(id)) ? 2 : isSubjId(id) ? 1 : 0); return k(x) - k(y); }).filter((id) => id !== REV && (!st.mid || id === st.view || !midIds().includes(id))).map((id) => tab(id, esc(deptName(id)), dot(id) + unread(id))).join('');
     $('#rq-tabs').innerHTML = head + (head && deptTabs ? '<i class="tabs-br" aria-hidden="true"></i>' : '') + deptTabs;
@@ -2528,7 +2530,7 @@
   function bind() {
     window.addEventListener('hashchange', () => { if (st.config) route(); });
     document.addEventListener('click', (e) => { const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); go(a.dataset.go); } });
-    $('#rq-tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; flushAll();
+    $('#rq-tabs').addEventListener('click', (e) => { if (e.target.closest('[data-trash-tab]')) { flushAll(); openTrash(); return; } const b = e.target.closest('button[data-v]'); if (!b) return; flushAll();
       if (b.dataset.who) { st.who = b.dataset.who === 'me' && st.user ? [st.user.email] : []; st.focusIds = null; if (st.view === ALLR) { renderView(); return; } } // 전체 보기 = 모든 줄, 내 것만 보기 = 내 이름표
       go(b.dataset.v); });
     $('#rq-google').onclick = () => store.signInGoogle().catch((e) => { $('#rq-login-msg').textContent = /popup|cancel/i.test(e.code || '') ? '로그인 창이 닫혔어요. 다시 눌러 주세요.' : /unauthorized|disallowed|admin|policy|access/i.test((e.code || '') + (e.message || '')) ? '학교 계정에서 외부 로그인을 막아 두었어요. 아래 "로그인 링크 받기"를 써 주세요.' : '로그인하지 못했어요: ' + (e.code || e.message); });
