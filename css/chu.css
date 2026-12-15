@@ -1,0 +1,96 @@
+/* 추경 도우미(chu.html): 편성 도우미 테마(css/style.css) 위에 이 화면 것만 */
+.chu-gate h3 { margin: 0 0 6px; }
+.chu-gate-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.chu-gate-row[hidden] { display: none; }
+.chu-gate .gate-link { min-width: 300px; }
+.chu-steps { margin: 6px 0 14px; padding-left: 22px; color: var(--text-2); font-size: 13.5px; display: grid; gap: 4px; }
+.chu-steps[hidden] { display: none; }
+.hub-drop.mini { padding: 10px 16px; margin-bottom: 0; }
+.hub-drop.mini b { font-size: 13.5px; }
+.chu-warn { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.chu-warn li { padding: 8px 12px; border-radius: 10px; background: var(--orange-soft); }
+.chu-warn[hidden] { display: none; }
+#upload { padding: 18px 22px; }
+
+/* 위쪽 합계: 내려도 계속 보여요 */
+.chu-sum { position: sticky; top: 58px; z-index: 20; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; padding: 10px; border-radius: var(--r); background: var(--glass); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
+.chu-sum .stat { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 10px 14px; }
+.chu-sum .stat b { font-size: 20px; }
+.chu-sum .stat small { font-size: 11.5px; color: var(--text-2); }
+.chu-income { font-size: 18px; font-weight: 700; padding: 4px 8px; margin: 1px 0; width: 100%; }
+.chu-funds { display: flex; flex-direction: column; gap: 1px; font-size: 12.5px; }
+.chu-funds em { font-style: normal; display: flex; justify-content: space-between; gap: 6px; }
+.chu-funds b { font-size: 12.5px !important; font-weight: 650 !important; }
+
+.chu-view { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; align-items: start; }
+.chu-view[hidden], #work[hidden], #upload[hidden], #gate[hidden] { display: none; }
+#view-list { display: block; }
+#view-list[hidden] { display: none; }
+.chu-owners { padding: 12px; position: sticky; top: 168px; max-height: calc(100vh - 190px); overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.chu-owners-head { display: flex; justify-content: space-between; align-items: center; padding: 2px 8px 8px; }
+.chu-owners-head label { display: inline-flex; gap: 4px; align-items: center; color: var(--text-2); cursor: pointer; }
+.chu-owner { display: flex; justify-content: space-between; align-items: center; gap: 6px; border: 0; background: none; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; padding: 7px 10px; border-radius: 10px; cursor: pointer; }
+.chu-owner:hover { background: var(--fill); }
+.chu-owner.on { background: var(--blue-soft); }
+.chu-owner.on .chu-oname { color: var(--blue); font-weight: 650; }
+.chu-owner.done .chu-oname { color: var(--text-2); }
+.chu-oname { display: flex; flex-direction: column; min-width: 0; }
+.chu-oname small { font-size: 11px; color: var(--text-3); font-weight: 400; }
+.chu-check { font-style: normal; color: var(--green); font-weight: 700; margin-right: 3px; display: inline; }
+.chu-owner .small { white-space: nowrap; }
+
+.chu-lines { padding: 16px 18px; min-width: 0; }
+.chu-lines-head { align-items: flex-start; }
+.chu-lines-head h3 small { font-weight: 400; font-size: 13px; }
+.chu-lines-head p { margin: 2px 0 8px; }
+.chu-head-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.chu-empty { padding: 28px 8px; text-align: center; }
+.chu-empty p { margin: 6px 0 0; }
+
+.chu-table-wrap { overflow-x: auto; }
+.chu-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.chu-table th, .chu-table td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.chu-table thead th { font-size: 12px; color: var(--text-2); font-weight: 600; text-align: left; position: sticky; top: 0; background: var(--card); white-space: nowrap; }
+.chu-table thead th.num { text-align: right; }
+.chu-table td.num { white-space: nowrap; }
+.chu-table tfoot th { text-align: left; font-size: 13px; border-top: 2px solid var(--line-2); border-bottom: 0; }
+.chu-table tfoot th.num { text-align: right; }
+.chu-g th { text-align: left; font-size: 13.5px; padding-top: 14px; background: var(--card); }
+.chu-i td { font-size: 12.5px; color: var(--text-2); background: var(--card-2); }
+.chu-i td b { color: var(--text); font-weight: 600; margin-right: 8px; }
+.chu-i .pill { margin: 2px 4px 2px 0; white-space: normal; }
+.chu-label { min-width: 180px; }
+.chu-label b { font-weight: 500; }
+.chu-label small { display: block; font-size: 11px; color: var(--text-3); }
+.chu-table tr.changed td { background: var(--blue-soft); }
+.chu-table tr.added td { background: var(--green-soft); }
+.chu-table input { font: inherit; font-size: 13px; padding: 4px 7px; border-radius: 8px; }
+.chu-table input.plan, .chu-table input.chg { width: 112px; }
+.chu-table input.memo { width: 130px; }
+.chu-table select.fund { font-size: 12.5px; padding: 3px 24px 3px 7px; border-radius: 8px; }
+.chu-table input.chg.up { color: var(--red); }
+.chu-table input.chg.down { color: var(--blue); }
+.chu-act { white-space: nowrap; text-align: right; }
+.chu-list tr.typed td { color: var(--text-3); }
+.chu-list td { white-space: normal; }
+
+.chu-add { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) auto; gap: 8px; align-items: end; padding: 12px; margin: 4px 0 12px; border-radius: 14px; background: var(--fill); }
+.chu-add > b { grid-column: 1 / -1; font-size: 13px; }
+.chu-add label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); min-width: 0; }
+.chu-add input, .chu-add select { font: inherit; font-size: 13px; padding: 5px 8px; min-width: 0; }
+.chu-add-btns { display: flex; gap: 6px; }
+
+@media (max-width: 1100px) {
+  .chu-sum { grid-template-columns: repeat(3, minmax(0, 1fr)); position: static; }
+  .chu-view { grid-template-columns: 1fr; }
+  .chu-owners { position: static; max-height: none; flex-direction: row; flex-wrap: wrap; }
+  .chu-add { grid-template-columns: 1fr 1fr; }
+}
+@media print {
+  .topbar, #upload, .chu-owners, .chu-head-btns, .chu-act, #toast, .chu-add { display: none !important; }
+  .chu-sum { position: static; background: none; }
+  .chu-view { display: block; }
+  .card { box-shadow: none; padding: 0; }
+  .chu-table input, .chu-table select { border: 0; background: none; padding: 0; appearance: none; -webkit-appearance: none; }
+  main { padding: 0; }
+}
