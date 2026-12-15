@@ -880,14 +880,19 @@
     const sec = b.secretary ? (sc.secretary == null ? 1 : +sc.secretary || 0) : 0;
     return { lim: b.perSchool + b.perStaff * (+sc.staff || 0) + b.perCommittee * (com + sec), staff: +sc.staff || 0, com, sec, b };
   }
+  /** '학교 정보·숫자' 화면으로 바로 가는 단추(편성 도우미 안이면 그 화면을 열고, 따로 열었으면 새 창) */
+  const setLink = (f) => EMBED ? '<button type="button" class="btn small primary" data-go-set="' + f + '">학교 정보·숫자에서 입력</button>' : '<a class="btn small primary" href="index.html#settings" target="_top">학교 정보·숫자에서 입력</a>';
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-go-set]'); if (!b) return; e.preventDefault(); tellParent({ rq: 'go-settings', f: b.dataset.goSet }); });
   const bizRows = (cost) => st.rows.filter((r) => live(r) && r.dept !== REV && r.cost === cost);
   const bizOver = () => { const L = bizLim(); return !!(L && L.lim && bizRows('일반업무추진비').reduce((x, r) => x + amtB(r), 0) > L.lim); };
   function renderBiz() {
     const L = bizLim(); const rs = bizRows('일반업무추진비'); const ps = bizRows('목적사업업무추진비');
     const used = rs.reduce((x, r) => x + amtB(r), 0); const left = L ? L.lim - used : 0;
-    $('#bz-sum').innerHTML = L ? '<div class="bz-card"><span>한도</span><b>' + fmt(L.lim) + '</b><small>' + fmt(L.b.perSchool) + ' + 교직원 ' + L.staff + '명 × ' + fmt(L.b.perStaff) + ' + 운영위원 ' + L.com + (L.sec ? '·간사 ' + L.sec : '') + '명 × ' + fmt(L.b.perCommittee) + '</small></div>' +
+    if (L && !L.staff && st.admin && EMBED && !st.staffAsked) { const n = allPeople().length; if (n) { st.staffAsked = true; tellParent({ rq: 'staff-fill', n }); } }
+    const need = L && (!L.staff || !L.com) ? '<div class="bz-need">' + (!L.staff ? '교직원 수' : '') + (!L.staff && !L.com ? '와 ' : '') + (!L.com ? '운영위원 수' : '') + '가 비어 있어서 한도가 작게 나와요. ' + setLink(!L.staff ? 'staff' : 'committeeQuota') + '</div>' : '';
+    $('#bz-sum').innerHTML = need + (L ? '<div class="bz-card"><span>한도</span><b>' + fmt(L.lim) + '</b><small>' + fmt(L.b.perSchool) + ' + 교직원 ' + L.staff + '명 × ' + fmt(L.b.perStaff) + ' + 운영위원 ' + L.com + (L.sec ? '·간사 ' + L.sec : '') + '명 × ' + fmt(L.b.perCommittee) + '</small></div>' +
       '<div class="bz-card"><span>편성</span><b>' + fmt(used) + '</b><small>일반업무추진비 ' + rs.length + '줄</small></div>' +
-      '<div class="bz-card ' + (left < 0 ? 'over' : 'ok') + '"><span>' + (left < 0 ? '넘침' : '남은 돈') + '</span><b>' + fmt(Math.abs(left)) + '</b><small>' + (L.lim ? Math.round(used / L.lim * 100) : 0) + '% 씀</small></div>' : '';
+      '<div class="bz-card ' + (left < 0 ? 'over' : 'ok') + '"><span>' + (left < 0 ? '넘침' : '남은 돈') + '</span><b>' + fmt(Math.abs(left)) + '</b><small>' + (L.lim ? Math.round(used / L.lim * 100) : 0) + '% 씀</small></div>' : '');
     const byDept = depts().map((d) => { const x = rs.filter((r) => r.dept === d.id); return { d, x, a: x.reduce((y, r) => y + amtB(r), 0) }; }).filter((o) => o.x.length).sort((p, q) => q.a - p.a);
     const line = (r) => '<tr data-bz="' + r.id + '"><td>' + esc(deptName(r.dept)) + '</td><td>' + esc(r.s || '') + '</td><td>' + esc(r.item || '') + '</td><td>' + esc(r.basis || '') + '</td><td class="num"><b>' + fmt(amtB(r)) + '</b></td><td class="muted small">' + esc(personName(ownKey(r)) || '') + '</td></tr>';
     const order = (a) => a.slice().sort((p, q) => depts().findIndex((d) => d.id === p.dept) - depts().findIndex((d) => d.id === q.dept) || String(p.s).localeCompare(String(q.s)) || amtB(q) - amtB(p));
@@ -3151,6 +3156,7 @@
     $('#av-seed').onclick = () => seedFromAdmin(false);
     $('#av-seedbar').addEventListener('click', (e) => { const h = e.target.closest('[data-seed-hide]'); if (h) { st.seedHide = +h.dataset.seedHide; renderSeedBar(); return; } if (e.target.closest('[data-seed]')) seedFromAdmin(false); });
     // 편성 도우미에서 작년 자료가 바뀌면 안내 막대도 다시
+    window.addEventListener('storage', (e) => { if (e.key === ADMIN_KEY && st.view === BIZ) renderBiz(); });
     window.addEventListener('storage', (e) => { if (e.key === OWNREV_KEY && st.admin && PUB_OK_()) { publishOwnRev(); renderTabs(); } if (e.key === ADMIN_KEY && st.admin && PUB_OK_()) { publishDefer(); publishAllocs(); } if (e.key === ADMIN_KEY && st.admin && st.view === 'all') renderSeedBar(); });
     $('#av-people').addEventListener('click', (e) => {
       const b = e.target.closest('[data-pp]'); if (!b) return;

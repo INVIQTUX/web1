@@ -468,6 +468,7 @@
 
   /* ---------------- 상단 ---------------- */
   function renderHeader() {
+    { const bt = document.getElementById('btn-tools'); if (bt) bt.classList.toggle('need', !!numsEmpty().length); }
     $('#hdr-school').textContent = state.school.name || '학교';
     document.title = (window.SchoolProfile ? window.SchoolProfile.shortOf(state.school.name) || '' : '') + ' 본예산 편성 도우미';
     const ys = $('#year-select');
@@ -501,7 +502,7 @@
       '<span class="setup-meta">' + filled + ' / ' + SETUP_FIELDS.length + ' 입력됨</span><span class="open-pill">' + (setupOpen ? '접기' : '정보 입력하기') + '<span class="chev">' + ICON.chev + '</span></span></button>' +
       '<div class="setup-body"><div class="setup-grid">' +
       SETUP_FIELDS.map(([s, k, l, ph]) => '<label class="field' + (k === 'refDoc' || k === 'adjusters' ? ' wide' : '') + '"' + (ph ? ' title="' + esc(ph) + '"' : '') + '><span>' + l + '</span><input data-scope="' + s + '" data-k="' + k + '" value="' + esc(getField(s, k)) + '" placeholder="' + (ph ? esc(ph) : s === 'setup' ? '이름' : '') + '"></label>').join('') +
-      '</div><div class="setup-foot">학급·학생 수, 교직원 수 같은 숫자 정보는 <a href="#" data-goto="settings">설정</a>에서, 부서와 부서장은 <a href="#" data-goto="requests">예산요구서</a>에서 관리합니다.</div></div>' +
+      '</div><div class="setup-foot">학급·학생 수, 교직원 수 같은 숫자 정보는 <a href="#" data-goto="settings">행정실 도구 › 학교 정보·숫자</a>에서, 부서와 부서장은 <a href="#" data-goto="requests">예산요구서</a>에서 관리합니다.</div></div>' +
       (!setupOpen ? '<div class="setup-summary" data-act="toggle-setup" title="눌러서 정보 입력하기">' + SETUP_FIELDS.slice(0, 8).map(([s, k, l]) => '<span class="chip"><i>' + l + '</i>' + esc(getField(s, k) || '—') + '</span>').join('') + '</div>' : '');
   }
   // 일정 막대의 날짜 ↔ 위치(%)
@@ -757,7 +758,7 @@
     page.addEventListener('click', (e) => {
       const t = e.target.closest('[data-step],[data-act],[data-copy],[data-doc],[data-hwpx],[data-xlsx],[data-goto]');
       if (!t) return;
-      if (t.dataset.goto) { e.preventDefault(); showTab(t.dataset.goto); return; }
+      if (t.dataset.goto) { e.preventDefault(); if (t.dataset.goto === 'settings') goSettings(t.dataset.f); else showTab(t.dataset.goto); return; }
       if (t.dataset.act === 'todo-all') {
         const st = S.STEPS.find((s) => s.id === state.selStep); const ts = todoState(st);
         const manual = ts.map((x, i) => (x.auto ? -1 : i)).filter((i) => i >= 0);
@@ -2237,7 +2238,7 @@
       })();
     const biz = bizUsed();
     $('#biz-limit').innerHTML = '<p>교당 ' + fmt(guide.bizLimit.perSchool) + '원 + 교직원 ' + (+state.school.staff || 0) + '명 × ' + fmt(guide.bizLimit.perStaff) + '원 + 운영위원 ' + committeeForLimit(state.school, guide) + '명(' + (state.school.committeeBasis === 'quota' ? '정원' : '현원') + (guide.bizLimit.secretary ? ', 간사 ' + (+state.school.secretary || 0) + '명 포함' : '') + ') × ' + fmt(guide.bizLimit.perCommittee) + '원 = <b>' + fmt(lim) + '원</b></p>' +
-      '<div class="bar big"><i style="width:' + Math.min(100, lim ? (biz / lim) * 100 : 0) + '%" class="' + (biz > lim ? 'over' : '') + '"></i></div><p class="muted small">현재 편성 ' + fmt(biz) + '원 (' + (lim ? ((biz / lim) * 100).toFixed(0) : 0) + '%) · 업무추진비에 충당하기 위한 전용 불가</p>';
+      '<div class="bar big"><i style="width:' + Math.min(100, lim ? (biz / lim) * 100 : 0) + '%" class="' + (biz > lim ? 'over' : '') + '"></i></div><p class="muted small">현재 편성 ' + fmt(biz) + '원 (' + (lim ? ((biz / lim) * 100).toFixed(0) : 0) + '%) · 업무추진비에 충당하기 위한 전용 불가</p>' + (numsEmpty().length ? '<p class="set-need">' + numsEmpty().join('·') + '가 비어 있어요. <a href="#" data-goto="settings" data-f="' + (numsEmpty()[0] === '교직원 수' ? 'staff' : 'committeeQuota') + '">학교 정보·숫자에서 입력</a></p>' : '');
   }
 
   /* ================= ⑦ 설정·내보내기 ================= */
@@ -2275,7 +2276,7 @@
         const after = basicOp(Object.assign({}, state.school, { [k]: v }), guide, state.allocs).transfer; const d = after - ref.transfer;
         if (d && !confirm('지금은 교육청 ' + guide.year + ' 현황표(' + fmt(ref.transfer) + '원)와 딱 맞아요.\n이 값을 바꾸면 학교기본운영비가 현황표보다 ' + fmt(Math.abs(d)) + '원 ' + (d > 0 ? '많아져요' : '적어져요') + '.\n\n그래도 바꿀까요?')) { renderSettings(); return; }
       }
-      state.school[k] = v; save(); renderHeader(); if (k === 'basicManual' && typeof renderBasicOp === 'function') renderBasicOp();
+      state.school[k] = v; save(); renderHeader(); renderTools(); if (k === 'basicManual' && typeof renderBasicOp === 'function') renderBasicOp();
     });
   }
   function needXLSX() { if (!window.XLSX) { toast('엑셀 라이브러리(js/vendor/xlsx-js-style.min.js)를 불러오지 못했어요.'); return false; } return true; }
@@ -2586,9 +2587,18 @@
     $$('#theme-seg button').forEach((b) => { const on = b.dataset.themeSet === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     const tb = $('#btn-theme'); if (tb) tb.title = '화면 테마: ' + ({ light: '라이트', dark: '다크', system: '시스템 설정' }[m] || '시스템 설정') + ' (누르면 바뀌어요)';
   }
+  /** 협의회비 한도에 쓰는 숫자 중 빈 것 */
+  const numsEmpty = () => { const sc = state.school || {}; const a = []; if (!(+sc.staff)) a.push('교직원 수'); if (!(+(sc.committeeBasis === 'current' ? sc.committee : sc.committeeQuota) || +sc.committee)) a.push('운영위원 수'); return a; };
+  /** 행정실 도구 › 학교 정보·숫자를 열고 그 칸으로 가요 */
+  function goSettings(f) {
+    showTab('settings');
+    setTimeout(() => { const el = document.querySelector('#school-form [data-k="' + (f || 'staff') + '"]'); if (!el) return; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus({ preventScroll: true }); const l = el.closest('.field'); if (l) { l.classList.add('flash'); setTimeout(() => l.classList.remove('flash'), 2400); } }, 80);
+  }
   /* ================= 행정실 도구 ================= */
   function renderTools() {
     const sc = state.school;
+    const tb = document.querySelector('[data-tool="settings"]'); if (tb) { const em = numsEmpty(); tb.classList.toggle('need', !!em.length); let w = tb.querySelector('.need-note'); if (em.length) { if (!w) { w = document.createElement('em'); w.className = 'need-note'; tb.appendChild(w); } w.textContent = em.join('·') + ' 비어 있음'; } else if (w) w.remove(); }
+    const bt = $('#btn-tools'); if (bt) bt.classList.toggle('need', !!numsEmpty().length);
     const ts = $('#tool-school-sum'); if (ts) ts.textContent = (sc.name || '학교') + ' · ' + (+sc.classes || 0) + '학급 · 학생 ' + (+sc.students || 0) + '명 · 교직원 ' + (+sc.staff || 0) + '명';
     sizeSegOn();
   }
@@ -2837,6 +2847,8 @@
         reply({ rq: 'depts-set', n });
       }
       if (e.data.rq === 'view') { document.querySelectorAll('[data-req-go]').forEach((b) => b.classList.toggle('on', b.dataset.reqGo === e.data.v)); ['req-go-n', 'tool-admin-n'].forEach((id) => { const bn = document.getElementById(id); if (bn) { bn.hidden = !e.data.n; bn.textContent = e.data.n || ''; bn.title = '승인을 기다리는 로그인 요청 ' + (e.data.n || 0) + '건'; } }); }
+      if (e.data.rq === 'go-settings') goSettings(e.data.f);
+      if (e.data.rq === 'staff-fill' && +e.data.n > 0 && !(+state.school.staff)) { state.school.staff = +e.data.n; save(); renderTools(); toast('교직원 수를 로그인 명단 인원 ' + e.data.n + '명으로 넣었어요. 3월 1일 정원과 다르면 학교 정보·숫자에서 고쳐 주세요.', { label: '고치기', fn: () => goSettings('staff') }); }
       if (e.data.rq === 'ready') { const f0 = document.getElementById('req-frame'); if (f0) f0.dataset.ready = '1'; hubAsk(); }
       if (e.data.rq === 'hub-duty-cand') { closeHubPop(); openReqView('admin'); }
       if (e.data.rq === 'hub-duty-bad') { const nm = String(e.data.name || ''); toast(nm + ' 파일은 업무분장표가 아닌 것 같아요. 부서와 부장 이름이 있는 업무분장표 한글 파일(.hwpx)을 올려 주세요.'); const r = $('#hub-result'); if (r) { r.hidden = false; r.insertAdjacentHTML('beforeend', '<li class="bad"><b>' + esc(nm) + '</b> 업무분장표가 아니라서 넣지 않았어요</li>'); } }
