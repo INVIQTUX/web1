@@ -322,11 +322,11 @@ function rowHtml(x, showOwner) {
   return '<tr data-id="' + x.id + '" class="' + (c.changed ? 'changed' : '') + (isAdd ? ' added' : '') + '">' +
     '<td class="chu-label"><b>' + esc(b.label || '(산출내역 없음)') + '</b>' + (isAdd ? ' <i class="pill ok">새 줄</i>' : '') + '<small>' + esc(b.cost) + (showOwner ? ' · ' + esc(ownerOf(b)) : '') + '</small></td>' +
     '<td class="num">' + won(c.A) + '</td><td class="num muted">' + won(c.B) + '</td><td class="num muted">' + won(c.rest) + '</td>' +
-    '<td><input class="num plan" value="' + won(c.plan) + '" aria-label="집행예정액"></td>' +
-    '<td><input class="num chg ' + cls(c.chg) + '" value="' + (c.chg ? sgn(c.chg) : '0') + '" aria-label="추경액"></td>' +
+    '<td class="in"><input class="num plan" value="' + won(c.plan) + '" aria-label="집행예정액"></td>' +
+    '<td class="in"><input class="num chg ' + cls(c.chg) + '" value="' + (c.chg ? sgn(c.chg) : '0') + '" aria-label="추경액"></td>' +
     '<td class="num strong">' + won(c.fin) + '</td>' +
-    '<td>' + fundSelect(c.fund) + '</td>' +
-    '<td><input class="memo" value="' + esc(e.memo || '') + '" placeholder="산출식·메모" aria-label="메모"></td>' +
+    '<td class="in">' + fundSelect(c.fund) + '</td>' +
+    '<td class="in"><input class="memo" value="' + esc(e.memo || '') + '" placeholder="산출식·메모" aria-label="메모"></td>' +
     '<td class="chu-act">' + act + '</td></tr>';
 }
 
@@ -365,7 +365,8 @@ function renderLines() {
   if (S.adding && !all) h += addForm();
   if (!L.length) h += '<p class="muted chu-empty">' + (S.onlyChanged && nAll ? '아직 바꾼 줄이 없어요.' : '줄이 없어요.') + '</p>';
   else {
-    h += '<div class="chu-table-wrap"><table class="chu-table"><thead><tr><th>산출내역</th><th class="num">예산현액</th><th class="num">원인행위액</th><th class="num">잔액</th><th class="num">집행예정액</th><th class="num">추경액</th><th class="num">최종예산</th><th>재원</th><th>메모</th><th></th></tr></thead><tbody>';
+    h += '<div class="chu-table-wrap"><table class="chu-table chu-work"><colgroup><col class="c-label"><col class="c-n"><col class="c-n"><col class="c-n"><col class="c-in"><col class="c-in"><col class="c-n"><col class="c-fund"><col class="c-memo"><col class="c-act"></colgroup>' +
+      '<thead><tr><th>산출내역</th><th class="num">예산현액</th><th class="num">원인행위액</th><th class="num">잔액</th><th class="num in">집행예정액</th><th class="num in">추경액</th><th class="num">최종예산</th><th class="in">재원</th><th class="in">메모</th><th></th></tr></thead><tbody>';
     const groups = [];
     L.forEach((x) => {
       let g = groups[groups.length - 1];
@@ -384,8 +385,8 @@ function renderLines() {
         it.rows.forEach((x) => { h += rowHtml(x, all || v.showOwner); });
       });
     });
-    const t = L.reduce((a, x) => ({ A: a.A + x.c.A, chg: a.chg + x.c.chg, fin: a.fin + x.c.fin }), { A: 0, chg: 0, fin: 0 });
-    h += '</tbody><tfoot><tr><th>합계</th><th class="num">' + won(t.A) + '</th><th></th><th></th><th></th><th class="num ' + cls(t.chg) + '">' + sgn(t.chg) + '</th><th class="num">' + won(t.fin) + '</th><th colspan="3"></th></tr></tfoot></table></div>';
+    const t = L.reduce((a, x) => ({ A: a.A + x.c.A, B: a.B + x.c.B, rest: a.rest + x.c.rest, plan: a.plan + x.c.plan, chg: a.chg + x.c.chg, fin: a.fin + x.c.fin }), { A: 0, B: 0, rest: 0, plan: 0, chg: 0, fin: 0 });
+    h += '</tbody><tfoot><tr><th>합계</th><th class="num">' + won(t.A) + '</th><th class="num muted">' + won(t.B) + '</th><th class="num muted">' + won(t.rest) + '</th><th class="num in">' + won(t.plan) + '</th><th class="num in ' + cls(t.chg) + '">' + sgn(t.chg) + '</th><th class="num">' + won(t.fin) + '</th><th colspan="3"></th></tr></tfoot></table></div>';
   }
   $('#lines').innerHTML = h;
   if (S.focus) {
