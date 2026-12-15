@@ -1255,3 +1255,11 @@ h3 .h-dot.k-own { background: var(--s-own); } h3 .h-dot.k-alloc { background: va
 .hub-must { margin: 2px 14px 12px; font-size: 12.5px; color: var(--text-2); }
 .hub-must b, .hp-must b { color: var(--orange); margin-right: 4px; }
 .hp-must { margin: 0 0 10px; padding: 9px 12px; border-radius: 10px; background: color-mix(in srgb, var(--orange) 12%, transparent); font-size: 13.5px; }
+
+/* 세출 줄을 수익자부담으로(세입 탭) */
+.fee-line-dlg { max-width: 760px; width: 92vw; border: 0; border-radius: 14px; background: var(--card, var(--bg)); color: inherit; padding: 18px 20px; }
+.fee-line-dlg::backdrop { background: rgba(0,0,0,.4); }
+.fee-line-dlg .fl-list { max-height: 52vh; overflow: auto; margin: 10px 0; display: grid; gap: 2px; }
+.fee-line-dlg .fl-it { display: grid; grid-template-columns: 22px 1fr auto auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 8px; font-size: 13px; }
+.fee-line-dlg .fl-it:hover { background: color-mix(in srgb, var(--blue, #3b82f6) 8%, transparent); }
+.fee-line-dlg .actions { display: flex; gap: 8px; justify-content: flex-end; }

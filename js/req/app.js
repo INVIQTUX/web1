@@ -59,7 +59,7 @@
   /* 목적사업비(추경 예정) 줄: 행정실이 재원 구분 파일을 올리면 config.defer에 세부사업|세부항목 열쇠가 와요. 합계에서는 빼고 줄은 흐리게 남겨요 */
   const dKey = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().replace(/^\d+\.\s*/, '').replace(/[\s․·•ㆍ_]/g, '').replace(/^\[[^\]]*\]/, '');
   let deferSet = null; let deferSig = '';
-  const deferred = (r) => { const d = (st.config && st.config.defer) || []; if (!d.length || !r || r.dept === REV || r.alloc || (Array.isArray(r.allocX) && r.allocX.length)) return false; const sig = d.length + ':' + d[0]; if (sig !== deferSig || !deferSet) { deferSet = new Set(d); deferSig = sig; } return deferSet.has(dKey(r.s) + '|' + dKey(r.item)); };
+  const deferred = (r) => { const d = (st.config && st.config.defer) || []; if (!d.length || !r || r.dept === REV || ((st.config.deferNot || []).includes(r.id)) || r.alloc || (Array.isArray(r.allocX) && r.allocX.length)) return false; const sig = d.length + ':' + d[0]; if (sig !== deferSig || !deferSet) { deferSet = new Set(d); deferSig = sig; } return deferSet.has(dKey(r.s) + '|' + dKey(r.item)); };
   /* 수익자부담 줄: 편성 도우미의 재원 구분에서 와요(config.fee = '세부사업|세부항목::세입 이름'). 세입에 같은 금액이 자동으로 잡히는 줄이라 따로 표시해요 */
   let feeMap = null; let feeSig = '';
   const feeOf = (r) => { const d = (st.config && st.config.fee) || []; if (!d.length || !r || r.dept === REV) return ''; const sig = d.join('\n'); if (sig !== feeSig || !feeMap) { feeMap = new Map(d.map((x) => { const i = x.lastIndexOf('::'); return [x.slice(0, i), x.slice(i + 2)]; })); feeSig = sig; } return feeMap.get(dKey(r.s) + '|' + dKey(r.item)) || ''; };
@@ -91,6 +91,9 @@
     const a = adminState(); if (!st.admin || !st.config || !a || +a.year !== st.year || !a.fundMap) return;
     const t = a.deferPurpose === false ? [] : Object.keys(a.fundMap).filter((k) => { const x = a.fundMap[k]; return x.settle && !x.general && !x.fee; }).sort();
     if (JSON.stringify(st.config.defer || []) !== JSON.stringify(t)) store.saveConfig(st.year, { defer: t }).catch(() => {});
+    // 세부항목은 목적사업비지만 줄 하나만 수익자부담으로 정한 줄(편성 도우미 세입 탭)은 합계에 넣어요
+    const not = Object.keys(a.fundLine || {}).filter((k) => /^수익자부담:/.test(a.fundLine[k])).sort();
+    if (JSON.stringify(st.config.deferNot || []) !== JSON.stringify(not) && (not.length || (st.config.deferNot || []).length)) store.saveConfig(st.year, { deferNot: not }).catch(() => {});
     const fee = [...new Set((a.expense || []).filter((e) => /^수익자부담:/.test(e.fund || '')).map((e) => dKey(e.s) + '|' + dKey(e.item) + '::' + e.fund.slice(6)))].sort();
     if (JSON.stringify(st.config.fee || []) !== JSON.stringify(fee)) store.saveConfig(st.year, { fee }).catch(() => {});
   }
