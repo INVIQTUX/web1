@@ -2478,7 +2478,8 @@
     const drop = new Map(tw.map((t) => [t.drop.id, t.keep.id]));
     const list = depts().filter((d) => !drop.has(d.id)).map((d) => { const t = tw.find((x) => x.keep.id === d.id); return t && !d.head && t.drop.head ? Object.assign({}, d, { head: t.drop.head }) : d; });
     const dm = Object.assign({}, deptMap()); tw.forEach((t) => { dm[C.key(t.drop.name)] = t.keep.id; });
-    await store.saveConfig(st.year, { depts: list, deptMap: dm });
+    const ro = roster().map((p) => Object.assign({}, p, { depts: [...new Set((p.depts || []).map((x) => drop.get(x) || x))] }));
+    await store.saveConfig(st.year, Object.assign({ depts: list, deptMap: dm }, roster().length ? { roster: ro } : {}));
     for (const p of st.allowList) {
       if (!(p.depts || []).some((x) => drop.has(x))) continue;
       const nd = [...new Set((p.depts || []).map((x) => drop.get(x) || x))];
@@ -2503,7 +2504,8 @@
         await store.updateRows(st.year, changes.map(([rid, , p2]) => [rid, p2]));
         changes.forEach(([rid, , p2]) => { const y = st.rows.find((q) => q.id === rid); if (y) Object.assign(y, p2); });
         const old = depts().find((d) => d.id === id) || {}; const list = depts().filter((d) => d.id !== id).map((d) => (d.id === to && !d.head && old.head ? Object.assign({}, d, { head: old.head }) : d));
-        await store.saveConfig(st.year, { depts: list, deptMap: Object.assign({}, deptMap(), { [C.key(name)]: to }) });
+        const ro = roster().map((p) => Object.assign({}, p, { depts: [...new Set((p.depts || []).map((q) => (q === id ? to : q)))] }));
+        await store.saveConfig(st.year, Object.assign({ depts: list, deptMap: Object.assign({}, deptMap(), { [C.key(name)]: to }) }, roster().length ? { roster: ro } : {}));
         for (const p of st.allowList) { if (!(p.depts || []).includes(id)) continue; await store.setAllow(p.email, Object.assign({}, p, { email: undefined, depts: [...new Set(p.depts.map((q) => (q === id ? to : q)))] })); }
         toast(name + ' 줄 ' + rows.length + '개를 ' + deptName(to) + '(으)로 옮기고 지웠어요.');
       } catch (er) { fail(er); }
