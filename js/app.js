@@ -286,12 +286,13 @@
   /* ---------------- 재원 구분(정산재원) ----------------
    * 사업관리카드의 '정산재원' 칸에 금액이 있는 세부항목은 목적사업비나 수익자부담금으로 봐요(사용자 기준).
    * 그 줄들의 합계만큼 세입 줄을 자동으로 만들어 두 번 넣지 않게 해요. */
-  const FEE_WORDS = [[/수학여행|수련|현장체험/, 'B120301'], [/졸업앨범/, 'B120601'], [/우유/, 'B120102'], [/급식/, 'B120101'], [/해외\s*영어|영어\s*체험/, 'B120901']]; // 해외영어체험비는 본예산에 수익자부담으로(2026-12-10 사용자 확인)
+  const FEE_WORDS = [[/수학여행|수련|현장체험/, 'B120301'], [/졸업앨범/, 'B120601'], [/우유/, 'B120102'], [/급식비/, 'B120101'], [/해외\s*영어|영어\s*체험/, 'B120901']]; // 해외영어체험비는 본예산에 수익자부담으로(2026-12-10 사용자 확인)
   const revNameOf = (code) => { const g = guide.revenue.find((x) => x.code === code); return g ? g.name : ''; };
   /** 정산재원인 줄의 재원 이름: 이름에 수학여행·급식 같은 말이 있으면 수익자부담, 아니면 목적사업비 */
   function settleFundOf(e) {
     const pick = state.feePick && state.feePick[fundKey(e.s, e.item)]; if (pick && revNameOf(pick)) return '수익자부담:' + revNameOf(pick); // 세입 탭에서 직접 고른 과목
-    const t = (e.s || '') + ' ' + (e.item || '');
+    // 세부항목 이름으로만 봐요(세부사업 '학교급식'의 대체인건비·급식기구확충비 같은 목적사업비가 학생급식비로 잡히지 않게)
+    const t = String(e.item || '');
     const hit = FEE_WORDS.find(([re, code]) => re.test(t) && revNameOf(code));
     return hit ? '수익자부담:' + revNameOf(hit[1]) : '목적사업비';
   }
@@ -303,6 +304,8 @@
   function applyFundMap(rows) {
     const fm = state.fundMap; const res = { n: 0, mixed: [] }; if (!fm) return res;
     const seenMixed = {};
+    // 정산재원·일반재원이 섞인 세부항목: 산출내역이 '(운)'으로 시작하는 줄이 일반재원(학교 운영비), 나머지는 정산재원(사업관리카드 쓰는 법)
+    const unKey = {}; state.expense.forEach((e) => { if (/^\(운\)/.test(String(e.basis || '').trim())) unKey[fundKey(e.s, e.item)] = 1; });
     (rows || state.expense).forEach((e) => {
       if (isLocked(e.dept) || e.alloc || (Array.isArray(e.allocX) && e.allocX.length)) return; // 통합교부사업비는 기본운영비(일반재원)
       const x = fm[fundKey(e.s, e.item)];
@@ -311,7 +314,8 @@
         if (PAY_SUB.test(e.s || '') && (e.fund || '일반재원') === '일반재원') { e.fund = '인건비재정결함보조금'; res.n++; res.pay = (res.pay || 0) + 1; return; }
       }
       if (!x || !x.settle) return;
-      if (x.general) { const k = fundKey(e.s, e.item); if (!seenMixed[k]) { seenMixed[k] = 1; res.mixed.push((e.s || '') + ' › ' + (e.item || '')); } return; }
+      if (x.general && unKey[fundKey(e.s, e.item)]) { if (/^\(운\)/.test(String(e.basis || '').trim())) return; }
+      else if (x.general) { const k = fundKey(e.s, e.item); if (!seenMixed[k]) { seenMixed[k] = 1; res.mixed.push((e.s || '') + ' › ' + (e.item || '')); } return; }
       if ((e.fund || '일반재원') !== '일반재원') return; // 이미 정한 재원은 그대로
       e.fund = settleFundOf(e); res.n++;
     });
@@ -2754,7 +2758,21 @@
     });
     window.addEventListener('focus', importOnline);
   }
+  /** 저절로 채우는 학교(SITE.auto)만: 열 때 재원 구분을 다시 맞춰요(세부사업 이름 때문에 잘못 잡힌 수익자부담 되돌리기, 섞인 세부항목 나누기).
+   *  사람이 세입 탭에서 고른 과목(feePick)은 그대로 */
+  function fixFundAuto() {
+    if (!SITE.auto || !state.fundMap) return;
+    let n = 0;
+    state.expense.forEach((e) => {
+      if (!/^수익자부담:/.test(e.fund || '') || (state.feePick && state.feePick[fundKey(e.s, e.item)])) return;
+      const f = settleFundOf(e); if (f !== e.fund) { e.fund = f; n++; }
+    });
+    Object.keys(state.fundMap).forEach((k) => { const x = state.fundMap[k]; if (x && x.settle) x.fee = settleFundOf({ s: k.split('|')[0], item: k.split('|').slice(1).join('|') }) === '목적사업비' ? 0 : 1; });
+    n += applyFundMap().n;
+    if (n) { save(); renderAll(); }
+  }
   window.__app = { get state() { return state; }, runChecks, boResult, revTotal, expTotal, deptStats, progress };
   init();
+  try { fixFundAuto(); } catch (e) { /* 재원 구분은 사전 작업에서 다시 올려도 돼요 */ }
   pubOwnRev();
 })();
