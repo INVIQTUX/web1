@@ -3,7 +3,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<script src="../js/site.js?v=208"></script><!-- 학교별 설정(호남중/호남고) -->
+<script src="../js/site.js?v=209"></script><!-- 학교별 설정(호남중/호남고) -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>/* 휴대폰이면 휴대폰 화면으로(파일 올리기·큰 표 없이 보고 고치는 화면). 'PC 화면으로 보기'를 누르면 그 창에서는 그대로 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('pc')==='1'){try{sessionStorage.setItem('budget-pc','1');}catch(e){}return;}if(q.get('m')==='1'||q.get('embed')==='1'||sessionStorage.getItem('budget-pc')==='1')return;if(!(matchMedia('(max-width: 760px)').matches&&matchMedia('(pointer: coarse)').matches))return;q.set('m','1');location.replace('request.html?'+q.toString()+(/request\.html/.test(location.pathname)?location.hash:''));}catch(e){}})();</script>
 <meta name="color-scheme" content="light dark">
@@ -12,9 +12,9 @@
 <link rel="icon" href="img/favicon-go.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon-go.png">
 <script>/* 글자 크기: 기본은 보통(1배). 행정실 도구 › 글자 크기에서 원할 때만 키워요(2026-12-11 사용자: 자동 확대는 너무 큼) */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'1',z=+v||1;document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
-<link rel="stylesheet" href="../css/style.css?v=208">
-<link rel="stylesheet" href="../css/request.css?v=208">
-<link rel="stylesheet" href="css/site.css?v=208">
+<link rel="stylesheet" href="../css/style.css?v=209">
+<link rel="stylesheet" href="../css/request.css?v=209">
+<link rel="stylesheet" href="css/site.css?v=209">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -140,7 +140,7 @@
     <div class="rq-admin">
       <div class="card">
         <div class="card-head"><h3>부서와 부서장 <span class="pill" id="ad-dept-count"></span></h3><div class="actions"><input type="file" id="ad-duty" accept=".hwpx" hidden><button class="btn small" id="ad-twin-dept" hidden>같은 부서 합치기</button><button class="btn small danger" id="ad-junk-dept" hidden>잘못 들어온 부서 정리</button><button class="btn small ghost" id="ad-duty-btn" hidden>업무분장표에서 후보 불러오기</button></div></div>
-        <p class="muted small">여기 적은 이름이 예산요구서·에듀파인 부서 이름이 돼요. 부서는 사업관리카드에서 들어와요. 부서장 칸을 누르면 그 부서 담당자 이름이 나와요. 이름은 한글·영문·숫자만 돼요.</p>
+        <p class="muted small">여기 적은 이름이 예산요구서·에듀파인 부서 이름이 돼요. 부서는 사업관리카드에서 들어와요. 부서장은 칸에 바로 적거나, 칸을 눌러 목록(그 부서 담당자가 위, 아래는 교직원 전체)에서 골라요. 이름은 한글·영문·숫자만 돼요.</p>
         <div id="ad-depts" class="rq-depts"></div>
         <div class="actions dept-adds"><button class="btn small" id="ad-add-dept">+ 부서</button><button class="btn small" id="ad-add-sub">+ 교과 부서</button></div>
         <div id="ad-duty-cand" class="duty-cand" hidden></div>
@@ -225,20 +225,20 @@
 <datalist id="dl-qty"></datalist>
 <datalist id="dl-cnt"></datalist>
 
-<script src="../data/guide-jb-private-2026.js?v=208"></script>
-<script src="../data/guide-jb-private-2027.js?v=208"></script>
-<script src="data/school-honamgo.js?v=208"></script>
-<script src="../js/school-profile.js?v=208"></script>
-<script src="data/firebase-config.js?v=208"></script>
-<script src="../js/req/core.js?v=208"></script>
-<script src="../js/req/stdformula.js?v=208"></script>
-<script src="../js/req/store.js?v=208"></script>
-<script src="../js/req/snaps.js?v=208"></script>
-<script src="../js/version.js?v=208"></script>
-<script src="../js/combo.js?v=208"></script>
-<script src="../data/check-rules.js?v=208"></script>
-<script src="../js/won.js?v=208"></script>
-<script src="../js/adjeq.js?v=208"></script>
-<script src="../js/req/app.js?v=208"></script>
+<script src="../data/guide-jb-private-2026.js?v=209"></script>
+<script src="../data/guide-jb-private-2027.js?v=209"></script>
+<script src="data/school-honamgo.js?v=209"></script>
+<script src="../js/school-profile.js?v=209"></script>
+<script src="data/firebase-config.js?v=209"></script>
+<script src="../js/req/core.js?v=209"></script>
+<script src="../js/req/stdformula.js?v=209"></script>
+<script src="../js/req/store.js?v=209"></script>
+<script src="../js/req/snaps.js?v=209"></script>
+<script src="../js/version.js?v=209"></script>
+<script src="../js/combo.js?v=209"></script>
+<script src="../data/check-rules.js?v=209"></script>
+<script src="../js/won.js?v=209"></script>
+<script src="../js/adjeq.js?v=209"></script>
+<script src="../js/req/app.js?v=209"></script>
 </body>
 </html>
