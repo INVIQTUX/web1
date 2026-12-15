@@ -1046,7 +1046,7 @@
     if (label) pushHist({ label, rows: changes });
     try { await store.updateRows(st.year, changes.map(([x, , p2]) => [x, p2])); saving(false); } catch (e) { fail(e); }
   }
-  async function moveRow(rowId, toKey, beforeId, unlink) {
+  async function moveRow(rowId, toKey, beforeId, unlink, join) {
     const id = st.view; if (!editable(id)) return;
     const boxes = deptBoxes(id);
     const from = boxes.find((b) => b.rows.some((r) => r.id === rowId)); const to = boxes.find((b) => b.key === toKey);
@@ -1058,11 +1058,16 @@
     const desired = boxes.flatMap((b) => b.rows.map((r) => r.id));
     const extra = from === to ? {} : { [rowId]: boxFields(to) };
     if (unlink) extra[rowId] = Object.assign(extra[rowId] || {}, { alloc: null, allocX: [] }); // 통합교부 괄호 밖으로 끌면 연결이 빠져요
+    let jmsg = '';
+    if (join) { const j = { alloc: join.name, allocX: [] }; if (join.item != null && (join.item || '') !== (row.item || '')) { j.item = join.item; row.item = join.item; }
+      if (row.cost === '일반업무추진비') { j.cost = '목적사업업무추진비'; jmsg = ' 비목은 목적사업업무추진비로 바꿨어요.'; }
+      extra[rowId] = Object.assign(extra[rowId] || {}, j); }
     const pv = to.rows[at - 1]; const nx = to.rows[at + 1];
-    const adopt = id !== REV && pv && nx && itemKey(pv) !== '' && itemKey(pv) === itemKey(nx) && itemKey(row) !== itemKey(pv) ? pv.item : null;
+    const adopt = join ? null : id !== REV && pv && nx && itemKey(pv) !== '' && itemKey(pv) === itemKey(nx) && itemKey(row) !== itemKey(pv) ? pv.item : null;
     if (adopt) { extra[rowId] = Object.assign(extra[rowId] || {}, { item: adopt }); row.item = adopt; }
     if (from !== to && row.costAuto !== false && !row.cost) { const sg = suggest(Object.assign({}, row, boxFields(to))); if (sg && sg.cost) Object.assign(extra[rowId], { cost: sg.cost, costCheck: sg.check, costWhy: sg.why, costAuto: true }); }
-    await applyOrder(id, desired, [rowId], extra, unlink ? AN0() + '에서 빼고 옮김' : from === to ? '줄 순서 바꿈' : '줄을 다른 세부사업으로 옮김');
+    await applyOrder(id, desired, [rowId], extra, join ? AN0() + ' 「' + join.name + '」에 넣음' : unlink ? AN0() + '에서 빼고 옮김' : from === to ? '줄 순서 바꿈' : '줄을 다른 세부사업으로 옮김');
+    if (join) { toast(AN0() + ' 「' + join.name + '」에 넣었어요.' + jmsg, { label: '되돌리기', fn: undoOp }); return; }
     if (unlink) toast(AN0() + ' 연결을 뺐어요. 되돌리기로 취소할 수 있어요.', { label: '되돌리기', fn: undoOp });
     if (adopt) toast('세부항목을 「' + adopt + '」(으)로 바꿨어요.', { label: '되돌리기', fn: undoOp });
     else if (orderedRows(id).map((r) => r.id).join(',') !== desired.join(',')) toast('같은 세부항목끼리 모여요. 다른 묶음 줄 사이에 놓아 주세요.');
@@ -2387,12 +2392,17 @@
           trs.forEach((t, k) => { const r = t.getBoundingClientRect(); const al = t.previousElementSibling && t.previousElementSibling.classList.contains('al-head'); const inA = fi >= 0 ? k >= fi && k <= li + 1 : k === home; slots.push({ box: tb.dataset.box, before: t.dataset.id, y: al ? t.previousElementSibling.getBoundingClientRect().top : r.top, bname, inA }); });
           const lastTr = trs[trs.length - 1]; const hd = tb.querySelector('tr'); const yb = lastTr ? lastTr.getBoundingClientRect().bottom : hd ? hd.getBoundingClientRect().bottom : null;
           if (yb != null) slots.push({ box: tb.dataset.box, before: null, y: yb, bname, inA: fi >= 0 ? li === trs.length - 1 : home === trs.length });
+          // 통합교부 띠(제목) 위로 가져오면 그 통합교부에 넣어요(사용자 12-15)
+          $$('tr.al-head', tb).forEach((ah) => { const fr = rowsAll.find((r) => r.id === ah.dataset.ah); const nm = fr && rowAllocs(fr)[0]; if (!nm || rowAllocs(me).includes(nm)) return;
+            const r = ah.getBoundingClientRect(); slots.push({ box: tb.dataset.box, before: fr.id === d.id ? null : fr.id, y: r.top + r.height / 2, ly: r.bottom, top: r.top, bot: r.bottom, bname, join: nm, ah, item: fr.item }); });
           // 괄호 끝 바로 아래 '빼기' 자리: 같은 위치지만 한 칸(24px) 아래
           if (myAl.length && (fi >= 0 || home >= 0)) { const endK = fi >= 0 ? li : home - 1; const endTr = trs[endK]; const nxt = trs[endK + 1];
             if (endTr) { const yb2 = endTr.getBoundingClientRect().bottom; slots.push({ box: tb.dataset.box, before: nxt ? nxt.dataset.id : null, y: yb2 + 24, ly: yb2 + 3, bname, inA: false, out: true }); } }
         });
-        let best = null; slots.forEach((sl) => { const dd = Math.abs(y - sl.y) - (sl.out ? 0.5 : 0); if (!best || dd < best.dd) best = Object.assign({ dd }, sl); });
+        let best = null; slots.forEach((sl) => { const dd = sl.join && y >= sl.top && y <= sl.bot ? -1 : Math.abs(y - sl.y) - (sl.out ? 0.5 : 0); if (!best || dd < best.dd) best = Object.assign({ dd }, sl); });
         if (!best) return null;
+        if (best.join) { const ok = st.admin; return { box: best.box, before: best.before, y: best.ly, x: gr.left, w: gr.width, join: best.join, item: best.item, ah: best.ah, joinNo: !ok, inA: ok,
+          tag: ok ? AN0() + ' 「' + best.join + '」에 넣어요' + (myAl.length ? ' (지금 연결은 빠져요)' : '') : AN0() + ' 연결은 행정실만 바꿀 수 있어요' }; }
         const unlink = myAl.length > 0 && !best.inA; const bf = best.before && rowsAll.find((r) => r.id === best.before);
         const where = best.bname + ' · ' + (bf ? '「' + (bf.basis || bf.item || '빈 줄') + '」 위' : '맨 아래') + (myAl.length ? (unlink ? ' · ' + AN0() + '에서 빠져요' : ' · ' + AN0() + ' 안') : '');
         return { box: best.box, before: best.before, y: best.ly != null ? best.ly : best.y, x: gr.left, w: gr.width, tag: where, unlink, inA: myAl.length && !unlink };
@@ -2422,7 +2432,8 @@
       if (d.kind !== 'side') { const gr = grid.getBoundingClientRect(); follow.hidden = false; follow.style.top = Math.round(y) + 'px'; follow.style.left = gr.left + 'px'; follow.style.width = gr.width + 'px'; }
       const gh = ghost.offsetHeight || 30; const gw = ghost.offsetWidth || 200;
       const near = d.t && Math.abs(y - d.t.y) <= (d.kind === 'side' ? 15 : SNAP);
-      if (d.t) showLine(d.t.y, d.t.x, d.t.w, d.t.tag); else line.hidden = true; line.classList.toggle('in-al', !!(d.t && d.t.inA)); line.classList.toggle('out-al', !!(d.t && d.t.unlink));
+      if (d.t) showLine(d.t.y, d.t.x, d.t.w, d.t.tag); else line.hidden = true; line.classList.toggle('in-al', !!(d.t && d.t.inA)); line.classList.toggle('out-al', !!(d.t && d.t.unlink)); line.classList.toggle('no-al', !!(d.t && d.t.joinNo));
+      $$('tr.al-head.join-on', grid).forEach((t) => { if (!d.t || t !== d.t.ah) t.classList.remove('join-on'); }); if (d.t && d.t.ah) d.t.ah.classList.add('join-on');
       line.classList.toggle('near', !!near); ghost.classList.toggle('snap', !!near);
       let gx; let gy;
       if (near) { gx = d.kind === 'side' ? d.t.x : Math.min(Math.max(d.t.x + 8, x - 24), d.t.x + d.t.w - gw - 8); gy = d.t.y - gh / 2; }
@@ -2446,13 +2457,14 @@
     }
     function finish() {
       if (!d) return;
-      cancelAnimationFrame(raf); line.hidden = true; follow.hidden = true; line.classList.remove('near');
+      cancelAnimationFrame(raf); line.hidden = true; follow.hidden = true; line.classList.remove('near'); $$('tr.al-head.join-on', grid).forEach((t) => t.classList.remove('join-on'));
       d.el.classList.remove('dragging'); (d.twins || []).forEach((x) => x.classList.remove('dragging')); document.body.classList.remove('rq-dragging');
       const t = d.t; const x = d; d = null;
       // 띠가 놓일 자리로 쏙 들어간 뒤 사라져요
       if (t) { ghost.classList.add('snap', 'drop'); const gw = ghost.offsetWidth; ghost.style.transform = 'translate(' + Math.round(x.kind === 'side' ? t.x : Math.min(Math.max(t.x + 8, x.x - 24), t.x + t.w - gw - 8)) + 'px,' + Math.round(t.y - ghost.offsetHeight / 2) + 'px)'; setTimeout(() => { if (!d) ghost.hidden = true; }, 160); } else ghost.hidden = true;
       if (!t) return;
-      if (x.kind === 'row') moveRow(x.id, t.box, t.before, t.unlink); else moveBox(x.key, t.before);
+      if (x.kind === 'row' && t.joinNo) { toast(AN0() + ' 연결은 행정실만 바꿀 수 있어요. 대화방에 말씀해 주세요.'); return; }
+      if (x.kind === 'row') moveRow(x.id, t.box, t.before, t.unlink, t.join ? { name: t.join, item: t.item } : null); else moveBox(x.key, t.before);
     }
     /* 끌다가 창을 벗어나거나 다른 창으로 갔다 오면 손을 뗀 신호가 안 와서 띠가 화면에 남았어요 → 그럴 땐 옮기지 않고 끌기를 그만둬요 */
     const cancelDrag = () => { if (!d) return; d.t = null; finish(); ghost.hidden = true; };

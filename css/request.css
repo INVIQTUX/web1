@@ -1274,3 +1274,7 @@ body.rq-sheet .rq-body.chat-open .rq-chat { z-index: 90; }
 .rq-grid tbody.box > tr[data-id] > td.c-item.rep::before { left: 32px; }
 .rq-grid tbody.box > tr.al-head > td.lbl { padding-left: 24px !important; }
 .rq-grid tbody.box:not(.unk) > tr.box-head .box-title { margin-left: -20px; }
+
+/* 통합교부 띠 위로 끌어 넣기(사용자 12-15) */
+.rq-grid tr.al-head.join-on > td { background: rgba(52,199,89,.16); outline: 2px solid #34c759; outline-offset: -2px; }
+.drop-line.no-al { background: #8e8e93; box-shadow: none; } .drop-line.no-al::before, .drop-line.no-al .drop-tag { background: #8e8e93; }
