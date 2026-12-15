@@ -56,7 +56,7 @@
       school: {
         name: sd.name, corp: sd.corp, office: sd.office, kind: sd.kind,
         classes: sd.classes, students: sd.students, area: sd.area, staff: sd.staff, committee: sd.committee, committeeQuota: sd.committeeQuota, committeeBasis: sd.committeeBasis, quotaBasisSet: true,
-        wage: sd.wage, safety: sd.safety, utility: sd.utility || 0, basicManual: sd.basicManual || 0, secretary: 1, priceFactor: guide.basicOp.priceFactor, roundUnit: 1
+        wage: sd.wage, safety: sd.safety, utility: sd.utility || 0, basicManual: sd.basicManual || 0, ref2027: sd.ref2027 || null, secretary: 1, priceFactor: guide.basicOp.priceFactor, roundUnit: 1
       },
       setup: { chairman: '', principal: '', vice: '', adminChief: '', officer: '', place: '본관 회의실', placeAdj: '본관 회의실', placeCouncil: '본관 회의실', adjusters: '교감, 각 부장교사, 행정실장' },
       setupOpen: true,
@@ -86,6 +86,9 @@
     s.school = Object.assign({}, d.school, s.school || {});
     ['staff', 'committee', 'committeeQuota'].forEach((k) => { if (!+s.school[k]) s.school[k] = d.school[k]; });
     if (!s.school.corp || /○○/.test(s.school.corp)) s.school.corp = d.school.corp;
+    // 호남고: 비어 있던 학교 숫자·통합교부는 교육청 현황표 기본값으로 채워요(직접 고친 값은 그대로)
+    if (/고등/.test(String(s.school.kind || '')) && !+s.school.basicManual && +d.school.basicManual) ['classes', 'students', 'area', 'basicManual', 'safety', 'wage', 'utility', 'ref2027'].forEach((k) => { s.school[k] = d.school[k]; });
+    if (!(s.allocs || []).length && d.allocs.length) s.allocs = d.allocs;
     const hadAdj = s.setup && 'placeAdj' in s.setup;
     s.setup = Object.assign({}, d.setup, s.setup || {});
     // 회의 장소를 셋으로 나눔(2026-12-11): 예전 한 칸 값을 세 칸 모두에 그대로
@@ -170,6 +173,7 @@
     } catch (e) { return null; }
   }
   let state = load() || defaultState();
+  if (state.school && state.school.ref2027) window.SCHOOL_DEFAULT.ref2027 = state.school.ref2027;
 
   /* ---------------- 되돌리기 · 다시 실행 ----------------
    * 저장할 때마다 바로 앞 상태를 기록해요. */
@@ -951,10 +955,37 @@
         '회계연도 ' + E('2027') + ', 예산구분 ' + E('본예산') + '인지 봐요.',
         '위쪽 초록 단추 ' + E('[본예산업로드 서식다운]') + '을 눌러 내려받아요(사진 2의 빨간 네모).',
         '받은 파일(budget.xls)을 아래 칸에 끌어다 놓아요.',
-        '선생님들 입력이 끝나면 이 칸의 ' + E('[에듀파인에 올릴 파일 받기]') + '를 눌러 받은 파일을, 같은 화면 ' + E('[예산업로드]') + '(사진 2의 파란 네모)로 올려요.'] }
+        '선생님들 입력이 끝나면 이 칸의 ' + E('[에듀파인에 올릴 파일 받기]') + '를 눌러 받은 파일을, 같은 화면 ' + E('[예산업로드]') + '(사진 2의 파란 네모)로 올려요.'] },
+    stat: { title: '⑤ 교육청 현황표(학교기본운영비·통합교부사업비)', kinds: ['stat'], acc: '.xlsx,.xls',
+      steps: ['교육청 공문 ' + E('2027학년도 사학기관 예산편성 및 운영지침 안내') + '의 붙임 파일 두 개를 내려받아요: ' + E('[붙임2] 2027학년도 학교기본운영비 현황.xlsx') + ', ' + E('[붙임3] 2027학년도 통합교부사업비 학교별 현황.xlsx') + '.',
+        '두 파일을 하나씩 아래 칸에 끌어다 놓아요. 사전 작업 맨 위 큰 칸에 두 파일을 한꺼번에 놓아도 돼요.'] }
   };
-  const KIND_NAME = { form: '본예산업로드 서식', prev: '작년 예산서(예산내역·세출예산명세서)', card: '사업관리카드', spend: '지출결의목록', con: '공공요금및용역 목록', cat: '세부항목코드관리 목록', duty: '업무분장표', rev: '에듀파인 세입 목록', revbook: '세입예산서' };
-  const KIND_SLOT = { form: '④', prev: '①', card: '①', cat: '②', duty: '③' };
+  const KIND_NAME = { stat: '교육청 현황표', form: '본예산업로드 서식', prev: '작년 예산서(예산내역·세출예산명세서)', card: '사업관리카드', spend: '지출결의목록', con: '공공요금및용역 목록', cat: '세부항목코드관리 목록', duty: '업무분장표', rev: '에듀파인 세입 목록', revbook: '세입예산서' };
+  const KIND_SLOT = { form: '④', prev: '①', card: '①', cat: '②', duty: '③', stat: '⑤' };
+  /* ⑤ 교육청 현황표(사립고): 학교기본운영비 현황 → 학교 규모·기본운영비 소계·공제, 통합교부사업비 학교별 현황 → 통합교부 목록 */
+  const wbRows = (wb) => { const o = {}; wb.SheetNames.forEach((n) => { o[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' }); }); return o; };
+  function statKind(wb) { return window.EduStat && wb.Sheets['사립고'] ? EduStat.kindOf({ '사립고': XLSX.utils.sheet_to_json(wb.Sheets['사립고'], { header: 1, raw: true, defval: '' }).slice(0, 5) }) : null; }
+  /** 현황표 한 파일을 읽어 우리 학교 값으로 채워요. 돌려주는 값: 결과 문장(못 읽으면 null) */
+  async function loadStatFile(file) {
+    let wb; try { wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); } catch (er) { return null; }
+    const sh = wbRows(wb); const kind = EduStat.kindOf(sh); const nm = state.school.name || window.SCHOOL_DEFAULT.name;
+    if (kind === 'basic') {
+      const b = EduStat.parseBasic(sh['사립고'], nm); if (!b) return null;
+      const sc = state.school;
+      Object.assign(sc, { classes: b.classes, students: b.students, area: b.area, basicManual: b.basicSubtotal, safety: b.safety, wage: b.parts.wage, utility: b.parts.utility });
+      sc.ref2027 = { basicSubtotal: b.basicSubtotal, allocTotal: b.allocTotal, gross: b.gross, safety: b.safety, transfer: b.transfer, marDec: b.marDec, janFeb: b.janFeb, parts: b.parts };
+      window.SCHOOL_DEFAULT.ref2027 = sc.ref2027;
+      save(); return '학교기본운영비 소계 ' + fmt(b.basicSubtotal) + '원 · ' + b.classes + '학급 ' + b.students + '명을 넣었어요';
+    }
+    if (kind === 'alloc') {
+      const lk = Object.keys(sh).find((k) => /사업\s*목록/.test(k));
+      const a = EduStat.parseAlloc(sh['사립고'], nm, lk ? sh[lk] : null); if (!a) return null;
+      const old = {}; (state.allocs || []).forEach((x) => { old[x.name] = x; });
+      state.allocs = a.allocs.map((x) => ({ id: (old[x.name] && old[x.name].id) || uid(), name: x.name, amount: x.amount, dept: x.dept || (old[x.name] && old[x.name].dept) || '' }));
+      save(); return '통합교부사업 ' + a.allocs.length + '개 ' + fmt(a.allocs.reduce((t, x) => t + x.amount, 0)) + '원을 넣었어요';
+    }
+    return null;
+  }
   /** 파일 종류 알아보기(머리글·시트 이름으로) */
   async function detectFile(file) {
     if (/\.hwpx$/i.test(file.name)) return { k: 'duty' };
@@ -962,6 +993,7 @@
     const ws = wb.Sheets[wb.SheetNames[0]];
     const head = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).slice(0, 8).map((r) => r.join(' ')).join(' ').replace(/\s+/g, '');
     const has = (re) => re.test(head) || re.test(wb.SheetNames.join(' '));
+    if (statKind(wb)) return { k: 'stat' };
     if (wb.Sheets['세출예산서식'] || /전년산출식/.test(head)) { const fh = XLSX.utils.sheet_to_json(wb.Sheets['세출예산서식'] || ws, { header: 1, defval: '' })[0] || []; return { k: 'form', head: fh.map((x) => String(x).trim()).filter(Boolean) }; }
     if (has(/지출결의목록|결의일자/)) return { k: 'spend' };
     if (has(/공공요금및용역|계약\(용역\)명/)) return { k: 'con' };
@@ -1034,6 +1066,7 @@
     if (popSlot === 'prev') { if (d.k === 'card') await loadCardAll(file); else await loadPrevFile(file); }
     else if (popSlot === 'cat' || popSlot === 'duty') await hubSend(popSlot, file);
     else if (popSlot === 'upload') eduFormTake(d.head, file.name);
+    else if (popSlot === 'stat') { const m = await loadStatFile(file); toast(m || '이 파일에서 우리 학교 줄을 찾지 못했어요.'); renderHeader(); }
     renderPrevCard(); closeHubPop();
   }
   const hubShut = new Set();
@@ -1063,6 +1096,9 @@
     const ef = state.eduForm; const nUp = eduUploadRows().length;
     slots.push({ id: 'upload', n: 4, title: HUB_HOW.upload.title.slice(2), need: '권장', state: ef ? 'done' : 'todo', status: ef ? ok('') : '',
       acts: up('upload', ef ? '다시 올리기' : '파일 올리기', !ef) + (ef ? '<button class="btn small primary" data-prev="edu-make"' + (nUp ? '' : ' disabled') + '>에듀파인에 올릴 파일 받기</button>' : '') });
+    const stB = !!(state.school.ref2027 && +state.school.basicManual); const stA = (state.allocs || []).length;
+    slots.push({ id: 'stat', n: 5, title: HUB_HOW.stat.title.slice(2), need: '필수', state: stB && stA ? 'done' : 'todo', status: stB && stA ? ok('기본운영비 · 통합교부 ' + stA + '개') : '',
+      acts: up('stat', stB && stA ? '다시 올리기' : '파일 올리기', !(stB && stA)) + (stB && !stA ? ' <span class="muted small">통합교부사업비 파일이 남았어요</span>' : !stB && stA ? ' <span class="muted small">학교기본운영비 파일이 남았어요</span>' : '') });
     el.innerHTML = slots.map(hubSlot).join('');
     // 사전 작업: 남은 칸 수(필수·권장만)를 편성 진행 탭에 숫자로, 다 끝나면 납작하게
     const left = slots.filter((o) => o.state === 'todo' && (o.need === '필수' || o.need === '권장')).length;
@@ -1091,6 +1127,7 @@
       const ws = wb.Sheets[wb.SheetNames[0]];
       const head = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).slice(0, 8).map((r) => r.join(' ')).join(' ').replace(/\s+/g, '');
       const has = (re) => re.test(head) || re.test(wb.SheetNames.join(' '));
+      if (statKind(wb)) { const m = await loadStatFile(file); out.push([name, m ? '⑤ ' + m : '우리 학교 줄을 찾지 못했어요', m ? 'ok' : 'bad']); continue; }
       if (has(/세출예산서식|전년산출식/)) { const rows = XLSX.utils.sheet_to_json(wb.Sheets['세출예산서식'] || ws, { header: 1, defval: '' }); const hr = rows.find((x) => x.includes('부서명')) || []; eduFormTake(hr.map((x) => String(x).trim()), name); out.push([name, '④ 본예산업로드 서식에 넣었어요', 'ok']); }
       else if (has(/사업관리카드/)) jobs.push({ k: 'card', file, name });
       else if (has(/예산내역|세출예산명세서|세출예산서/)) jobs.push({ k: 'prev', file, name });
@@ -1297,7 +1334,7 @@
   function renderBasicOp() {
     const r = boResult(); const k = guide.basicOp.middle; const g = guide.basicOp; const s = state.school;
     // 우리 학교의 교육청 현황표 값(직접 입력한 학교는 없음 → 비교 칸을 비워 둬요)
-    const ref = window.SCHOOL_DEFAULT['ref' + guide.year] || window.SCHOOL_DEFAULT.ref2026 || { parts: {} };
+    const ref = (s.ref2027 && guide.year === 2027 ? s.ref2027 : null) || window.SCHOOL_DEFAULT['ref' + guide.year] || window.SCHOOL_DEFAULT.ref2026 || { parts: {} };
     const row = (label, formula, v, refv) => '<tr><td>' + label + '</td><td class="muted small">' + formula + '</td><td class="num">' + fmt(v) + '</td><td class="num muted">' + (refv != null ? fmt(refv) : '') + '</td></tr>';
     const jf = janFeb(r);
     $('#bo-hero').innerHTML = '<div class="stat big"><b>' + fH(r.transfer) + '</b><span>학교회계 전출액</span></div><div class="stat"><b>' + fH(r.transfer - jf) + '</b><span>3~12월분</span></div><div class="stat"><b>' + fH(jf) + '</b><span>다음해 1~2월분</span></div><div class="stat"><b>' + fH(r.allocTotal) + '</b><span>' + AS + ' ' + state.allocs.length + '개</span></div>';
@@ -1305,12 +1342,14 @@
     const pend = (k) => (g.pending && g.pending[k] ? ' <span class="pill warn" title="' + esc(g.pending[k]) + '">교부계획 확인</span>' : '');
     if (r.manual) {
       // 고등학교: 교육청 현황표의 학교기본운영비 소계를 그대로 써요(중학교 산식을 쓰지 않음)
-      $('#basicop-calc').innerHTML = '<table class="grid"><thead><tr><th>구분</th><th>산식</th><th>금액</th><th></th></tr></thead><tbody>' +
-        row('학교기본운영비 소계', '교육청 현황표 값(설정에서 입력)', r.subtotal, null) +
-        row(AN, state.allocs.length + '개 사업 합계', r.allocTotal, null) +
-        row('(공제) 학교안전공제회비', '설정 입력값', -r.safety, null) +
-        '<tr class="total"><td colspan="2">학교회계 전출액</td><td class="num">' + fmt(r.transfer) + '</td><td></td></tr></tbody></table>' +
-        (r.subtotal ? '' : '<p class="note">설정 › 학교기본운영비 소계에 교육청 현황표 금액을 넣어 주세요.</p>');
+      const rp = ref.parts || {}; const sub = (label, k) => (rp[k] ? row('<span class="muted">· ' + label + '</span>', '교육청 현황표', null, rp[k]) : '');
+      $('#basicop-calc').innerHTML = '<table class="grid"><thead><tr><th>구분</th><th>산식</th><th>쓰는 값</th><th>교육청 ' + guide.year + '</th></tr></thead><tbody>' +
+        sub('교당경비', 'perSchool') + sub('급당경비', 'perClass') + sub('학생당경비', 'perStudent') + sub('보정지수', 'yearly') + sub('학급교육활동비', 'classActivity') + sub('건물유지비', 'building') + sub('학교운영지원비', 'support') + sub('공공요금 등 추가 지원', 'utility') + sub('학교회계직 인건비', 'wage') +
+        '<tr class="sub"><td colspan="2">기본운영비 소계 <span class="muted small">(설정 입력값)</span></td><td class="num">' + fmt(r.subtotal) + '</td><td class="num muted">' + (ref.basicSubtotal != null ? fmt(ref.basicSubtotal) : '') + '</td></tr>' +
+        row(AN, state.allocs.length + '개 사업 합계', r.allocTotal, ref.allocTotal) +
+        row('(공제) 학교안전공제회비', '설정 입력값', -r.safety, ref.safety != null ? -ref.safety : null) +
+        '<tr class="total"><td colspan="2">학교회계 전출액</td><td class="num">' + fmt(r.transfer) + '</td><td class="num muted">' + (ref.transfer != null ? fmt(ref.transfer) : '') + '</td></tr></tbody></table>' +
+        (r.subtotal ? '' : '<p class="note">편성 진행 › 사전 작업 ⑤에 교육청 현황표를 올려 주세요.</p>');
     } else
     $('#basicop-calc').innerHTML = '<table class="grid"><thead><tr><th>구분</th><th>산식</th><th>계산값</th><th>' + '교육청 ' + guide.year + '</th></tr></thead><tbody>' +
       row('교당경비', fmt(k.perSchool) + '원', r.parts.perSchool, ref.parts.perSchool) +
@@ -2367,6 +2406,8 @@
     $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     $('#btn-tools').classList.toggle('on', ['tools', 'settings', 'avail', 'pay'].includes(t));
     $$('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
+    // 요구서 안의 창(부서 상세 등)이 열린 채 다른 탭으로 가면 맨 위가 흐린 채 남지 않게 해요
+    const rqm = t === 'requests' && window.__rqModal === true; document.body.classList.toggle('rq-blur', rqm); document.body.classList.toggle('modal-open', rqm);
     renders[t]();
     try { sessionStorage.setItem('honamgo-tab', t); } catch (e) { /* 무시 */ }
     // 주소 끝(#expense 등)을 탭과 맞춰 두면 브라우저 '뒤로 가기'가 이전 탭으로 돌아가요.
