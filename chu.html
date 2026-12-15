@@ -2,15 +2,15 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<script src="js/site.js?v=221"></script><!-- 학교별 설정(호남중/호남고) -->
+<script src="js/site.js?v=222"></script><!-- 학교별 설정(호남중/호남고) -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <title>추경 도우미 · 호남중</title>
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <script>/* 테마: 화면이 그려지기 전에 정해서 깜빡임 없이 */(function(){try{var t=SITE.theme0();if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();</script>
-<link rel="stylesheet" href="css/style.css?v=221">
-<link rel="stylesheet" href="css/chu.css?v=221">
+<link rel="stylesheet" href="css/style.css?v=222">
+<link rel="stylesheet" href="css/chu.css?v=222">
 </head>
 <body>
 <div class="app">
@@ -37,11 +37,17 @@
 
 <main id="main">
   <section class="card chu-gate" id="gate" hidden>
-    <h3>행정실 계정으로 로그인해 주세요</h3>
+    <h3 id="gate-title">행정실 계정으로 로그인해 주세요</h3>
     <p class="muted" id="gate-msg">본예산 편성 도우미와 같은 계정이에요. 편성 도우미에서 로그인했다면 이 화면도 바로 열려요.</p>
     <div class="chu-gate-row" id="gate-login">
       <button class="btn primary" id="gate-google">구글 계정으로 로그인</button>
       <form id="gate-link" class="gate-link"><input type="email" id="gate-email" placeholder="학교 이메일 주소" autocomplete="email" required><button class="btn">로그인 링크 받기</button></form>
+    </div>
+    <div class="chu-gate-row" id="gate-rules" hidden>
+      <button class="btn primary" id="gate-copy">보안 규칙 복사</button>
+      <a class="btn" id="gate-console" target="_blank" rel="noopener">파이어베이스 콘솔 규칙 탭 열기</a>
+      <button class="btn" id="gate-retry">다시 확인</button>
+      <button class="btn ghost" id="gate-out">다른 계정으로 로그인</button>
     </div>
   </section>
 
@@ -72,10 +78,11 @@
 </main>
 </div>
 <div class="toast" id="toast" role="status"></div>
-<script src="data/firebase-config.js?v=221"></script>
-<script src="js/vendor/xlsx-js-style.min.js?v=221"></script>
-<script src="js/chu-core.js?v=221"></script>
-<script type="module" src="js/chu.js?v=221"></script>
-<script src="js/version.js?v=221"></script>
+<script src="data/firebase-config.js?v=222"></script>
+<script src="js/vendor/xlsx-js-style.min.js?v=222"></script>
+<script src="js/req/core.js?v=222"></script>
+<script src="js/chu-core.js?v=222"></script>
+<script type="module" src="js/chu.js?v=222"></script>
+<script src="js/version.js?v=222"></script>
 </body>
 </html>

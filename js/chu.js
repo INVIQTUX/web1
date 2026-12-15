@@ -43,14 +43,18 @@ try { const s = localStorage.getItem(SITE.k('req-fb')); if (!cfg && s) cfg = JSO
 let A; let F; let auth; let fs;
 const LINK_KEY = SITE.k('req-link-email');
 
-function showGate(msg, canLogin) {
+const OWNER_KEY = SITE.k('req-owner');
+// mode: 'login'(로그인 단추) · 'rules'(규칙 복사 단추) · 그 밖은 단추 없음
+function showGate(title, msg, mode) {
   $('#gate').hidden = false; $('#upload').hidden = true; $('#work').hidden = true;
+  $('#gate-title').textContent = title;
   $('#gate-msg').innerHTML = msg;
-  $('#gate-login').hidden = !canLogin;
+  $('#gate-login').hidden = mode !== 'login';
+  $('#gate-rules').hidden = mode !== 'rules';
 }
 
 if (!cfg) {
-  showGate('파이어베이스 연결 설정이 없어요. 먼저 본예산 편성 도우미 › 예산요구서 › 관리에서 연결해 주세요.', false);
+  showGate('연결 설정이 없어요', '파이어베이스 연결 설정이 없어요. 먼저 본예산 편성 도우미 › 예산요구서 › 관리에서 연결해 주세요.', '');
 } else {
   // window.CHU_FAKE: 화면을 점검할 때만 넣는 가짜 서버(평소에는 없음)
   const mods = window.CHU_FAKE || await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
@@ -82,11 +86,20 @@ if (!cfg) {
     } catch (err) { toast('링크를 못 보냈어요. 이메일 주소를 확인해 주세요.'); }
   });
   $('#acct-out').addEventListener('click', () => A.signOut(auth));
+  $('#gate-out').addEventListener('click', () => A.signOut(auth));
+  $('#gate-retry').addEventListener('click', () => { if (auth.currentUser) load(); });
+  $('#gate-console').href = RULES_URL;
+  $('#gate-copy').addEventListener('click', async () => {
+    const owner = $('#gate-copy').dataset.owner;
+    if (!owner || !window.ReqCore) { toast('편성 도우미 › 예산요구서 › 관리에서 [규칙 복사]를 써 주세요.'); return; }
+    const txt = window.ReqCore.rules(owner);
+    try { await navigator.clipboard.writeText(txt); toast('보안 규칙을 복사했어요(관리자: ' + owner + '). 콘솔 규칙 탭에 붙여 넣고 [게시]를 눌러 주세요.'); } catch (e) { toast('복사가 안 됐어요. 편성 도우미 › 관리 › 연결 설정의 [규칙 복사]를 써 주세요.'); }
+  });
 }
 
 function start(u) {
   $('#acct').hidden = !u;
-  if (!u) { showGate('본예산 편성 도우미와 같은 계정이에요. 편성 도우미에서 로그인했다면 이 화면도 바로 열려요.', true); return; }
+  if (!u) { showGate('행정실 계정으로 로그인해 주세요', '본예산 편성 도우미와 같은 계정이에요. 편성 도우미에서 로그인했다면 이 화면도 바로 열려요.', 'login'); return; }
   $('#acct-email').textContent = u.email || '';
   load();
 }
@@ -102,13 +115,26 @@ async function load() {
   } catch (e) {
     saveState('');
     if (e && e.code === 'permission-denied') {
-      let allow = null;
-      try { const a = await F.getDoc(F.doc(fs, 'allow', (auth.currentUser.email || '').toLowerCase())); allow = a.exists() ? a.data() : null; } catch (er) { /* 무시 */ }
-      if (allow && !allow.admin) showGate('추경 도우미는 행정실(관리자) 계정만 쓸 수 있어요. 지금 계정: <b>' + esc(auth.currentUser.email) + '</b>', false);
-      else showGate('서버의 보안 규칙에 추경 자료 칸을 새로 넣어야 해요(처음 한 번만).<br>편성 도우미 › 예산요구서 › 관리 › 연결 설정에서 <b>[규칙 복사]</b>를 누르고, <a href="' + RULES_URL + '" target="_blank" rel="noopener">파이어베이스 콘솔 규칙 탭</a>에 붙여 넣은 뒤 <b>[게시]</b>를 눌러 주세요. 그다음 이 화면을 새로 고쳐 주세요.', false);
+      const me = (auth.currentUser.email || '').toLowerCase();
+      // 관리자인지 따로 확인: allow 문서 목록 읽기는 예전 규칙에서도 관리자만 돼요
+      let admin = null;
+      try { await F.getDocs(F.query(F.collection(fs, 'allow'), F.limit(1))); admin = true; } catch (er) { if (er && er.code === 'permission-denied') admin = false; }
+      if (admin === false) {
+        showGate('행정실(관리자) 계정이 아니에요', '추경 도우미는 행정실 관리자 계정만 쓸 수 있어요. 지금 로그인한 계정: <b>' + esc(me) + '</b><br>편성 도우미에서 관리자로 쓰는 계정으로 다시 로그인해 주세요.', 'rules');
+        $('#gate-copy').hidden = true; $('#gate-console').hidden = true;
+        return;
+      }
+      const owner = String(localStorage.getItem(OWNER_KEY) || '').toLowerCase();
+      showGate('보안 규칙에 추경 칸이 아직 없어요',
+        '로그인은 됐어요(<b>' + esc(me) + '</b>). 서버 보안 규칙에 추경 자료 칸만 새로 넣으면 돼요(처음 한 번만).<br>' +
+        (owner ? '1. 아래 <b>[보안 규칙 복사]</b>를 눌러요. 2. <b>[파이어베이스 콘솔 규칙 탭 열기]</b>에서 원래 내용을 모두 지우고 붙여 넣은 뒤 <b>[게시]</b>를 눌러요. 3. 1분쯤 기다렸다가 <b>[다시 확인]</b>을 눌러요.'
+          : '편성 도우미 › 예산요구서 › 관리 › 연결 설정에서 <b>[규칙 복사]</b>를 누르고, 콘솔 규칙 탭에 붙여 넣은 뒤 <b>[게시]</b>를 눌러요. 편성 도우미 화면은 <b>Ctrl+F5</b>로 새로 고친 다음 복사해 주세요(예전 화면에서 복사하면 추경 칸이 빠져요).') +
+        '<br><span class="small">붙여 넣었는데도 이 안내가 나오면, 콘솔 규칙 탭에서 <b>Ctrl+F</b>로 <b>supp</b>를 찾아보세요. 없으면 예전 규칙이 들어간 거예요.</span>', 'rules');
+      $('#gate-copy').hidden = !owner; $('#gate-console').hidden = false;
+      $('#gate-copy').dataset.owner = owner;
       return;
     }
-    showGate('서버에서 불러오지 못했어요. 인터넷 연결을 보고 새로 고쳐 주세요.', false);
+    showGate('서버에서 불러오지 못했어요', '인터넷 연결을 보고 새로 고쳐 주세요.', '');
     return;
   }
   const m = snap.exists() ? snap.data() : {};
