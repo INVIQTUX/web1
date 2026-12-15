@@ -7,9 +7,9 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   const params = new URLSearchParams(location.search);
-  const CFG_KEY = 'honam-req-fb';
-  const OWNER_KEY = 'honam-req-owner';
-  const MODE_KEY = 'honam-req-mode';
+  const CFG_KEY = SITE.k('req-fb');
+  const OWNER_KEY = SITE.k('req-owner');
+  const MODE_KEY = SITE.k('req-mode');
   const html = document.documentElement;
   const emu = params.get('emu');
   const keep = (url) => (emu ? url + (url.includes('?') ? '&' : '?') + 'emu=' + encodeURIComponent(emu) : url);
@@ -75,7 +75,7 @@
   if (so) {
     // 2026-12-11 사용자: 다른 학교 사용은 나중에 → 주소에 ?setup= 이 있을 때만 보임
     so.hidden = !!window.BUDGET_STANDALONE || !/[?&]setup=/.test(location.search);
-    so.onclick = () => { if (!confirm('이 도우미를 우리 학교용으로 시작할까요?\n\n· 학교를 고르면 교육청 현황표 금액이 저절로 들어가요.\n· 자료는 이 컴퓨터(브라우저)에만 저장돼요.\n· 선생님들과 온라인으로 함께 쓰려면 나중에 관리 › 연결 설정에서 학교 파이어베이스를 연결해요.')) return; try { const o = {}; ['honam-budget-v1', 'honam-req-demo-v1', 'honam-req-fb'].forEach((k) => { const v = localStorage.getItem(k); if (v != null) o[k] = v; }); if (!localStorage.getItem('budget-home-backup')) localStorage.setItem('budget-home-backup', JSON.stringify(o)); localStorage.setItem('budget-standalone', '1'); localStorage.removeItem('honam-req-fb'); } catch (e) { /* 무시 */ } location.reload(); };
+    so.onclick = () => { if (!confirm('이 도우미를 우리 학교용으로 시작할까요?\n\n· 학교를 고르면 교육청 현황표 금액이 저절로 들어가요.\n· 자료는 이 컴퓨터(브라우저)에만 저장돼요.\n· 선생님들과 온라인으로 함께 쓰려면 나중에 관리 › 연결 설정에서 학교 파이어베이스를 연결해요.')) return; try { const o = {}; [SITE.k('budget-v1'), SITE.k('req-demo-v1'), SITE.k('req-fb')].forEach((k) => { const v = localStorage.getItem(k); if (v != null) o[k] = v; }); if (!localStorage.getItem(SITE.b('budget-home-backup'))) localStorage.setItem(SITE.b('budget-home-backup'), JSON.stringify(o)); localStorage.setItem(SITE.b('budget-standalone'), '1'); localStorage.removeItem(SITE.k('req-fb')); } catch (e) { /* 무시 */ } location.reload(); };
   }
   $('#gate-local').onclick = () => { html.classList.remove('gated'); setMode('offline'); };
   $('#acct-out').onclick = () => { if (store) store.signOut().then(() => location.reload()); };

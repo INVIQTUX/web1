@@ -1,15 +1,15 @@
 /* 이 브라우저가 쓰는 '우리 학교' 정보
  *  - 기본은 data/school-honam.js(호남중) 그대로예요. 호남중은 아무것도 달라지지 않아요.
- *  - 다른 학교가 처음 설정(학교 고르기)을 마치면 그 학교 정보가 localStorage 'budget-school'에 저장되고,
+ *  - 다른 학교가 처음 설정(학교 고르기)을 마치면 그 학교 정보가 localStorage SITE.b('budget-school')에 저장되고,
  *    이 파일이 window.SCHOOL_DEFAULT를 그 학교 정보로 바꿔 끼워요. 그래서 편성 도우미·온라인 요구서가
  *    모두 그 학교 이름·학급수·교육청 금액으로 열려요(코드 곳곳을 고치지 않아도 돼요).
  *  - 실명·이메일은 여기에 넣지 않아요(이 브라우저에만 저장, 저장소에는 없음). */
 (function () {
   'use strict';
-  const KEY = 'budget-school';
-  const STANDALONE_KEY = 'budget-standalone';
-  const HOME = 'budget-home-backup';
-  const HOME_KEYS = ['honam-budget-v1', 'honam-req-demo-v1', 'honam-req-fb'];
+  const KEY = SITE.b('budget-school');
+  const STANDALONE_KEY = SITE.b('budget-standalone');
+  const HOME = SITE.b('budget-home-backup');
+  const HOME_KEYS = [SITE.k('budget-v1'), SITE.k('req-demo-v1'), SITE.k('req-fb')];
   let standalone = false; let saved = null;
   try {
     standalone = localStorage.getItem(STANDALONE_KEY) === '1' || /[#&]cfg=/.test(location.hash);
@@ -19,12 +19,12 @@
   const HONAM = window.SCHOOL_DEFAULT;
   if (standalone && saved && saved.name) {
     window.SCHOOL_DEFAULT = saved;
-    const fix = () => { if (/호남중/.test(document.title)) document.title = document.title.replace(/호남중(학교)?/, saved.shortName || saved.name); };
+    const fix = () => { if (/호남[중고]/.test(document.title)) document.title = document.title.replace(/호남[중고](등학교|학교)?/, saved.shortName || saved.name); };
     fix(); document.addEventListener('DOMContentLoaded', fix);
   }
 
   const norm = (s) => String(s || '').replace(/\s+/g, '');
-  const shortOf = (n) => norm(n).replace(/학교$/, '');
+  const shortOf = (n) => norm(n).replace(/등학교$/, '').replace(/학교$/, '');
   /** 교육청 현황표의 한 학교 → 도우미가 쓰는 학교 정보 */
   function fromList(x, extra) {
     const L = window.SCHOOL_LIST || {}; const dm = L.depts || {};
@@ -62,11 +62,11 @@
       if (!saved && !localStorage.getItem(HOME)) { const o = {}; HOME_KEYS.forEach((k) => { const v = localStorage.getItem(k); if (v != null) o[k] = v; }); localStorage.setItem(HOME, JSON.stringify(o)); }
       localStorage.setItem(KEY, JSON.stringify(profile));
       localStorage.setItem(STANDALONE_KEY, '1');
-      if (resetWork) { localStorage.removeItem('honam-budget-v1'); localStorage.removeItem('honam-req-demo-v1'); }
+      if (resetWork) { localStorage.removeItem(SITE.k('budget-v1')); localStorage.removeItem(SITE.k('req-demo-v1')); }
     },
     /** 다른 학교 설정을 지우고 원래 학교(호남중) 화면과 작업으로 돌아가요 */
     clear() {
-      [KEY, STANDALONE_KEY, 'honam-budget-v1', 'honam-req-demo-v1'].forEach((k) => localStorage.removeItem(k));
+      [KEY, STANDALONE_KEY, SITE.k('budget-v1'), SITE.k('req-demo-v1')].forEach((k) => localStorage.removeItem(k));
       try { const o = JSON.parse(localStorage.getItem(HOME) || '{}'); Object.entries(o).forEach(([k, v]) => localStorage.setItem(k, v)); } catch (e) { /* 무시 */ }
       localStorage.removeItem(HOME);
     },

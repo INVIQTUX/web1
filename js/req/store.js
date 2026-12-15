@@ -11,7 +11,7 @@
 
   /* ================= 체험(로컬) ================= */
   function createLocal() {
-    const KEY = 'honam-req-demo-v1';
+    const KEY = SITE.k('req-demo-v1');
     const ch = 'BroadcastChannel' in window ? new BroadcastChannel(KEY) : null;
     const subs = new Set();
     const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
@@ -78,15 +78,15 @@
       async sendLink(email) {
         const url = cleanUrl(); url.hash = '';
         await A.sendSignInLinkToEmail(auth, email, { url: url.toString(), handleCodeInApp: true });
-        localStorage.setItem('honam-req-link-email', email);
+        localStorage.setItem(SITE.k('req-link-email'), email);
       },
       async completeLink() {
         if (!A.isSignInWithEmailLink(auth, location.href)) return false;
-        let email = localStorage.getItem('honam-req-link-email');
+        let email = localStorage.getItem(SITE.k('req-link-email'));
         if (!email) email = window.prompt('로그인 링크를 받은 이메일 주소를 다시 적어 주세요.');
         if (!email) return false;
         await A.signInWithEmailLink(auth, email, location.href);
-        localStorage.removeItem('honam-req-link-email');
+        localStorage.removeItem(SITE.k('req-link-email'));
         history.replaceState(null, '', cleanUrl().toString());
         return true;
       },

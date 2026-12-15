@@ -59,14 +59,17 @@
       utility: +school.utility || 0, // 공공요금 등 추가 지원(2027 현황표 신설, 교육청 산정값 입력)
       wage: +school.wage || 0
     };
-    const standardBasic = parts.perSchool + parts.perClass + parts.perStudent + parts.yearly;
+    // 고등학교(호남고): 중학교 산식 대신 교육청 현황표의 '학교기본운영비 소계'를 그대로 써요
+    const manual = /고등/.test(String(school.kind || ''));
+    if (manual) { Object.keys(parts).forEach((p) => { parts[p] = 0; }); parts.manual = +school.basicManual || 0; }
+    const standardBasic = manual ? parts.manual : parts.perSchool + parts.perClass + parts.perStudent + parts.yearly;
     const standardSpecial = parts.classActivity + parts.building + parts.utility;
     const subtotal = standardBasic + standardSpecial + parts.wage;
     const allocTotal = (allocs || []).reduce((a, x) => a + (+x.amount || 0), 0);
     const gross = subtotal + allocTotal;
     const safety = +school.safety || 0;
     const transfer = gross - safety;
-    return { parts, perClassStudents, standardBasic, standardSpecial, subtotal, allocTotal, gross, safety, transfer };
+    return { manual, parts, perClassStudents, standardBasic, standardSpecial, subtotal, allocTotal, gross, safety, transfer };
   }
 
   /** 업무추진비 한도에 쓰는 운영위원 수 (기본 정원 기준, 현원 선택 가능) */

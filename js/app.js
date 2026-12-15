@@ -6,7 +6,7 @@
   const fE = (n) => (window.Won ? window.Won.eok(n) : fmt(n)); const fH = (n) => (window.Won ? window.Won.h(n) : fmt(n));
   const S = window.Schedule;
   const D = window.Docs;
-  const STORE_KEY = 'honam-budget-v1';
+  const STORE_KEY = SITE.k('budget-v1');
   const $ = (sel, el) => (el || document).querySelector(sel);
   const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,8 +45,8 @@
 
   /* ---------------- 상태 ---------------- */
   const OLD_DEFAULT_DEPTS = ['교무기획부', '교육연구부', '학생생활부', '진로진학부', '정보과학부', '행정실'];
-  // 2026학년도 업무분장표 부서
-  const DEFAULT_DEPTS = ['교무기획부', '교육연구부', '학생생활복지부', '미래교육정보부', '창의체험부', '교육지원부', '1학년부', '2학년부', '3학년부', '행정실'];
+  // 학교별 기본 부서(js/site.js): 호남중은 업무분장표 부서, 호남고는 행정실만 두고 업무분장표를 받으면 채워요
+  const DEFAULT_DEPTS = SITE.depts;
   function defaultState() {
     const sd = JSON.parse(JSON.stringify(window.SCHOOL_DEFAULT));
     return {
@@ -56,7 +56,7 @@
       school: {
         name: sd.name, corp: sd.corp, office: sd.office, kind: sd.kind,
         classes: sd.classes, students: sd.students, area: sd.area, staff: sd.staff, committee: sd.committee, committeeQuota: sd.committeeQuota, committeeBasis: sd.committeeBasis, quotaBasisSet: true,
-        wage: sd.wage, safety: sd.safety, utility: sd.utility || 0, secretary: 1, priceFactor: guide.basicOp.priceFactor, roundUnit: 1
+        wage: sd.wage, safety: sd.safety, utility: sd.utility || 0, basicManual: sd.basicManual || 0, ref2027: sd.ref2027 || null, secretary: 1, priceFactor: guide.basicOp.priceFactor, roundUnit: 1
       },
       setup: { chairman: '', principal: '', vice: '', adminChief: '', officer: '', place: '본관 회의실', placeAdj: '본관 회의실', placeCouncil: '본관 회의실', adjusters: '교감, 각 부장교사, 행정실장' },
       setupOpen: true,
@@ -86,6 +86,9 @@
     s.school = Object.assign({}, d.school, s.school || {});
     ['staff', 'committee', 'committeeQuota'].forEach((k) => { if (!+s.school[k]) s.school[k] = d.school[k]; });
     if (!s.school.corp || /○○/.test(s.school.corp)) s.school.corp = d.school.corp;
+    // 호남고: 비어 있던 학교 숫자·통합교부는 교육청 현황표 기본값으로 채워요(직접 고친 값은 그대로)
+    if (/고등/.test(String(s.school.kind || '')) && !+s.school.basicManual && +d.school.basicManual) ['classes', 'students', 'area', 'basicManual', 'safety', 'wage', 'utility', 'ref2027'].forEach((k) => { s.school[k] = d.school[k]; });
+    if (!(s.allocs || []).length && d.allocs.length) s.allocs = d.allocs;
     const hadAdj = s.setup && 'placeAdj' in s.setup;
     s.setup = Object.assign({}, d.setup, s.setup || {});
     // 회의 장소를 셋으로 나눔(2026-12-11): 예전 한 칸 값을 세 칸 모두에 그대로
@@ -170,6 +173,7 @@
     } catch (e) { return null; }
   }
   let state = load() || defaultState();
+  if (state.school && state.school.ref2027) window.SCHOOL_DEFAULT.ref2027 = state.school.ref2027;
 
   /* ---------------- 되돌리기 · 다시 실행 ----------------
    * 저장할 때마다 바로 앞 상태를 기록해요. */
@@ -218,7 +222,7 @@
       const b = boRow ? { t: tr, a: x.aTot, c: tr - boRow, o: x.R.gen - boRow } : null;
       const rb = sum(state.revenue.filter((r) => r.src !== 'fund'), revAmount); // 직접 넣은 세입(자동 세입 빼고)
       const s = JSON.stringify({ y: +state.year, v, rt: revTotal(), et: expTotal(), rb, b, p: adjParts(x).map((q) => ({ k: q.k, v: Math.round(q.v), sub: q.sub || '' })) });
-      if (localStorage.getItem('honam-own-rev') !== s) localStorage.setItem('honam-own-rev', s); } catch (e) { /* 무시 */ }
+      if (localStorage.getItem(SITE.k('own-rev')) !== s) localStorage.setItem(SITE.k('own-rev'), s); } catch (e) { /* 무시 */ }
   }
   /** 다른 탭(창)이 더 새로 저장했으면 그 값을 받아들인다. 이 탭의 예전 화면이 새 값을 덮어쓰지 않게 하려는 것 */
   function adoptNewer(raw, quiet) {
@@ -398,6 +402,27 @@
   const basePlan = (id) => { const st = S.STEPS.find((s) => s.id === id); return S.toWeekday(st.plan(+state.year)); };
   const movedCount = () => S.STEPS.filter((st) => (tlEdit ? tlEdit.draft[st.id] : (state.schedule.plan[st.id] || basePlan(st.id))) !== basePlan(st.id)).length;
   const planDate = (id) => { if (tlEdit && tlEdit.draft[id]) return tlEdit.draft[id]; const st = S.STEPS.find((s) => s.id === id); return state.schedule.plan[id] || S.toWeekday(st.plan(+state.year)); };
+  /** 한 단계 날짜를 바꾸면 뒤 단계도 같은 날수만큼 옮길지 물어요. 법정기한이 있는 단계는 기한을 넘기지 않아요 */
+  function shiftLater(id, before, after) {
+    const day = 864e5; const toD = (x) => new Date(x + 'T00:00:00'); const iso = (d) => S.iso(d);
+    if (!before || !after || Math.abs(toD(after) - toD(before)) > 200 * 864e5) return;
+    const delta = Math.round((toD(after) - toD(before)) / day); if (!delta) return;
+    const i = S.STEPS.findIndex((x) => x.id === id); const later = S.STEPS.slice(i + 1); if (!later.length) return;
+    const Y = +state.year; const lastCap = S.beforeStart(Y, 1);
+    if (!confirm('뒤 단계 ' + later.length + '개도 ' + Math.abs(delta) + '일씩 ' + (delta > 0 ? '미룰까요' : '앞당길까요') + '?' + (delta > 0 ? '\n법정기한이 있는 단계(보고·공시, 에듀파인 확정 등)는 기한을 넘기지 않게 맞춰요.' : ''))) return;
+    // 각 단계가 넘으면 안 되는 날 = 자기와 뒤 단계 법정기한 중 가장 이른 날(평일로)
+    const caps = []; let m = lastCap;
+    for (let k = later.length - 1; k >= 0; k--) { const x = later[k]; if (x.deadline && x.deadline(Y) < m) m = x.deadline(Y); caps[k] = S.toWeekday(m); }
+    let prev = after; let over = 0;
+    later.forEach((x, k) => {
+      const cur = planDate(x.id); const cap = caps[k];
+      let d = new Date(toD(cur).getTime() + delta * day); let v = S.toWeekday(iso(d));
+      if (v < prev) v = prev; // 앞 단계보다 앞서지 않게
+      if (v > cap) { v = cap; over++; }
+      state.schedule.plan[x.id] = v; prev = v;
+    });
+    toast('뒤 단계 ' + later.length + '개를 ' + Math.abs(delta) + '일 ' + (delta > 0 ? '미뤘어요' : '앞당겼어요') + '.' + (over ? ' 법정기한에 걸린 ' + over + '개는 기한 날짜로 맞췄어요.' : ''));
+  }
   function vars() {
     const Y = +state.year; const su = state.setup; const bo = boResult();
     const v = {
@@ -476,8 +501,9 @@
     // 첫 단계 바로 앞에서 시작해 폭을 넓게 쓰고, 단계가 드문 달(1월 등)은 좁게 그려요.
     // 일정 조정 중에는 조정을 시작할 때의 날짜로 눈금을 고정해요(끄는 동안 눈금이 흔들리지 않게).
     const dates = S.STEPS.map((st) => (tlEdit ? tlEdit.orig[st.id] : planDate(st.id))).filter(Boolean).sort();
-    const first = dates[0] && dates[0] < (Y - 1) + '-12-01' ? dates[0] : (Y - 1) + '-12-01';
-    const start = new Date(first + 'T00:00:00'); start.setDate(start.getDate() - 5);
+    // 첫 단계 날짜에서 바로 시작해요(호남고처럼 늦게 시작해도 왼쪽이 비지 않게)
+    const first = dates[0] || (Y - 1) + '-12-01';
+    const start = new Date(first + 'T00:00:00'); start.setDate(start.getDate() - 3);
     const end = new Date(Y, 2, 6);
     const span = end - start; const n = Math.round(span / 86400000);
     const cnt = {}; dates.forEach((d) => { const k = d.slice(0, 7); cnt[k] = (cnt[k] || 0) + 1; });
@@ -520,7 +546,7 @@
       (tlEdit ? '<span class="tl-edit-hint">점을 좌우로 끌면 하루씩 옮겨져요. 뒤로 밀면 뒤 단계도 같이 밀려요' + (changed ? ' · <b>' + changed + '개 바뀜</b>' : '') + '</span>' +
         '<span class="tl-actions"><button class="icon-btn" data-act="tl-sound" title="딸깍 소리 ' + (tlSound() ? '끄기' : '켜기') + '" aria-label="소리">' + (tlSound() ? '🔊' : '🔇') + '</button><button class="btn small ghost" data-act="tl-reset"' + (movedCount() ? '' : ' disabled') + ' title="모든 단계를 처음 정해진 날짜로">처음 일정으로</button><button class="btn small ghost" data-act="tl-cancel">취소</button><button class="btn small primary" data-act="tl-done">일정 수정 완료</button></span>'
         : '<span></span><span class="tl-legend"><i class="dot done"></i>완료 <i class="dot cur"></i>진행 <i class="dot"></i>예정 <i class="dot legal"></i>법정기한</span>' + (movedCount() ? '<button class="btn small ghost" data-act="tl-reset" title="조정한 날짜를 모두 처음 일정으로">처음 일정으로</button>' : '') + '<button class="btn small" data-act="tl-edit" title="점을 끌어서 단계 날짜를 바꿔요">일정 조정</button>') + '</div>' +
-      '<div class="tl-track">' + months.map((m) => '<div class="tl-month' + (m.getMonth() === 2 ? ' fy' : '') + '" style="left:' + pos(S.iso(m)) + '%"><span>' + (m.getMonth() === 2 ? '3. 1. 회계연도 시작' : (m.getMonth() + 1) + '월') + '</span></div>').join('') +
+      '<div class="tl-track">' + months.filter((m) => pos(S.iso(m)) >= 0).map((m) => '<div class="tl-month' + (m.getMonth() === 2 ? ' fy' : '') + '" style="left:' + pos(S.iso(m)) + '%"><span>' + (m.getMonth() === 2 ? '3. 1. 회계연도 시작' : (m.getMonth() + 1) + '월') + '</span></div>').join('') +
       (today >= S.iso(start) && today <= S.iso(end) ? '<div class="tl-today" style="left:' + pos(today) + '%"><span>오늘</span></div>' : '') +
       '<div class="tl-line"><i style="width:' + (today >= S.iso(end) ? 100 : today <= S.iso(start) ? 0 : pos(today)) + '%"></i></div>' +
       S.STEPS.map((st, i) => {
@@ -544,7 +570,7 @@
   addEventListener('resize', () => requestAnimationFrame(aimNotch));
 
   /* ---------------- 일정 막대: 점을 끌어 날짜 조정 ---------------- */
-  const tlSound = () => { try { return localStorage.getItem('honam-tl-sound') !== '0'; } catch (e) { return true; } };
+  const tlSound = () => { try { return localStorage.getItem(SITE.k('tl-sound')) !== '0'; } catch (e) { return true; } };
   let audio = null;
   // 금속 버튼이 딸깍 걸리는 짧은 소리 (아주 작게)
   function tick(strong) {
@@ -741,7 +767,7 @@
       if (t.dataset.act === 'tl-done') { tlFinish(true); return; }
       if (t.dataset.act === 'tl-cancel') { tlFinish(false); return; }
       if (t.dataset.act === 'tl-reset') { tlReset(); return; }
-      if (t.dataset.act === 'tl-sound') { try { localStorage.setItem('honam-tl-sound', tlSound() ? '0' : '1'); } catch (er) { /* 무시 */ } if (tlSound()) tick(); renderTimeline(); return; }
+      if (t.dataset.act === 'tl-sound') { try { localStorage.setItem(SITE.k('tl-sound'), tlSound() ? '0' : '1'); } catch (er) { /* 무시 */ } if (tlSound()) tick(); renderTimeline(); return; }
       if (t.dataset.step && tlEdit && t.closest('#timeline')) return; // 일정 조정 중에는 끌기만
       if (t.dataset.step) { state.selStep = t.dataset.step; save(); renderTimeline(); renderStepList(); renderStepDetail(); if (window.innerWidth < 900) $('#step-detail').scrollIntoView({ behavior: 'smooth' }); return; }
       const st = S.STEPS.find((s) => s.id === state.selStep);
@@ -757,7 +783,7 @@
         // 입력칸을 다시 그리지 않아야 Tab으로 다음 칸에 그대로 넘어가요. 입력 개수만 고쳐 써요.
         save(); renderHeader(); updateSetupMeta(); renderTimeline(); renderStepDetail(); return;
       }
-      if (t.dataset.act === 'plan') { state.schedule.plan[state.selStep] = t.value; save(); redrawKeepFocus(renderProgress); return; }
+      if (t.dataset.act === 'plan') { const before = planDate(state.selStep); state.schedule.plan[state.selStep] = t.value; shiftLater(state.selStep, before, t.value); save(); redrawKeepFocus(renderProgress); return; }
       if (t.dataset.todo != null) {
         const st = S.STEPS.find((s) => s.id === state.selStep);
         const arr = state.schedule.todo[st.id] = state.schedule.todo[st.id] || [];
@@ -922,7 +948,7 @@
    * 에듀파인에서 받는 파일을 칸마다 하나씩 올려요. 칸마다 무엇을, 어디서 받는지 적어 두고
    * 올린 뒤에는 한 줄 상태만 보여 줘요(자세한 건 '자세히'를 눌러야 보여요). */
   // 세부항목 목록·부서장은 요구서 화면이 다 열린 뒤에 알려 줘요. 그 전에는 지난번에 받은 값으로 그려서 '남은 칸' 숫자가 잠깐 튀지 않게
-  let hubInfo = (() => { try { return JSON.parse(localStorage.getItem('honam-hub-info') || 'null') || { cat: null, heads: null }; } catch (er) { return { cat: null, heads: null }; } })();
+  let hubInfo = (() => { try { return JSON.parse(localStorage.getItem(SITE.k('hub-info')) || 'null') || { cat: null, heads: null }; } catch (er) { return { cat: null, heads: null }; } })();
   const hubOpen = new Set();
   /** 온라인 요구서 쪽 자료(세부사업 목록·업무분장표)는 파일을 요구서로 넘겨 저장해요. 화면은 그대로 */
   async function hubSend(kind, file) {
@@ -954,31 +980,52 @@
         '선생님들 입력이 끝나면 이 칸의 ' + E('[에듀파인에 올릴 파일 받기]') + '를 눌러 받은 파일을, 같은 화면 ' + E('[예산업로드]') + '(사진 2의 파란 네모)로 올려요.'] },
     stat: { title: '⑤ 교육청 현황표 [붙임2]·[붙임3]', kinds: ['stat'], acc: '.xlsx,.xls',
       steps: ['교육청 공문 ' + E('{Y}학년도 사학기관 예산편성 및 운영지침 안내') + '의 붙임 파일 두 개를 내려받아요: ' + E('[붙임2] {Y}학년도 학교기본운영비 현황.xlsx') + ', ' + E('[붙임3] {Y}학년도 통합교부사업비 학교별 현황.xlsx') + '.',
-        '두 파일을 하나씩 아래 칸에 끌어다 놓아요. 지금 값과 다른 게 있으면 무엇이 바뀌는지 먼저 보여 줘요.'] }
+        '두 파일을 하나씩 아래 칸에 끌어다 놓아요. 사전 작업 맨 위 큰 칸에 두 파일을 한꺼번에 놓아도 돼요.' + (SITE.auto ? '' : ' 지금 값과 다른 게 있으면 무엇이 바뀌는지 먼저 보여 줘요.')] }
   };
-  const KIND_NAME = { form: '본예산업로드 서식', prev: '작년 예산서(예산내역·세출예산명세서)', card: '사업관리카드', spend: '지출결의목록', con: '공공요금및용역 목록', cat: '세부항목코드관리 목록', duty: '업무분장표', rev: '에듀파인 세입 목록', revbook: '세입예산서' };
+  const KIND_NAME = { stat: '교육청 현황표', form: '본예산업로드 서식', prev: '작년 예산서(예산내역·세출예산명세서)', card: '사업관리카드', spend: '지출결의목록', con: '공공요금및용역 목록', cat: '세부항목코드관리 목록', duty: '업무분장표', rev: '에듀파인 세입 목록', revbook: '세입예산서' };
   const KIND_SLOT = { form: '④', prev: '①', card: '①', cat: '②', duty: '③', stat: '⑤' };
-  /* ⑤ 교육청 현황표(사립중, 호남고와 같은 읽기 코드 js/edustat.js): 지금 값과 다르면 바뀌는 것을 먼저 보여 주고 확인받아요(사용자 12-15, 입력 기간 중) */
+  /* ⑤ 교육청 현황표(js/edustat.js, 시트는 학교별: 사립중/사립고). 학교기본운영비 현황 → 학교 규모·공제(고등학교는 기본운영비 소계도), 통합교부사업비 학교별 현황 → 통합교부 목록.
+   * 저절로 채우는 학교(SITE.auto)는 바로 넣고, 아니면 지금 값과 다른 것을 먼저 보여 주고 확인받아요(호남중 입력 기간, 사용자 12-15) */
   const wbRows = (wb) => { const o = {}; wb.SheetNames.forEach((n) => { o[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' }); }); return o; };
-  const STAT_SHEET = '사립중';
+  const STAT_SHEET = SITE.sheet;
+  const isHigh = () => /고등/.test(String(state.school.kind || ''));
   function statKind(wb) { return window.EduStat && wb.Sheets[STAT_SHEET] ? EduStat.kindOf({ [STAT_SHEET]: XLSX.utils.sheet_to_json(wb.Sheets[STAT_SHEET], { header: 1, raw: true, defval: '' }).slice(0, 5) }, STAT_SHEET) : null; }
+  /** 현황표 한 파일을 읽어 우리 학교 값으로 채워요. 돌려주는 값: 결과 문장(못 읽으면 null) */
   async function loadStatFile(file) {
     let wb; try { wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); } catch (er) { return null; }
     const sh = wbRows(wb); const kind = EduStat.kindOf(sh, STAT_SHEET); const nm = state.school.name || window.SCHOOL_DEFAULT.name; const sc = state.school;
     state.statFiles = state.statFiles || {};
     if (kind === 'basic') {
       const b = EduStat.parseBasic(sh[STAT_SHEET], nm); if (!b) return null;
-      const nw = { classes: b.classes, students: b.students, area: b.area, wage: b.parts.wage, safety: b.safety, utility: b.parts.utility };
-      const L = { classes: '학급 수', students: '학생 수', area: '학교 면적(㎡)', wage: '학교회계직원 인건비', safety: '안전관리비', utility: '공공요금 추가 지원' };
+      const hi = isHigh();
+      const nw = Object.assign({ classes: b.classes, students: b.students, area: b.area, wage: b.parts.wage, safety: b.safety, utility: b.parts.utility }, hi ? { basicManual: b.basicSubtotal } : {});
+      const L = { classes: '학급 수', students: '학생 수', area: '학교 면적(㎡)', wage: '학교회계직원 인건비', safety: '안전관리비', utility: '공공요금 추가 지원', basicManual: '학교기본운영비 소계' };
       const ch = Object.keys(nw).filter((k) => nw[k] != null && +nw[k] !== +(sc[k] || 0)).map((k) => [L[k], fmt(+sc[k] || 0), fmt(+nw[k])]);
-      const apply = () => { Object.assign(sc, nw); state.statFiles.basic = new Date().toISOString(); save(); renderPrevCard(); renderHeader(); toast('학교기본운영비 현황을 넣었어요.'); };
-      if (!ch.length) { state.statFiles.basic = new Date().toISOString(); save(); return '학교기본운영비 현황: 지금 값과 모두 같아요(' + b.classes + '학급 ' + b.students + '명)'; }
-      statAsk('학교기본운영비 현황 [붙임2]', ch, [], apply); return '학교기본운영비 현황: 바뀌는 값 ' + ch.length + '개를 확인해 주세요';
+      const apply = (quiet) => {
+        Object.assign(sc, nw);
+        if (hi) {
+          sc.ref2027 = { basicSubtotal: b.basicSubtotal, allocTotal: b.allocTotal, gross: b.gross, safety: b.safety, transfer: b.transfer, marDec: b.marDec, janFeb: b.janFeb, parts: b.parts };
+          window.SCHOOL_DEFAULT.ref2027 = sc.ref2027;
+          if (SITE.auto && (!state.revenue.length || state.revenue.some((x) => x.src === 'basicop'))) { reflectBasicOp(); state.revSeedAuto = 1; } // 세입 교특전입금 줄도 바로(두 번 일 금지)
+        }
+        state.statFiles.basic = new Date().toISOString(); save(); renderPrevCard(); renderHeader(); if (!quiet) toast('학교기본운영비 현황을 넣었어요.');
+      };
+      if (!ch.length) { apply(true); return '학교기본운영비 현황: 지금 값과 모두 같아요(' + b.classes + '학급 ' + b.students + '명)'; }
+      if (SITE.auto) { apply(true); return (hi ? '학교기본운영비 소계 ' + fmt(b.basicSubtotal) + '원 · ' : '') + b.classes + '학급 ' + b.students + '명을 넣었어요'; }
+      statAsk('학교기본운영비 현황 [붙임2]', ch, [], () => apply(false)); return '학교기본운영비 현황: 바뀌는 값 ' + ch.length + '개를 확인해 주세요';
     }
     if (kind === 'alloc') {
       const lk = Object.keys(sh).find((k) => /사업\s*목록/.test(k));
       const a = EduStat.parseAlloc(sh[STAT_SHEET], nm, lk ? sh[lk] : null); if (!a) return null;
-      const cur = state.allocs || []; const byN = new Map(cur.map((x) => [String(x.name).replace(/\s+/g, ''), x])); const key = (n) => String(n).replace(/\s+/g, '');
+      const key = (n) => String(n).replace(/\s+/g, '');
+      if (SITE.auto) {
+        // 저절로 채우는 학교: 현황표 목록 그대로(같은 이름은 id·담당 부서 유지)
+        const old = {}; (state.allocs || []).forEach((x) => { old[key(x.name)] = x; });
+        state.allocs = a.allocs.map((x) => { const o = old[key(x.name)]; return { id: (o && o.id) || uid(), name: x.name, amount: x.amount, dept: x.dept || (o && o.dept) || '' }; });
+        state.statFiles.alloc = new Date().toISOString(); save(); renderPrevCard();
+        return '통합교부사업 ' + a.allocs.length + '개 ' + fmt(a.allocs.reduce((t, x) => t + x.amount, 0)) + '원을 넣었어요';
+      }
+      const cur = state.allocs || []; const byN = new Map(cur.map((x) => [key(x.name), x]));
       const ch = []; const adds = [];
       a.allocs.forEach((x) => { const o = byN.get(key(x.name)); if (!o) { adds.push(x); ch.push(['새 사업 ' + x.name, '—', fmt(x.amount)]); } else if (+o.amount !== +x.amount) ch.push([x.name, fmt(+o.amount || 0), fmt(x.amount)]); });
       const gone = cur.filter((o) => !a.allocs.some((x) => key(x.name) === key(o.name))).map((o) => o.name);
@@ -1078,7 +1125,7 @@
     if (popSlot === 'prev') { if (d.k === 'card') await loadCardAll(file); else await loadPrevFile(file); }
     else if (popSlot === 'cat' || popSlot === 'duty') await hubSend(popSlot, file);
     else if (popSlot === 'upload') eduFormTake(d.head, file.name);
-    else if (popSlot === 'stat') { const m = await loadStatFile(file); toast(m || '이 파일에서 우리 학교 줄을 찾지 못했어요.'); }
+    else if (popSlot === 'stat') { const m = await loadStatFile(file); toast(m || '이 파일에서 우리 학교 줄을 찾지 못했어요.'); renderHeader(); }
     renderPrevCard(); closeHubPop();
   }
   const hubShut = new Set();
@@ -1108,9 +1155,9 @@
     const ef = state.eduForm; const nUp = eduUploadRows().length;
     slots.push({ id: 'upload', n: 4, yr: state.year, title: HUB_HOW.upload.title.slice(2), need: '권장', state: ef ? 'done' : 'todo', status: ef ? ok('') : '',
       acts: up('upload', ef ? '다시 올리기' : '파일 올리기', !ef) + (ef ? '<button class="btn small primary" data-prev="edu-make"' + (nUp ? '' : ' disabled') + '>에듀파인에 올릴 파일 받기</button>' : '') });
-    { const sf = state.statFiles || {}; const both = sf.basic && sf.alloc;
-      slots.push({ id: 'stat', n: 5, yr: state.year, title: HUB_HOW.stat.title.slice(2), need: '권장', state: both ? 'done' : 'todo', status: both ? ok('기본운영비 · 통합교부 ' + (state.allocs || []).length + '개') : '',
-        acts: up('stat', both ? '다시 올리기' : '파일 올리기', !both) + (sf.basic && !sf.alloc ? '<span class="muted small">[붙임3]도 올려 주세요</span>' : !sf.basic && sf.alloc ? '<span class="muted small">[붙임2]도 올려 주세요</span>' : '') }); }
+    { const sf = state.statFiles || {}; const stB = !!(sf.basic || (isHigh() && state.school.ref2027 && +state.school.basicManual)); const stA = !!(sf.alloc || (SITE.auto && (state.allocs || []).length)); const both = stB && stA;
+      slots.push({ id: 'stat', n: 5, yr: state.year, title: HUB_HOW.stat.title.slice(2), need: isHigh() ? '필수' : '권장', state: both ? 'done' : 'todo', status: both ? ok('기본운영비 · 통합교부 ' + (state.allocs || []).length + '개') : '',
+        acts: up('stat', both ? '다시 올리기' : '파일 올리기', !both) + (stB && !stA ? ' <span class="muted small">[붙임3]도 올려 주세요</span>' : !stB && stA ? ' <span class="muted small">[붙임2]도 올려 주세요</span>' : '') }); }
     el.innerHTML = slots.map(hubSlot).join('');
     // 사전 작업: 남은 칸 수(필수·권장만)를 편성 진행 탭에 숫자로, 다 끝나면 납작하게
     const left = slots.filter((o) => o.state === 'todo' && (o.need === '필수' || o.need === '권장')).length;
@@ -1134,7 +1181,7 @@
     const out = []; const jobs = [];
     for (const file of files) {
       const name = file.name;
-      if (/\.hwpx$/i.test(name)) { await hubSend('duty', file); out.push([name, '③ 업무분장표에 넣었어요', 'ok']); continue; }
+      if (/\.hwpx$/i.test(name)) { await hubSend('duty', file); out.push([name, '③ 업무분장표로 보냈어요', 'ok']); continue; }
       let wb; try { wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); } catch (er) { out.push([name, '엑셀 파일을 읽지 못했어요', 'bad']); continue; }
       const ws = wb.Sheets[wb.SheetNames[0]];
       const head = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).slice(0, 8).map((r) => r.join(' ')).join(' ').replace(/\s+/g, '');
@@ -1346,12 +1393,23 @@
   function renderBasicOp() {
     const r = boResult(); const k = guide.basicOp.middle; const g = guide.basicOp; const s = state.school;
     // 우리 학교의 교육청 현황표 값(직접 입력한 학교는 없음 → 비교 칸을 비워 둬요)
-    const ref = window.SCHOOL_DEFAULT['ref' + guide.year] || window.SCHOOL_DEFAULT.ref2026 || { parts: {} };
+    const ref = (s.ref2027 && guide.year === 2027 ? s.ref2027 : null) || window.SCHOOL_DEFAULT['ref' + guide.year] || window.SCHOOL_DEFAULT.ref2026 || { parts: {} };
     const row = (label, formula, v, refv) => '<tr><td>' + label + '</td><td class="muted small">' + formula + '</td><td class="num">' + fmt(v) + '</td><td class="num muted">' + (refv != null ? fmt(refv) : '') + '</td></tr>';
     const jf = janFeb(r);
     $('#bo-hero').innerHTML = '<div class="stat big"><b>' + fH(r.transfer) + '</b><span>학교회계 전출액</span></div><div class="stat"><b>' + fH(r.transfer - jf) + '</b><span>3~12월분</span></div><div class="stat"><b>' + fH(jf) + '</b><span>다음해 1~2월분</span></div><div class="stat"><b>' + fH(r.allocTotal) + '</b><span>' + AS + ' ' + state.allocs.length + '개</span></div>';
     $('#bo-match').innerHTML = ref.transfer == null ? '<span class="muted small">교육청 현황표 값이 없어 계산값만 보여 줘요.</span>' : (r.transfer === ref.transfer ? '<div class="match">' + ICON.check + '교육청 ' + guide.year + ' 현황표와 같아요</div>' : guide.year < 2027 ? '' : '<button class="btn small" id="btn-bo-default">교육청 ' + guide.year + ' 현황 값 불러오기</button>');
     const pend = (k) => (g.pending && g.pending[k] ? ' <span class="pill warn" title="' + esc(g.pending[k]) + '">교부계획 확인</span>' : '');
+    if (r.manual) {
+      // 고등학교: 교육청 현황표의 학교기본운영비 소계를 그대로 써요(중학교 산식을 쓰지 않음)
+      const rp = ref.parts || {}; const sub = (label, k) => (rp[k] ? row('<span class="muted">· ' + label + '</span>', '교육청 현황표', null, rp[k]) : '');
+      $('#basicop-calc').innerHTML = '<table class="grid"><thead><tr><th>구분</th><th>산식</th><th>쓰는 값</th><th>교육청 ' + guide.year + '</th></tr></thead><tbody>' +
+        sub('교당경비', 'perSchool') + sub('급당경비', 'perClass') + sub('학생당경비', 'perStudent') + sub('보정지수', 'yearly') + sub('학급교육활동비', 'classActivity') + sub('건물유지비', 'building') + sub('학교운영지원비', 'support') + sub('공공요금 등 추가 지원', 'utility') + sub('학교회계직 인건비', 'wage') +
+        '<tr class="sub"><td colspan="2">기본운영비 소계 <span class="muted small">(설정 입력값)</span></td><td class="num">' + fmt(r.subtotal) + '</td><td class="num muted">' + (ref.basicSubtotal != null ? fmt(ref.basicSubtotal) : '') + '</td></tr>' +
+        row(AN, state.allocs.length + '개 사업 합계', r.allocTotal, ref.allocTotal) +
+        row('(공제) 학교안전공제회비', '설정 입력값', -r.safety, ref.safety != null ? -ref.safety : null) +
+        '<tr class="total"><td colspan="2">학교회계 전출액</td><td class="num">' + fmt(r.transfer) + '</td><td class="num muted">' + (ref.transfer != null ? fmt(ref.transfer) : '') + '</td></tr></tbody></table>' +
+        (r.subtotal ? '' : '<p class="note">편성 진행 › 사전 작업 ⑤에 교육청 현황표를 올려 주세요.</p>');
+    } else
     $('#basicop-calc').innerHTML = '<table class="grid"><thead><tr><th>구분</th><th>산식</th><th>계산값</th><th>' + '교육청 ' + guide.year + '</th></tr></thead><tbody>' +
       row('교당경비', fmt(k.perSchool) + '원', r.parts.perSchool, ref.parts.perSchool) +
       row('급당경비', fmt(k.perClass) + '원 × ' + s.classes + '학급', r.parts.perClass, ref.parts.perClass) +
@@ -1447,6 +1505,8 @@
     const tt = $('#rev-total'); if (tt) tt.textContent = fmt(sum(state.revenue.filter((r) => revTabOf(r) === revTab), revAmount));
   }
   function renderRevenue() {
+    // 세입이 비어 있으면 기본운영비 계산값으로 먼저 채워 둬요(단추 누를 일 없게). 지운 뒤에는 다시 안 넣어요
+    if (SITE.auto && !state.revenue.length && !state.revSeedAuto && boResult().transfer > 0) { state.revSeedAuto = 1; reflectBasicOp(); }
     renderBasicOp();
     const bo = boResult(); const synced = state.revenue.some((r) => r.src === 'basicop');
     $('#bo-fold-sum').innerHTML = '전출액 <b>' + fmt(bo.transfer) + '</b>원 · ' + (synced ? '세입에 반영됨' : '<span class="bad-text">아직 세입에 없음</span>');
@@ -2083,12 +2143,13 @@
     ['staff', '교직원 수 (' + (guide.bizLimit.staffBasis || '3. 1. 정원') + ' 기준)', 'number'], ['committeeQuota', '학교운영위원 정원', 'number'], ['committee', '학교운영위원 현원', 'number'],
     ['committeeBasis', '업무추진비 한도 운영위원 기준', 'select', false, [['quota', '정원 기준 (결원 보충 대비, 권장)'], ['current', '현원 기준']]],
     ['secretary', '학교운영위원회 간사 수 (2027부터 한도에 포함)', 'number'],
+    ['basicManual', '학교기본운영비 소계(교육청 현황표 값, 원)', 'money'],
     ['wage', '학교회계직 인건비(원)', 'money'], ['utility', '공공요금 등 추가 지원(원)', 'money'], ['safety', '학교안전공제회비 공제액(원)', 'money'],
     ['priceFactor', '물가 보정계수 (1.37+누계/10)', 'number'],
     ['roundUnit', '예산액 끝자리', 'select', false, [[1, '원 단위 그대로'], [1000, '천원 미만 올림']]]
   ];
   function renderSettings() {
-    $('#school-form').innerHTML = SCHOOL_FIELDS.map(([k, label, type, ro, opts]) => {
+    $('#school-form').innerHTML = SCHOOL_FIELDS.filter((x) => x[0] !== 'basicManual' || isHigh()).map(([k, label, type, ro, opts]) => {
       const v = state.school[k]; let input;
       if (type === 'select') input = '<select data-k="' + k + '">' + opts.map(([ov, ol]) => '<option value="' + ov + '"' + (String(v) === String(ov) ? ' selected' : '') + '>' + ol + '</option>').join('') + '</select>';
       else if (type === 'money') input = '<input data-k="' + k + '" class="num" inputmode="numeric" value="' + fmt(v) + '">';
@@ -2103,14 +2164,14 @@
     $('#school-form').addEventListener('change', (e) => {
       const el = e.target; const k = el.dataset.k; if (!k) return; let v = el.value;
       if (['classes', 'students', 'area', 'staff', 'committee', 'committeeQuota', 'secretary', 'priceFactor', 'roundUnit'].includes(k)) v = +v || 0;
-      if (['wage', 'safety', 'utility'].includes(k)) { v = +String(v).replace(/[^\d]/g, '') || 0; el.value = fmt(v); }
+      if (['wage', 'safety', 'utility', 'basicManual'].includes(k)) { v = +String(v).replace(/[^\d]/g, '') || 0; el.value = fmt(v); }
       // 교육청 현황표와 맞던 값을 바꾸면 한 번 물어봐요 (실수로 바뀌어 금액이 달라지는 일을 막으려는 것)
       const ref = window.SCHOOL_DEFAULT['ref' + guide.year];
-      if (ref && ['classes', 'students', 'area', 'wage', 'safety', 'utility', 'priceFactor'].includes(k) && v !== state.school[k] && boResult().transfer === ref.transfer) {
+      if (ref && ['classes', 'students', 'area', 'wage', 'safety', 'utility', 'priceFactor', 'basicManual'].includes(k) && v !== state.school[k] && boResult().transfer === ref.transfer) {
         const after = basicOp(Object.assign({}, state.school, { [k]: v }), guide, state.allocs).transfer; const d = after - ref.transfer;
         if (d && !confirm('지금은 교육청 ' + guide.year + ' 현황표(' + fmt(ref.transfer) + '원)와 딱 맞아요.\n이 값을 바꾸면 학교기본운영비가 현황표보다 ' + fmt(Math.abs(d)) + '원 ' + (d > 0 ? '많아져요' : '적어져요') + '.\n\n그래도 바꿀까요?')) { renderSettings(); return; }
       }
-      state.school[k] = v; save(); renderHeader();
+      state.school[k] = v; save(); renderHeader(); if (k === 'basicManual' && typeof renderBasicOp === 'function') renderBasicOp();
     });
   }
   function needXLSX() { if (!window.XLSX) { toast('엑셀 라이브러리(js/vendor/xlsx-js-style.min.js)를 불러오지 못했어요.'); return false; } return true; }
@@ -2202,7 +2263,7 @@
     save(); toast('수정 ' + nu + '건, 새 행 ' + na + '건 반영. 해당 부서는 "제출"로 표시했어요.');
   }
   // 온라인 예산요구서(request.html)에서 "편성 도우미로 보내기"로 넘긴 내용 반영. 같은 행은 고치고(조정액·메모 유지) 새 행은 추가
-  const HANDOFF_KEY = 'honam-req-handoff';
+  const HANDOFF_KEY = SITE.k('req-handoff');
   function importOnline() {
     let h = null;
     try { h = JSON.parse(localStorage.getItem(HANDOFF_KEY)); } catch (e) { h = null; }
@@ -2407,9 +2468,9 @@
     $('#btn-tools').classList.toggle('on', ['tools', 'settings', 'avail', 'pay'].includes(t));
     $$('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
     // 요구서 안의 창(부서 상세 등)이 열린 채 다른 탭으로 가면 맨 위가 흐린 채 남지 않게 해요
-    { const rqm = t === 'requests' && window.__rqModal === true; document.body.classList.toggle('rq-blur', rqm); document.body.classList.toggle('modal-open', rqm); }
+    const rqm = t === 'requests' && window.__rqModal === true; document.body.classList.toggle('rq-blur', rqm); document.body.classList.toggle('modal-open', rqm);
     renders[t]();
-    try { sessionStorage.setItem('honam-tab', t); } catch (e) { /* 무시 */ }
+    try { sessionStorage.setItem(SITE.k('tab'), t); } catch (e) { /* 무시 */ }
     // 주소 끝(#expense 등)을 탭과 맞춰 두면 브라우저 '뒤로 가기'가 이전 탭으로 돌아가요.
     if (location.hash.slice(1) !== t) history.pushState(null, '', '#' + t);
     window.scrollTo({ top: 0 });
@@ -2417,7 +2478,7 @@
   /* ---------------- 테마: 라이트 · 다크 · 시스템 ---------------- */
   function applyTheme(m) {
     if (m === 'light' || m === 'dark') document.documentElement.dataset.theme = m; else delete document.documentElement.dataset.theme;
-    try { localStorage.setItem('honam-theme', m); } catch (e) { /* 무시 */ }
+    try { localStorage.setItem(SITE.k('theme'), m); } catch (e) { /* 무시 */ }
     $$('#theme-seg button').forEach((b) => { const on = b.dataset.themeSet === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     const tb = $('#btn-theme'); if (tb) tb.title = '화면 테마: ' + ({ light: '라이트', dark: '다크', system: '시스템 설정' }[m] || '시스템 설정') + ' (누르면 바뀌어요)';
   }
@@ -2578,7 +2639,7 @@
     hist.last = snap(); updateUndoButtons();
     window.addEventListener('popstate', () => { const h = location.hash.slice(1); if (renders[h] && h !== curTab) showTab(h); });
     let theme = 'system';
-    try { theme = localStorage.getItem('honam-theme') || 'system'; } catch (e) { /* 무시 */ }
+    try { theme = localStorage.getItem(SITE.k('theme')) || SITE.theme; } catch (e) { /* 무시 */ }
     applyTheme(theme);
     $('#theme-seg').addEventListener('click', (e) => { const b = e.target.closest('button[data-theme-set]'); if (b) applyTheme(b.dataset.themeSet); });
     $('#year-select').addEventListener('change', (e) => {
@@ -2624,7 +2685,20 @@
       if (ids.length) openRows({ ids, label: n }); else { openRows({ view: 'all' }); toast('"' + n + '"은(는) 아직 연결된 줄이 없어요. 전체 화면 아래 통합교부사업 표에서 부서 줄에 연결해 주세요.'); }
     });
     $('#btn-print').onclick = () => { showTab('review'); setTimeout(() => window.print(), 100); };
-    $('#btn-reset').onclick = () => { if (confirm('이 브라우저의 작업을 지우고 처음부터 시작할까요?')) { state = defaultState(); save(); renderAll(); toast('초기화했어요.'); } };
+    if (!SITE.wipe) { const rc = $('#btn-reset').closest('.card'); if (rc) { const h = $('h3', rc); const p = $('p', rc); if (h) h.textContent = '초기화'; if (p) p.textContent = '이 브라우저에 저장된 작업을 지우고 ' + SITE.short + ' 기본값으로 다시 시작합니다.'; $('#btn-reset').textContent = '처음부터 다시'; } }
+    $('#btn-reset').onclick = () => {
+      // 서버 자료를 지우지 않는 학교(호남중 입력 기간): 이 브라우저 작업만
+      if (!SITE.wipe) { if (confirm('이 브라우저의 작업을 지우고 처음부터 시작할까요?')) { state = defaultState(); save(); renderAll(); toast('초기화했어요.'); } return; }
+      const t = prompt('사전 작업에 올린 자료, 부서·부서장, 예산요구서 줄, 통합교부 연결을 모두 지우고 처음부터 시작해요.\n선생님 로그인 명단은 그대로 둬요. 지우기 직전 상태는 복원점으로 남겨요.\n\n계속하려면 지우기 라고 적어 주세요.');
+      if ((t || '').trim() !== '지우기') { if (t != null) toast('지우지 않았어요.'); return; }
+      const local = () => { state = defaultState(); Object.keys(localStorage).filter((k) => k.startsWith(SITE.k('alloc-auto-')) || k.startsWith(SITE.k('autoseed-'))).forEach((k) => localStorage.removeItem(k)); save(); renderAll(); };
+      const fr = document.getElementById('req-frame');
+      if (!fr || !window.ReqEmbed) { local(); toast('처음부터 다시 시작해요.'); return; }
+      toast('지우는 중이에요…');
+      const done = (e) => { if (e.origin !== location.origin || !e.data || e.data.rq !== 'wiped') return; window.removeEventListener('message', done); local(); toast(e.data.ok ? '모두 지웠어요(요구서 ' + e.data.n + '줄). 사전 작업에서 파일을 다시 올려 주세요.' : '이 브라우저 자료만 지웠어요. 요구서 자료는 관리자 로그인 뒤 다시 눌러 주세요.'); };
+      window.addEventListener('message', done);
+      revSend({ rq: 'wipe-year' });
+    };
     $('#doc-close').onclick = closeDoc; $('#doc-hwpx').onclick = downloadHwpx; $('#doc-print').onclick = printDoc;
     $('#doc-modal').addEventListener('click', (e) => { if (e.target.id === 'doc-modal') closeDoc(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#doc-modal').hidden) closeDoc(); });
@@ -2634,7 +2708,7 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewer(); });
     window.addEventListener('focus', checkNewer);
     let t = location.hash.slice(1);
-    if (!renders[t]) { try { t = sessionStorage.getItem('honam-tab') || 'progress'; } catch (e) { t = 'progress'; } }
+    if (!renders[t]) { try { t = sessionStorage.getItem(SITE.k('tab')) || 'progress'; } catch (e) { t = 'progress'; } }
     history.replaceState(null, '', '#' + t);
     state.stage = 'req'; // 조정 단계는 세출 탭과 함께 없앴어요
     showTab(t);
@@ -2660,7 +2734,8 @@
       }
       if (e.data.rq === 'view') { document.querySelectorAll('[data-req-go]').forEach((b) => b.classList.toggle('on', b.dataset.reqGo === e.data.v)); ['req-go-n', 'tool-admin-n'].forEach((id) => { const bn = document.getElementById(id); if (bn) { bn.hidden = !e.data.n; bn.textContent = e.data.n || ''; bn.title = '승인을 기다리는 로그인 요청 ' + (e.data.n || 0) + '건'; } }); }
       if (e.data.rq === 'ready') { const f0 = document.getElementById('req-frame'); if (f0) f0.dataset.ready = '1'; hubAsk(); }
-      if (e.data.rq === 'hub-state') { hubInfo = { cat: e.data.cat || null, heads: Array.isArray(e.data.heads) ? e.data.heads : null }; try { localStorage.setItem('honam-hub-info', JSON.stringify(hubInfo)); } catch (er) { /* 무시 */ } if (curTab === 'progress') renderPrevCard(); }
+      if (e.data.rq === 'hub-duty-bad') { const nm = String(e.data.name || ''); toast(nm + ' 파일은 업무분장표가 아닌 것 같아요. 부서와 부장 이름이 있는 업무분장표 한글 파일(.hwpx)을 올려 주세요.'); const r = $('#hub-result'); if (r) { r.hidden = false; r.insertAdjacentHTML('beforeend', '<li class="bad"><b>' + esc(nm) + '</b> 업무분장표가 아니라서 넣지 않았어요</li>'); } }
+      if (e.data.rq === 'hub-state') { hubInfo = { cat: e.data.cat || null, heads: Array.isArray(e.data.heads) ? e.data.heads : null }; try { localStorage.setItem(SITE.k('hub-info'), JSON.stringify(hubInfo)); } catch (er) { /* 무시 */ } if (curTab === 'progress') renderPrevCard(); }
       if (e.data.rq === 'snap-local' && e.data.raw) { let o = null; try { o = JSON.parse(e.data.raw); } catch (er) { o = null; } if (o && o.v === 1 && +o.year === +state.year) { const keepSel = state.selStep; state = migrate(o); if (!state.selStep) state.selStep = keepSel; hist.undo = []; hist.redo = []; hist.last = null; dirty = true; save(); clearTimeout(saveTimer); writeNow(); renderAll(); updateUndoButtons(); } }
       if (e.data.rq === 'alloc-mix' && Array.isArray(e.data.ns)) setAllocMix(e.data.ns.map(String), !!e.data.on);
       if (e.data.rq === 'fill-done') toast('행정실 요구서 ' + e.data.n + '줄을 이 산출식으로 바꿨어요. 되돌리려면 예산요구서 탭에서 되돌리기를 누르세요.');

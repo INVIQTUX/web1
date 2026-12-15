@@ -1,0 +1,41 @@
+/* 호남고만 쓰는 모양(강조색 초록·로고·밝은 테마 경계). 나머지 규칙은 ../css/style.css를 같이 써요 */
+.logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 17px; background: linear-gradient(145deg, #30d158 0%, #1fa95b 60%, #0b7a5a 100%); box-shadow: 0 4px 12px rgba(10, 132, 255, .3); flex: none; transition: transform .15s; }
+/* ===== 호남고 색: 초록 로고에 맞춘 강조색, 편성 상태 띠는 테마를 따라가요 ===== */
+:root { --blue: #0f8a5f; --blue-2: #13a06e; --blue-soft: rgba(15, 138, 95, .1); --req: var(--blue); --req-soft: var(--blue-soft);
+  --hero-bg: linear-gradient(120deg, #e9f8ef 0%, #dcf3e6 55%, #d3efe4 100%); --hero-text: #0f2e22; --hero-sub: rgba(15, 46, 34, .66); --hero-chip: rgba(15, 138, 95, .12); --hero-ring-in: #f4fbf7; --hero-eyebrow: #0f8a5f; --hero-shadow: 0 6px 22px rgba(15, 90, 60, .1); }
+:root[data-theme="dark"] { --blue: #34c789; --blue-2: #4fd49a; --blue-soft: rgba(52, 199, 137, .16); --req: var(--blue); --req-soft: var(--blue-soft);
+  --hero-bg: radial-gradient(120% 220% at 100% 0%, #0d5a3e 0%, rgba(13, 90, 62, 0) 55%), radial-gradient(90% 200% at 0% 100%, #0b6b5a 0%, rgba(11, 107, 90, 0) 60%), #07100c; --hero-text: #f5f5f7; --hero-sub: rgba(245, 245, 247, .7); --hero-chip: rgba(255, 255, 255, .12); --hero-ring-in: #0a1611; --hero-eyebrow: #7ee2b0; --hero-shadow: 0 10px 30px rgba(0, 40, 20, .3); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --blue: #34c789; --blue-2: #4fd49a; --blue-soft: rgba(52, 199, 137, .16); --req: var(--blue); --req-soft: var(--blue-soft);
+    --hero-bg: radial-gradient(120% 220% at 100% 0%, #0d5a3e 0%, rgba(13, 90, 62, 0) 55%), radial-gradient(90% 200% at 0% 100%, #0b6b5a 0%, rgba(11, 107, 90, 0) 60%), #07100c; --hero-text: #f5f5f7; --hero-sub: rgba(245, 245, 247, .7); --hero-chip: rgba(255, 255, 255, .12); --hero-ring-in: #0a1611; --hero-eyebrow: #7ee2b0; --hero-shadow: 0 10px 30px rgba(0, 40, 20, .3); }
+}
+.hero { background: var(--hero-bg); color: var(--hero-text); box-shadow: var(--hero-shadow); }
+.hero h1, .hero p b, .hero .stat b, .ring b { color: var(--hero-text); }
+.hero p, .hero .stat span { color: var(--hero-sub); }
+.hero .stat b small { color: var(--hero-sub); }
+.eyebrow { color: var(--hero-eyebrow); }
+.hero .next-link, .hero .pill { background: var(--hero-chip); color: var(--hero-text); }
+.hero .next-link:hover { background: var(--blue-soft); }
+.ring { background: conic-gradient(var(--blue) 0deg, var(--blue-2) var(--deg), var(--hero-chip) 0); }
+.ring > div { background: var(--hero-ring-in); }
+.tl-line i { background: linear-gradient(90deg, var(--blue), #0e7c86); }
+.tl-bubble span.minus { color: var(--blue-2); }
+html.gated .gate { background: radial-gradient(1200px 600px at 20% 0%, rgba(15, 138, 95, .2), transparent 60%), radial-gradient(900px 600px at 100% 100%, rgba(14, 124, 134, .16), transparent 60%), var(--bg); }
+.link { color: var(--blue); }
+:root[data-theme="dark"] { --blue: #2fbf7f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --blue: #2fbf7f; } }
+
+/* ===== 호남고: 밝은 테마에서 카드·입력칸·일정 점의 경계가 잘 보이게 ===== */
+:root:not([data-theme="dark"]) { --bg: #eef1ef; --line: rgba(0, 0, 0, .1); --line-2: rgba(0, 0, 0, .22); --fill-2: rgba(60, 70, 65, .28);
+  --shadow: 0 0 0 1px rgba(15, 46, 34, .08), 0 1px 2px rgba(0, 0, 0, .05), 0 6px 18px rgba(15, 46, 34, .06); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="dark"]) { --bg: #000; --line: rgba(255, 255, 255, .1); --line-2: rgba(255, 255, 255, .18); --fill-2: rgba(118, 118, 128, .36); --shadow: 0 0 0 1px rgba(255, 255, 255, .06); } }
+:root:not([data-theme="dark"]) input, :root:not([data-theme="dark"]) select, :root:not([data-theme="dark"]) textarea { background: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="dark"]) :is(input, select, textarea) { background: var(--card-2); } }
+.tl-pt i { border-color: var(--fill-2); }
+
+/* 밝은 테마: 올린 칸과 안 올린 칸이 한눈에 갈리게(사용자 12-15 "라이트테마는 잘 안보여") */
+:root:not([data-theme="dark"]) button.hub-head { background: var(--card-2); }
+:root:not([data-theme="dark"]) .hub-slot { border: 1px solid var(--line-2); }
+:root:not([data-theme="dark"]) .hub-slot.s-done { border-color: color-mix(in srgb, var(--green) 70%, transparent); }
+:root:not([data-theme="dark"]) .hub-slot.s-done button.hub-head { background: color-mix(in srgb, var(--green) 22%, #fff); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="dark"]) button.hub-head { background: color-mix(in srgb, var(--blue) 8%, var(--card-2)); } :root:not([data-theme="light"]):not([data-theme="dark"]) .hub-slot { border-color: transparent; } :root:not([data-theme="light"]):not([data-theme="dark"]) .hub-slot.s-done { border-color: color-mix(in srgb, var(--green) 35%, transparent); } :root:not([data-theme="light"]):not([data-theme="dark"]) .hub-slot.s-done button.hub-head { background: color-mix(in srgb, var(--green) 10%, var(--card-2)); } }

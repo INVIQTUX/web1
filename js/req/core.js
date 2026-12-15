@@ -172,6 +172,10 @@
   /* ---------- 업무분장표(.hwpx) 읽기 ---------- */
   const DEPT_MARK = /^[➊-➓❶-❿①-⑳\s]*/;
   /** 표 행 배열([[셀,…],…]) → [{name, head, people:[{role,name}]}] */
+  /** 부서 이름으로 쓸 만한지(업무분장표가 아닌 표의 '…송부', '예산교부', '외부' 같은 글자를 걸러요) */
+  const okDept = (n) => /^[가-힣0-9()·]{1,14}(부|실|과|팀|\))$/.test(n) && n.length >= 2 && !/교부$|송부$|^외부$|심의|의결|확정|제출|^실$/.test(n);
+  const NOT_NAME = /^(부장|교사|교감|교장|실장|주무관|담임|부담임|기간제|강사|실무사|교무|행정|업무|담당|성명|직위|직책|비고|계|합계|학년|전담|협력|보건|사서|상담|영양|특수|교과|교육|운영|총괄|지원|관리|기획|연구|학생|학부모|정보|진로|진학|안전|생활|인권|방과후|기숙사|평가|학적|학사|홍보|계약|회계|시설|급식|도서|방송|체육|예술|과학|수학|국어|영어|사회|음악|미술)$/;
+  const isPerson = (n) => /^[가-힣]{2,4}$/.test(n) && !NOT_NAME.test(n) && !/(부|실|과|팀|업무|담당|교사|관리|운영|지원)$/.test(n);
   function parseDuty(rows) {
     const out = []; let cur = null;
     const normDept = (t) => { let n = t.replace(DEPT_MARK, '').replace(/\s+/g, ''); if (/^\d학년$/.test(n)) n += '부'; return n; };
@@ -180,18 +184,24 @@
       if (!cells.length) continue;
       if (cells[0] === '부서' || /업무분장표/.test(cells.join(''))) continue;
       if (/담임공통|^담임|^학년반/.test(cells[0])) { cur = null; continue; }
-      let role; let name;
-      if (cells.length >= 4) {
+      let role; let name; let rest;
+      if (cells.length >= 4 && !cells[0] && cur) { rest = cells.slice(1); } else if (cells.length >= 4) {
         if (!/부$|학년$|실$/.test(cells[0].replace(/\s/g, ''))) { cur = null; continue; }
         cur = { name: normDept(cells[0]), head: '', people: [] }; out.push(cur);
-        role = cells[1]; name = cells[2];
-      } else if (cur && cells.length >= 2) { role = cells[0]; name = cells[1]; } else continue;
-      name = (name || '').replace(/\s+/g, '');
-      if (!name) continue;
-      if (/부장/.test(role) && !cur.head) cur.head = name;
+        rest = cells.slice(1);
+      } else if (cur && cells.length >= 2) { rest = cells; } else continue;
+      // 학교마다 칸 순서가 달라요(직위·성명·업무 / 성명·업무 / 업무·성명). 사람 이름처럼 생긴 칸을 찾아 쓰고, 업무 내용(•…)은 이름으로 쓰지 않아요
+      const sq = (t) => String(t || '').replace(/\s+/g, '');
+      const ni = rest.findIndex((t) => isPerson(sq(t)));
+      if (ni < 0) continue;
+      name = sq(rest[ni]); role = rest.slice(0, ni).concat(rest.slice(ni + 1)).filter((t) => t.length <= 12 && !/^[•·\-※○◦▪]/.test(t)).join(' ');
+      if (/부장|실장/.test(role) && !cur.head) cur.head = name;
+      if (!cur.head && /부장|실장/.test(rest.join(' ').slice(0, 40)) && ni <= 1) cur.head = name;
       cur.people.push({ role: role.replace(/\s+/g, ''), name });
     }
-    return out.filter((d) => d.people.length);
+    // 업무분장표가 아닌 표(지침의 일정표 등)에서 '…송부', '예산교부', '외부' 같은 글자가 부서로 잡히지 않게: 부서 이름은 짧은 한글, 사람 이름은 2~4글자
+    const okName = (n) => /^[가-힣]{2,4}$/.test(n);
+    return out.filter((d) => okDept(d.name) && d.people.some((x) => okName(x.name)) && (d.head ? okName(d.head) : true));
   }
 
   /** hwpx section XML 문자열 → 표 행 배열 */
@@ -280,7 +290,7 @@
     const owner = String(ownerEmail || '').trim().toLowerCase().replace(/[^a-z0-9@._+\-]/g, '');
     return [
       "rules_version = '2';",
-      '// 호남중 온라인 예산요구서 보안 규칙. 관리자 이메일만 바꿔 넣고 그대로 붙여 넣으세요.',
+      '// ' + ((typeof window !== 'undefined' && window.SITE && window.SITE.short) || '') + ' 온라인 예산요구서 보안 규칙. 관리자 이메일만 바꿔 넣고 그대로 붙여 넣으세요.',
       'service cloud.firestore {',
       '  match /databases/{database}/documents {',
       '    function signedIn() { return request.auth != null && request.auth.token.email != null && request.auth.token.email_verified == true; }',
@@ -457,7 +467,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { nameSim, parseSubCatalog, fmt, key, num, calc, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
+  const api = { nameSim, parseSubCatalog, fmt, key, num, calc, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, okDept, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

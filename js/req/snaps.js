@@ -1,7 +1,7 @@
 /* 복원점: 요구서 줄·부서 상태·설정과 편성 도우미 작업을 통째로 이 컴퓨터(브라우저)에 저장해 두는 곳.
  * 파이어베이스 자료 구조는 바꾸지 않아요. 다른 컴퓨터로 옮길 때는 파일로 내려받아요. */
 (function () {
-  const DB = 'budget-snaps'; const ST = 'snaps'; const KEEP_AUTO = 40;
+  const DB = SITE.b('budget-snaps'); const ST = 'snaps'; const KEEP_AUTO = 40;
   let dbp = null;
   function open() {
     if (dbp) return dbp;
