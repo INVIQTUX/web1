@@ -1269,3 +1269,13 @@ h3 .h-dot.k-own { background: var(--s-own); } h3 .h-dot.k-alloc { background: va
 .rev-use select { max-width: 100%; font-size: 12px; }
 .rev-use-sum { margin-top: 12px; }
 .rev-use-sum h4 { margin: 0 0 6px; font-size: 14px; }
+
+/* 학교 정보·숫자: 비어 있으면 찾아가게 */
+.tool.need { border-color: var(--orange); }
+.tool .need-note { display: block; margin-top: 4px; color: var(--orange); font-style: normal; font-size: 12.5px; font-weight: 600; }
+#btn-tools.need { position: relative; }
+#btn-tools.need::after { content: ''; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
+.set-need, .bz-need { margin: 6px 0; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--orange) 12%, transparent); color: var(--text); font-size: 13.5px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.bz-need { flex-basis: 100%; }
+.set-need a { color: var(--orange); font-weight: 600; }
+#school-form .field.flash { outline: 2px solid var(--orange); outline-offset: 4px; border-radius: 8px; transition: outline-color .3s; }
