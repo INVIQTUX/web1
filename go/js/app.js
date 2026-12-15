@@ -2600,7 +2600,7 @@
     hist.last = snap(); updateUndoButtons();
     window.addEventListener('popstate', () => { const h = location.hash.slice(1); if (renders[h] && h !== curTab) showTab(h); });
     let theme = 'system';
-    try { theme = localStorage.getItem('honamgo-theme') || 'system'; } catch (e) { /* 무시 */ }
+    try { theme = localStorage.getItem('honamgo-theme') || 'dark'; } catch (e) { /* 무시 */ }
     applyTheme(theme);
     $('#theme-seg').addEventListener('click', (e) => { const b = e.target.closest('button[data-theme-set]'); if (b) applyTheme(b.dataset.themeSet); });
     $('#year-select').addEventListener('change', (e) => {
