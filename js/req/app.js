@@ -3105,10 +3105,13 @@
         d.name = nm;
         if (gone(nm)) { store.saveConfig(st.year, { depts: list, deptMap: Object.assign({}, deptMap(), { [C.key(nm)]: d.id }) }).catch(fail); return; } // 지웠던 이름을 다시 쓰면 그 부서로
       } else if (k === 'kind') d.kind = e.target.value;
-      else if (k === 'head') d.head = e.target.value.replace(/\s+/g, '');
+      else if (k === 'head') { const v = e.target.value.replace(/\s+/g, ''); if (!v || v === (d.head || '')) return; d.head = v; }
       else return;
       store.saveConfig(st.year, { depts: list }).catch(fail);
     });
+    // 부서장 칸: 누르면 적힌 이름을 잠깐 비워 목록 전체가 보이게(아무것도 안 고르고 나가면 원래 이름 그대로)
+    $('#ad-depts').addEventListener('focusin', (e) => { const i = e.target.closest('input[data-k="head"]'); if (!i || i.dataset.was != null) return; i.dataset.was = i.value; if (i.value) { i.placeholder = i.value; i.value = ''; } });
+    $('#ad-depts').addEventListener('focusout', (e) => { const i = e.target.closest('input[data-k="head"]'); if (!i || i.dataset.was == null) return; if (!i.value.trim()) i.value = i.dataset.was; delete i.dataset.was; });
     $('#ad-depts').addEventListener('click', (e) => {
       if (e.target.dataset.act === 'add-built') { addBuilt([e.target.dataset.n]); return; }
       if (e.target.dataset.act !== 'del-dept') return;
