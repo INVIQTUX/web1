@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>/* 휴대폰이면 휴대폰 화면으로(파일 올리기·큰 표 없이 보고 고치는 화면). 'PC 화면으로 보기'를 누르면 그 창에서는 그대로 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('pc')==='1'){try{sessionStorage.setItem('budget-pc','1');}catch(e){}return;}if(q.get('m')==='1'||q.get('embed')==='1'||sessionStorage.getItem('budget-pc')==='1')return;if(!(matchMedia('(max-width: 760px)').matches&&matchMedia('(pointer: coarse)').matches))return;q.set('m','1');location.replace('request.html?'+q.toString()+(/request\.html/.test(location.pathname)?location.hash:''));}catch(e){}})();</script>
+<meta name="color-scheme" content="light dark">
+<script>try { var t = localStorage.getItem('honamgo-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
+<title>예산요구서 · 호남고 본예산</title>
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<script>/* 글자 크기: 기본은 보통(1배). 행정실 도구 › 글자 크기에서 원할 때만 키워요(2026-12-11 사용자: 자동 확대는 너무 큼) */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'1',z=+v||1;document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
+<link rel="stylesheet" href="css/style.css?v=57">
+<link rel="stylesheet" href="css/request.css?v=186">
+</head>
+<body class="rq-page">
+<header class="rq-top">
+  <a class="rq-brand" href="request.html" title="처음 화면으로"><img class="logo" src="img/favicon.svg" alt="" aria-hidden="true"><span><b>예산요구서</b><small id="rq-school">호남고등학교</small><em class="app-ver" data-app-ver></em></span></a>
+  <select id="rq-year" class="year-pick" aria-label="학년도"></select>
+  <nav class="rq-tabs" id="rq-tabs" aria-label="부서"></nav>
+  <div class="rq-me">
+    <span class="save-state" id="rq-save"></span>
+    <span class="rq-user" id="rq-user"></span>
+    <button class="btn ghost small" id="rq-out" hidden>로그아웃</button>
+  </div>
+</header>
+<div class="rq-banner" id="rq-banner" hidden></div>
+
+<!-- 로그인 -->
+<section class="rq-center" id="rq-login" hidden>
+  <div class="card rq-login">
+    <img class="logo big" src="img/favicon.svg" alt="" aria-hidden="true">
+    <h2>예산요구서 로그인</h2>
+    <p class="muted">학교 구글 계정(@ai.jbedu.kr)으로 들어오세요. 행정실이 등록한 선생님만 들어올 수 있어요.</p>
+    <button class="btn primary wide" id="rq-google"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#fff" opacity=".85" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/></svg>구글 계정으로 로그인</button>
+    <div class="rq-or"><span>구글 로그인이 막혀 있으면</span></div>
+    <form id="rq-link-form" class="rq-link">
+      <input type="email" id="rq-link-email" placeholder="학교 이메일 주소" autocomplete="email" required>
+      <button class="btn">로그인 링크 받기</button>
+    </form>
+    <p class="muted small" id="rq-login-msg"></p>
+  </div>
+</section>
+
+<!-- 등록 안 됨 -->
+<section class="rq-center" id="rq-denied" hidden>
+  <div class="card rq-login">
+    <h2>아직 등록되지 않은 계정이에요</h2>
+    <p>이 요구서는 행정실이 등록한 선생님만 쓸 수 있어요. 아래 계정으로 로그인했어요.</p>
+    <p class="rq-email" id="rq-denied-email"></p>
+    <p class="muted small" id="rq-denied-msg"></p>
+    <button class="btn" id="rq-denied-out">다른 계정으로 로그인</button>
+  </div>
+</section>
+
+<main class="rq-main" id="rq-main" hidden>
+  <div class="rq-backdrop" id="rq-backdrop"></div>
+  <div class="card rq-login" id="view-none" hidden><h2>담당 부서가 아직 없어요</h2><p>행정실에서 부서를 지정하면 여기에 요구서가 나타나요.</p></div>
+  <!-- 부서 요구서 -->
+  <section id="view-dept" hidden>
+    <div class="rq-bar">
+      <div class="rq-title"><h2 id="dv-title"></h2><span class="pill" id="dv-status"></span><span class="muted small" id="dv-head"></span><span class="dv-find" id="dv-find" hidden><span id="dv-chips"></span><input type="search" id="dv-q" class="dv-q" placeholder="이름을 넣으면 그 사람 줄만 · 사업·내역도 찾아요" autocomplete="off" list="dl-who"><datalist id="dl-who"></datalist></span></div>
+      <div class="rq-stats" id="dv-stats"></div>
+      <div class="actions">
+        <span class="undo-pair"><button class="btn" id="dv-undo" title="되돌리기 (Ctrl+Z)" disabled>↶ 되돌리기</button><button class="btn" id="dv-redo" title="다시 실행 (Ctrl+Shift+Z)" disabled>↷ 다시 실행</button></span>
+        <button class="btn" id="dv-save" title="고친 내용을 지금 바로 저장해요. 누르지 않아도 저절로 저장돼요">저장</button>
+        <button class="btn" id="dv-fill-own" hidden title="담당자가 빈 줄을 그 세부사업의 사업담당(없으면 부서장)으로 한 번에 채워요">담당자 빈 칸 채우기</button>
+        <button class="btn" id="dv-mine" title="내가 담당자인 줄만 봐요">내 줄만</button>
+        <button class="btn" id="dv-add" title="세부사업 박스를 하나 더 만들어요">+ 세부사업 추가</button>
+        <button class="btn" id="dv-chat-btn" title="부서원끼리 의견을 나누는 대화방을 열고 닫아요">부서 대화방<em class="badge" id="dv-chat-badge" hidden></em></button>
+        <button class="btn" id="dv-rev-up" style="display:none" title="에듀파인 세입예산관리에서 탭마다 [파일]로 내려받은 엑셀을 올리면 줄이 작년 값으로 채워져요 (여러 개 한꺼번에 가능)">에듀파인 목록 올리기</button><input type="file" id="dv-rev-file" accept=".xlsx,.xls" multiple hidden>
+        <button class="btn" id="dv-edu" style="display:none" title="에듀파인 세입예산관리 화면의 줄 순서대로 산출식을 복사해요">에듀파인에 옮기기</button>
+        <button class="btn" id="dv-print">인쇄</button>
+        <button class="btn done-all" id="dv-done-all" hidden>✓ 내 줄 모두 완료</button>
+        <button class="btn primary" id="dv-submit">부서 확정</button>
+        <button class="btn" id="dv-close" title="부서 현황으로 돌아가요 (Esc)">닫기 ×</button>
+      </div>
+    </div>
+    <div class="gyo-bar" id="dv-gyo" hidden></div>
+    <div class="rq-guide" id="dv-guide"><span><b>①</b> <em>+ 세부사업 추가</em>로 박스를 만들고, 그 안에서 <em>+ 세부항목 추가</em></span><span><b>②</b> 무엇에 쓸지 적고 <em>단가·수량·횟수</em>만 넣어요. 금액은 저절로 계산돼요</span><span><b>③</b> 다 쓴 줄은 <em>완료</em>(내 줄 모두 완료), 부서장은 <em>부서 확정</em></span></div>
+    <div class="rq-note" id="dv-note" hidden></div>
+    <div class="rq-body">
+      <aside class="rq-subs card" id="dv-subs"></aside>
+      <div class="rq-sheet card">
+        <div class="rq-table-wrap"><table class="rq-grid" id="dv-grid"></table></div>
+        <p class="rq-foot muted small">산출식은 <b>단가 × 수량 × 횟수</b>로 넣어요. 강사 실명 같은 개인정보는 적지 마세요.</p>
+      </div>
+      <aside class="rq-chat card" id="dv-chat">
+        <header id="dv-chat-head" title="제목줄을 잡고 끌면 옮겨져요"><div><b id="dv-chat-title">부서 대화방</b><select id="dv-chat-dept" class="chat-dept" hidden title="어느 부서 대화방을 볼지 골라요"></select><span class="muted small">우리 부서 의견을 먼저 맞춰 보세요</span><span class="rq-chat-note">행정실 담당자도 볼 수 있어요</span></div><button class="icon" id="dv-chat-close" title="닫기">×</button></header>
+        <div class="rq-msgs" id="dv-msgs"></div>
+        <form class="rq-send" id="dv-send"><textarea id="dv-text" rows="2" maxlength="1000" placeholder="메시지 (Enter 보내기, Shift+Enter 줄바꿈)"></textarea><button class="btn primary small">보내기</button></form>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 전체 현황 (행정실) -->
+  <section id="view-all" hidden>
+    <div class="rq-bar">
+      <div class="rq-title"><h2>부서 현황</h2></div>
+      <div class="rq-stats" id="av-stats"></div>
+      <div class="actions">
+        <button class="btn" id="av-seed" hidden title="작년 예산 자료의 줄을 각 부서 요구서에 미리 넣어요. 선생님들은 바뀐 것만 고치면 돼요.">작년 예산으로 부서별 표 채우기</button>
+      </div>
+    </div>
+    <div class="rq-note trash-note" id="av-trash-note" hidden></div>
+    <div class="gyo-bar" id="av-gyo" hidden></div>
+    <div class="rq-seedbar" id="av-seedbar" hidden></div>
+    <div class="rq-people" id="av-people"></div>
+    <div class="card"><table class="grid rq-sum" id="av-table"></table></div>
+    <div class="card rq-alloc-card" id="av-alloc" hidden></div>
+  </section>
+
+  <!-- 조정 (교감선생님 · 행정실) -->
+  <section id="view-m" hidden></section>
+  <section id="view-mid" hidden>
+    <div class="rq-bar"><div class="rq-title"><h2>부서별 한도</h2></div><div class="rq-stats" id="mv-stats"></div></div>
+    <div class="gyo-bar" id="mv-gyo" hidden></div>
+    <p class="rq-help" id="mv-note"></p>
+    <div class="card"><table class="grid rq-sum rq-mid" id="mv-table"></table></div>
+  </section>
+
+  <!-- 협의회비 (행정실) -->
+  <section id="view-biz" hidden>
+    <div class="rq-bar"><div class="rq-title"><h2>협의회비</h2></div></div>
+    <div class="bz-sum" id="bz-sum"></div>
+    <div class="card"><table class="grid rq-sum bz-t" id="bz-dept"></table></div>
+    <h3 class="bz-h">일반업무추진비 줄</h3>
+    <div class="card"><table class="grid rq-sum bz-t" id="bz-rows"></table></div>
+    <h3 class="bz-h" id="bz-pur-h"></h3>
+    <div class="card"><table class="grid rq-sum bz-t muted-t" id="bz-pur"></table></div>
+  </section>
+
+  <!-- 관리 (행정실) -->
+  <section id="view-admin" hidden>
+    <div class="rq-bar"><div class="rq-title"><h2>관리</h2></div><div class="actions"><button class="btn small" id="ad-snap" title="지금 상태를 이름 붙여 저장하거나 그 시점으로 되돌려요">복원점</button><button class="btn small" id="ad-log" title="누가 언제 무엇을 바꿨는지 학교 전체를 시간순으로 봐요">변경 이력</button><button class="btn small" id="ad-trash" title="지운 줄과 선생님이 빼 달라는 줄을 보고 되살리거나 빼요">휴지통</button></div></div>
+    <div class="rq-admin">
+      <div class="card">
+        <div class="card-head"><h3>부서와 부서장</h3><div class="actions"><input type="file" id="ad-duty" accept=".hwpx" hidden><button class="btn small" id="ad-add-dept">+ 부서</button></div></div>
+        <div id="ad-depts" class="rq-depts"></div>
+        <div class="rq-field"><label>결재란 기본값</label><input id="ad-approval" placeholder="담당, 부장, 교감, 교장"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>로그인 허용 명단 <small id="ad-count"></small></h3><button class="btn small" id="ad-paste-btn">명단 붙여넣기</button></div>
+        <p class="hint small">칸을 눌러 담당 부서를 지정해요. 교감선생님은 <b>조정</b> 칸에 체크해요.</p>
+        <div class="rq-requests" id="ad-requests" hidden></div>
+        <div class="rq-paste" id="ad-paste" hidden>
+          <textarea id="ad-paste-text" rows="6" placeholder="엑셀에서 '이름, 이메일, 부서, 관리자(O)' 열을 복사해 붙여 넣으세요. 부서는 여러 개면 / 로 나눠요."></textarea>
+          <div class="actions"><button class="btn primary small" id="ad-paste-ok">명단에 넣기</button><button class="btn ghost small" id="ad-paste-cancel">닫기</button><span class="muted small" id="ad-paste-msg"></span></div>
+        </div>
+        <div class="mx-wrap"><table class="grid rq-matrix" id="ad-allow"></table></div>
+        <form class="rq-add-person" id="ad-add-person"><input id="ad-new-name" placeholder="이름"><input id="ad-new-email" type="email" placeholder="이메일" required><button class="btn small">+ 추가</button></form>
+      </div>
+      <div class="card" hidden>
+        <div class="card-head"><h3>작년 세부사업 목록 <small id="ad-cat-count"></small></h3><label class="btn small">목록 파일 올리기<input type="file" id="ad-cat" accept=".xlsx,.xls" hidden></label></div>
+        <p class="hint small">에듀파인에서 내려받은 <b>세부사업별 세출사업코드 목록</b> 엑셀을 올리면, 선생님들이 세부사업·세부항목 이름을 치지 않고 골라 넣어요(에듀파인 이름과 똑같이 맞춰져요). <b>세부항목목록</b> 파일도 돼요(사용여부 N은 빼요). 이름만 쓰고 담당자 칸은 저장하지 않아요.</p>
+        <div id="ad-cat-miss"></div>
+      </div>
+      <div class="card" hidden>
+        <div class="card-head"><h3>표준 산출식 <small id="ad-std-count"></small></h3></div>
+        <p class="hint small">"×1식, ×1교"처럼 규모가 안 보이는 줄을 <b>단가 × 수량 × 횟수</b>로 나눠 줘요. 금액은 그대로이고 나누는 모양만 바뀌어요(다른 학교 예산서와 지침 기준 단가를 참고한 추정). 보수·시설비·예비비 줄과 이미 제대로 적은 줄은 건드리지 않아요.</p>
+        <div id="ad-std"></div>
+      </div>
+      <div class="card" id="ad-conn"></div>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="pv-modal" hidden>
+  <div class="modal-card rq-pv-card">
+    <header class="rq-pv-head"><b>인쇄 미리보기</b>
+      <label class="rq-field inline">결재란<input id="pv-approval" placeholder="담당, 부장, 교감, 교장"></label>
+      <button class="btn primary" id="pv-print">인쇄</button><button class="btn ghost" id="pv-close">닫기</button></header>
+    <div class="rq-pv-body"><div id="pv-paper"></div></div>
+  </div>
+</div>
+<div class="modal" id="edu-modal" hidden>
+  <div class="modal-card rq-edu-card">
+    <header><b>에듀파인에 옮기기</b> <span class="muted small" id="edu-count"></span><button class="btn ghost" id="edu-close">닫기</button></header>
+    <p class="muted small edu-how">K-에듀파인 › 예산관리 › 예산편성 › <b>세입예산관리</b>에서 같은 탭을 열고, 줄마다 <b>복사</b>를 눌러 그 줄의 <b>산출식</b> 칸에 붙여 넣으세요(Ctrl+V). 요구액은 에듀파인이 계산해요. 여기 금액과 같은지만 보면 돼요.</p>
+    <div class="rq-edu-body" id="edu-body"></div>
+  </div>
+</div>
+
+<div class="modal" id="dp-modal" hidden>
+  <div class="modal-card rq-dp-card">
+    <header><b>세부사업마다 부서 정하기</b> <span class="muted small" id="dp-count"></span>
+      <p class="muted small">작년 자료(에듀파인 엑셀)에는 부서가 없어요. 세부사업마다 맡을 부서를 고르면, 그 부서 요구서에 작년 줄이 들어가요. </p></header>
+    <div class="rq-dp-body"><table class="grid"><thead><tr><th>세부사업</th><th class="num">줄</th><th class="num">작년(원)</th><th>부서</th></tr></thead><tbody id="dp-list"></tbody></table></div>
+    <footer><button class="btn ghost" id="dp-cancel">닫기</button><button class="btn" id="dp-skip">부서 있는 줄만 채우기</button><button class="btn primary" id="dp-ok">정하고 채우기</button></footer>
+  </div>
+</div>
+<div class="modal" id="snap-modal" hidden>
+  <div class="modal-card rq-dp-card rq-snap-card">
+    <header><b>복원점</b> <span class="muted small" id="snap-count"></span>
+      <div class="snap-new"><input id="snap-name" maxlength="40" placeholder="이름 (예: 교감 조정 전)"><button class="btn primary" id="snap-save">지금 저장</button></div></header>
+    <div class="rq-dp-body" id="snap-list"></div>
+    <footer><label class="btn ghost snap-file">파일에서 불러오기<input type="file" id="snap-file" accept=".json,application/json" hidden></label><span class="muted small snap-where">이 컴퓨터에 저장돼요. 부서를 확정하면 저절로 저장돼요.</span><button class="btn ghost" id="snap-close">닫기</button></footer>
+  </div>
+</div>
+<div class="modal" id="trash-modal" hidden>
+  <div class="modal-card rq-dp-card rq-snap-card">
+    <header><b>휴지통</b> <span class="muted small" id="trash-count"></span><button class="icon" id="trash-close" title="닫기">×</button></header>
+    <div class="rq-dp-body" id="trash-list"></div>
+  </div>
+</div>
+<div class="modal" id="log-modal" hidden>
+  <div class="modal-card rq-dp-card rq-snap-card log-card">
+    <header><b>변경 이력</b><span class="log-filters" id="log-filters"></span><button class="icon" id="log-close" title="닫기">×</button></header>
+    <div class="rq-dp-body" id="log-list"></div>
+  </div>
+</div>
+<div id="rq-print"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<datalist id="dl-subs"></datalist>
+<datalist id="dl-revtabs"></datalist>
+<datalist id="dl-revcost"></datalist>
+<datalist id="dl-qty"></datalist>
+<datalist id="dl-cnt"></datalist>
+
+<script src="data/guide-jb-private-2026.js?v=16"></script>
+<script src="data/guide-jb-private-2027.js?v=16"></script>
+<script src="data/school-honamgo.js?v=1"></script>
+<script src="js/school-profile.js?v=1"></script>
+<script src="data/firebase-config.js?v=3"></script>
+<script src="js/req/core.js?v=20"></script>
+<script src="js/req/stdformula.js?v=1"></script>
+<script src="js/req/store.js?v=8"></script>
+<script src="js/req/snaps.js?v=1"></script>
+<script src="js/version.js?v=186"></script>
+<script src="js/combo.js?v=4"></script>
+<script src="data/check-rules.js?v=5"></script>
+<script src="js/won.js?v=1"></script>
+<script src="js/adjeq.js?v=2"></script>
+<script src="js/req/app.js?v=186"></script>
+</body>
+</html>
