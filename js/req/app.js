@@ -50,6 +50,10 @@
   const roundUnit = () => (st.config && st.config.roundUnit) || 1000;
   // 세입도 1,000원 미만 올림(에듀파인 세입 요구액도 그렇게 계산돼요: 1,234,200원*1교= → 1,235,000)
   const amt = (r) => C.amount(r, roundUnit());
+  /** 담당자: 이메일이 있으면 이메일, 아직 이메일이 없는 사람(명단의 이름만)은 'n:이름' */
+  const ownKey = (r) => (r && (r.owner || (r.ownerName ? 'n:' + r.ownerName : ''))) || '';
+  const ownPatch = (r, v) => (String(v || '').startsWith('n:') ? { owner: '', ownerName: v.slice(2) } : Object.assign({ owner: v || '' }, r && r.ownerName ? { ownerName: '' } : {}));
+  const ownBefore = (r, after) => { const o = {}; Object.keys(after).forEach((k) => (o[k] = (r && r[k]) || '')); return o; };
   /** 예산은 천원 단위: 작년 금액도 같은 단위로 올림(끝전 때문에 ▲260 같은 증감이 생기지 않게) */
   const unitUp = (v) => { const u = roundUnit(); return !v || u <= 1 ? v : Math.ceil(v / u - 1e-9) * u; };
   /* 목적사업비(추경 예정) 줄: 행정실이 재원 구분 파일을 올리면 config.defer에 세부사업|세부항목 열쇠가 와요. 합계에서는 빼고 줄은 흐리게 남겨요 */
@@ -882,7 +886,7 @@
       '<div class="bz-card"><span>편성</span><b>' + fmt(used) + '</b><small>일반업무추진비 ' + rs.length + '줄</small></div>' +
       '<div class="bz-card ' + (left < 0 ? 'over' : 'ok') + '"><span>' + (left < 0 ? '넘침' : '남은 돈') + '</span><b>' + fmt(Math.abs(left)) + '</b><small>' + (L.lim ? Math.round(used / L.lim * 100) : 0) + '% 씀</small></div>' : '';
     const byDept = depts().map((d) => { const x = rs.filter((r) => r.dept === d.id); return { d, x, a: x.reduce((y, r) => y + amtB(r), 0) }; }).filter((o) => o.x.length).sort((p, q) => q.a - p.a);
-    const line = (r) => '<tr data-bz="' + r.id + '"><td>' + esc(deptName(r.dept)) + '</td><td>' + esc(r.s || '') + '</td><td>' + esc(r.item || '') + '</td><td>' + esc(r.basis || '') + '</td><td class="num"><b>' + fmt(amtB(r)) + '</b></td><td class="muted small">' + esc(personName(r.owner) || '') + '</td></tr>';
+    const line = (r) => '<tr data-bz="' + r.id + '"><td>' + esc(deptName(r.dept)) + '</td><td>' + esc(r.s || '') + '</td><td>' + esc(r.item || '') + '</td><td>' + esc(r.basis || '') + '</td><td class="num"><b>' + fmt(amtB(r)) + '</b></td><td class="muted small">' + esc(personName(ownKey(r)) || '') + '</td></tr>';
     const order = (a) => a.slice().sort((p, q) => depts().findIndex((d) => d.id === p.dept) - depts().findIndex((d) => d.id === q.dept) || String(p.s).localeCompare(String(q.s)) || amtB(q) - amtB(p));
     const head = '<thead><tr><th>부서</th><th>세부사업</th><th>세부항목</th><th>산출내역</th><th class="num">금액</th><th>담당자</th></tr></thead>';
     $('#bz-dept').innerHTML = '<thead><tr><th>부서</th><th class="num">줄 수</th><th class="num">금액</th><th class="num">한도 대비</th></tr></thead><tbody>' + byDept.map((o) => '<tr data-bzd="' + o.d.id + '"><td><b>' + esc(o.d.name) + '</b></td><td class="num">' + o.x.length + '</td><td class="num"><b>' + fmt(o.a) + '</b></td><td class="num muted">' + (L && L.lim ? (o.a / L.lim * 100).toFixed(1) + '%' : '') + '</td></tr>').join('') + '</tbody><tfoot><tr><td>합계</td><td class="num">' + rs.length + '</td><td class="num"><b>' + fmt(used) + '</b></td><td class="num">' + (L && L.lim ? (used / L.lim * 100).toFixed(1) + '%' : '') + '</td></tr></tfoot>';
@@ -1171,12 +1175,12 @@
   /** 줄 하나에 담당자를 고르면: 같은 박스 빈 줄도 한 번에 */
   function offerSameOwner(rowId, owner) {
     const id = st.view; const b = deptBoxes(id).find((x) => x.rows.some((r) => r.id === rowId)); if (!b) return;
-    const empty = b.rows.filter((r) => r.id !== rowId && !r.owner);
+    const empty = b.rows.filter((r) => r.id !== rowId && !ownKey(r));
     if (!empty.length) return;
     toast(personName(owner) + ' 선생님으로 골랐어요. 이 세부사업의 담당자 빈 줄 ' + empty.length + '개도 같게 할까요?', { label: '모두 같게', fn: () => fillOwners(empty.map((r) => r.id), owner) });
   }
   async function fillOwners(ids, owner) {
-    const changes = ids.map((x) => st.rows.find((r) => r.id === x)).filter((r) => r && !r.owner).map((r) => [r.id, { owner: '' }, { owner: owner || defaultOwner(st.view, deptBoxes(st.view).find((b) => b.rows.some((y) => y.id === r.id))) }]).filter((c) => c[2].owner);
+    const changes = ids.map((x) => st.rows.find((r) => r.id === x)).filter((r) => r && !ownKey(r)).map((r) => { const a = ownPatch(r, owner || defaultOwner(st.view, deptBoxes(st.view).find((b) => b.rows.some((y) => y.id === r.id)))); return [r.id, ownBefore(r, a), a]; }).filter((c) => c[2].owner || c[2].ownerName);
     if (!changes.length) { toast('채울 담당자를 찾지 못했어요. 관리에서 부서 담당자를 먼저 정해 주세요.'); return; }
     pushHist({ label: '담당자 채움', rows: changes });
     changes.forEach(([x, , p2]) => Object.assign(st.rows.find((r) => r.id === x) || {}, p2));
@@ -1187,7 +1191,7 @@
     const id = st.view; if (!editable(id)) return;
     const b = deptBoxes(id).find((x) => x.key === key); if (!b) return;
     const old = boxOwner(b);
-    const changes = b.rows.filter((r) => !r.owner || r.owner === old).filter((r) => r.owner !== owner).map((r) => [r.id, { owner: r.owner || '' }, { owner }]);
+    const changes = b.rows.filter((r) => !ownKey(r) || ownKey(r) === old).filter((r) => ownKey(r) !== owner).map((r) => { const a = ownPatch(r, owner); return [r.id, ownBefore(r, a), a]; });
     if (!changes.length) return;
     pushHist({ label: '사업담당 바꿈', rows: changes });
     changes.forEach(([x, , p2]) => Object.assign(st.rows.find((r) => r.id === x) || {}, p2));
@@ -1217,8 +1221,8 @@
     if (isAll) { const ch = $('#dv-chips'); if (ch) ch.innerHTML = (st.who || []).map((e) => '<button class="chip" data-who-x="' + esc(e) + '" title="누르면 이 사람 걸러 보기를 꺼요">' + esc(personName(e)) + ' <i>×</i></button>').join('');
       const dl = $('#dl-who'); if (dl) dl.innerHTML = whoList().filter((p) => !(st.who || []).includes(p.e)).map((p) => '<option value="' + esc(p.n) + '">').join(''); }
     const qs = isAll ? String(st.q || '').trim().toLowerCase().split(/\s+/).filter(Boolean) : [];
-    const qHit = (r) => { const t = [personName(r.owner), deptName(r.dept), r.s, r.item, r.cost, r.basis].join(' ').toLowerCase(); return qs.every((w) => t.indexOf(w) >= 0); };
-    const rows = (isAll ? (st.focusIds ? allRows.filter((r) => st.focusIds.ids.has(r.id)) : allRows).filter((r) => (!who.length || who.includes(r.owner)) && (!qs.length || qHit(r))) : isMe ? myRows() : deptRows(id)).map(merged);
+    const qHit = (r) => { const t = [personName(ownKey(r)), deptName(r.dept), r.s, r.item, r.cost, r.basis].join(' ').toLowerCase(); return qs.every((w) => t.indexOf(w) >= 0); };
+    const rows = (isAll ? (st.focusIds ? allRows.filter((r) => st.focusIds.ids.has(r.id)) : allRows).filter((r) => (!who.length || who.includes(ownKey(r))) && (!qs.length || qHit(r))) : isMe ? myRows() : deptRows(id)).map(merged);
     const total = rows.reduce((a, r) => a + amtB(r), 0); const prev = rows.reduce((a, r) => a + prevB(r), 0);
     $('#dv-title').textContent = isAll ? '전체 보기' : isMe ? '내 담당' : d.name;
     $('#dv-head').innerHTML = isAll ? (st.focusIds ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · 이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 부서 줄 다 보기</a>' : (qs.length || who.length ? (who.length ? esc(who.map(personName).join(', ')) + ' 담당 ' : '찾은 줄 ') + rows.length + '줄 · 합계는 보이는 줄만 더한 값이에요' : '' + (st.admin ? '모든 부서의' : '내가 볼 수 있는') + ' 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요')) : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, limSum(id));
@@ -1258,7 +1262,7 @@
     if (st.mine && st.user) boxes.forEach((b) => (b.rows = b.rows.filter((r) => r.owner === st.user.email)));
     if (st.mine) for (let i = boxes.length - 1; i >= 0; i--) if (!boxes[i].rows.length) boxes.splice(i, 1);
     const shown = boxes.flatMap((b) => (st.fold.has(b.key) ? [] : b.rows));
-    const noOwner = rows.filter((r) => !r.owner).length;
+    const noOwner = rows.filter((r) => !ownKey(r)).length;
     const mineOn2 = isAll ? (st.who || []).length === 1 && st.who[0] === (st.user && st.user.email) : !!st.mine;
     $('#dv-mine').classList.toggle('on', mineOn2);
     // '내 것만 보기'는 혼자 보는 화면이라 대화방 단추는 보이되 눌리지 않아요
@@ -1301,14 +1305,14 @@
     // 담당자: 우리 부서 사람을 먼저, 그 아래 다른 부서 교직원도 고를 수 있어요. 글자를 치면 찾아 줘요(명단에 있는 사람만 고를 수 있음)
     const everyone = allPeople();
     // 바로 윗줄 담당자, 그다음 같은 세부사업 박스에서 이미 맡은 사람을 목록 맨 위에(자주 같은 사람을 고르니까)
-    const nearOf = {}; boxes.forEach((bx) => { const cnt = new Map(); bx.rows.forEach((y) => { if (y.owner) cnt.set(y.owner, (cnt.get(y.owner) || 0) + 1); });
-      const byUse = [...cnt.keys()].sort((p, q) => cnt.get(q) - cnt.get(p)); bx.rows.forEach((y, i) => { const up = i > 0 ? bx.rows[i - 1].owner : ''; nearOf[y.id] = [...new Set([up].concat(byUse).filter(Boolean))].slice(0, 4); }); });
-    const ownSelect = (r, cls) => { const near = (r.id && nearOf[r.id]) || []; const known = (e) => everyone.find((x) => x.e === e) || deptPeople(isMe ? r.dept : id).find((x) => x.e === e) || { e, n: personName(e) };
+    const nearOf = {}; boxes.forEach((bx) => { const cnt = new Map(); bx.rows.forEach((y) => { const k = ownKey(y); if (k) cnt.set(k, (cnt.get(k) || 0) + 1); });
+      const byUse = [...cnt.keys()].sort((p, q) => cnt.get(q) - cnt.get(p)); bx.rows.forEach((y, i) => { const up = i > 0 ? ownKey(bx.rows[i - 1]) : ''; nearOf[y.id] = [...new Set([up].concat(byUse).filter(Boolean))].slice(0, 4); }); });
+    const ownSelect = (r0, cls) => { const r = Object.assign({}, r0, { owner: ownKey(r0) }); const near = (r.id && nearOf[r.id]) || []; const known = (e) => everyone.find((x) => x.e === e) || deptPeople(isMe ? r.dept : id).find((x) => x.e === e) || { e, n: personName(e) };
       const top = near.map(known); const people = deptPeople(isMe ? r.dept : id).filter((x) => !near.includes(x.e)); const others = everyone.filter((x) => !near.includes(x.e) && !people.some((y) => y.e === x.e));
       const has = !r.owner || near.includes(r.owner) || people.some((x) => x.e === r.owner) || others.some((x) => x.e === r.owner);
       const opt = (x) => '<option value="' + esc(x.e) + '"' + (x.e === r.owner ? ' selected' : '') + '>' + esc(x.n || x.e.split('@')[0]) + '</option>';
-      const guess = r.ownerSrc === 'duty' && r.ownerAuto && (r.owner || r.ownerName) === r.ownerAuto;
-      return '<select data-k="owner" data-combo="1" class="own' + (r.owner || r.ownerName ? '' : ' empty') + (guess ? ' own-guess' : '') + (cls ? ' ' + cls : '') + '"' + (ownCan ? '' : ' disabled') + (!r.owner && top.length ? ' data-pref="' + esc(top[0].e) + '"' : '') + ' title="' + (guess ? '업무분장표로 찾은 담당자예요. 맞는지 봐 주세요. ' : '') + '이 줄을 맡은 사람(에듀파인 사업담당 권한 기준). 이름을 치면 전 교직원 중에서 찾아요">' + (!r.owner && r.ownerName ? '<option value="" selected>' + esc(r.ownerName) + ' · 이메일 기다림</option>' : top.length && !r.owner ? '' : '<option value="">담당자 없음</option>') + (top.length ? '<optgroup label="바로 위·이 박스">' + top.map(opt).join('') + '</optgroup>' : '') + (top.length && !r.owner ? '<option value="" selected>담당자 없음</option>' : '') + (people.length ? (top.length ? '<optgroup label="우리 부서">' + people.map(opt).join('') + '</optgroup>' : people.map(opt).join('')) : '') + (others.length ? '<optgroup label="다른 부서">' + others.map(opt).join('') + '</optgroup>' : '') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
+      const guess = r0.ownerSrc === 'duty' && r0.ownerAuto && (r0.owner || r0.ownerName) === r0.ownerAuto;
+      return '<select data-k="owner" data-combo="1" class="own' + (r.owner || r.ownerName ? '' : ' empty') + (guess ? ' own-guess' : '') + (cls ? ' ' + cls : '') + '"' + (ownCan ? '' : ' disabled') + (!r.owner && top.length ? ' data-pref="' + esc(top[0].e) + '"' : '') + ' title="' + (guess ? '업무분장표로 찾은 담당자예요. 맞는지 봐 주세요. ' : '') + '이 줄을 맡은 사람(에듀파인 사업담당 권한 기준). 이름을 치면 전 교직원 중에서 찾아요">' + (top.length && !r.owner ? '' : '<option value="">담당자 없음</option>') + (top.length ? '<optgroup label="바로 위·이 박스">' + top.map(opt).join('') + '</optgroup>' : '') + (top.length && !r.owner ? '<option value="" selected>담당자 없음</option>' : '') + (people.length ? (top.length ? '<optgroup label="우리 부서">' + people.map(opt).join('') + '</optgroup>' : people.map(opt).join('')) : '') + (others.length ? '<optgroup label="다른 부서">' + others.map(opt).join('') + '</optgroup>' : '') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
     const colsRow = '<tr class="box-cols"><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요"><button class="g-all" data-fold-all title="소계가 있는 세부항목을 모두 접거나 모두 펴요" aria-label="모두 접기·펴기">▸▾</button></th>' + COLS.map((c, ci) => (ci === 1 ? '<th class="c-cost" title="' + (isRev ? '수익자부담금·보조금및지원금은 어느 세부사업에 쓰는 돈인지 적어요' : '회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요') + '">' + (isRev ? '세부사업' : '원가통계비목') + '</th>' : '') + '<th class="' + c.cls + '" title="' + esc(isRev && c.k === 'item' ? '에듀파인 세입예산관리의 원가통계비목 이름 그대로 (예: 이자수입)' : c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : isRev && c.k === 'item' ? '원가통계비목' : c.h) + '</th>').join('') + '<th class="c-amt" title="' + '단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요' + '">요구금액</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev" title="작년 금액과 올해 요구금액의 차이. 칸에 마우스를 올리면 작년 산출식이 보여요">작년<span class="dh">증감</span></th><th class="c-x"></th></tr>';
     // 칸 폭은 colgroup으로(첫 줄이 세부사업 책갈피라 칸이 합쳐져 있어서)
     const head = '<colgroup><col class="c-no">' + COLS.map((c, ci) => (ci === 1 ? '<col class="c-cost">' : '') + '<col class="' + c.cls + '">').join('') + '<col class="c-amt"><col class="c-own"><col class="c-prev"><col class="c-x"></colgroup><thead>' + colsRow.replace(' class="box-cols"', '') + '</thead>';
@@ -1812,7 +1816,7 @@
       if (bad.length) { bad.forEach((r) => (r.touched = true)); renderView(); toast('빈 칸이 있는 줄이 ' + bad.length + '개 있어요. 빨갛게 표시된 칸을 채워 주세요.'); return; }
       const notDone = rows.filter((r) => !r.done).length;
       if (notDone && !confirm('아직 완료 전인 줄이 ' + notDone + '개 있어요.\n그래도 부서 확정할까요? (확정하면 부서 줄이 모두 잠겨요)')) return;
-      const noOwn = rows.filter((r) => !r.owner).length;
+      const noOwn = rows.filter((r) => !ownKey(r)).length;
       if (noOwn && !confirm('담당자가 없는 줄이 ' + noOwn + '개 있어요. 담당자는 나중에 에듀파인 권한을 줄 때 써요.\n그래도 제출할까요? (취소하면 돌아가서 채울 수 있어요)')) return;
       await store.setStatus(st.year, id, { state: 'submitted' }).then(() => toast('부서 확정했어요.', { label: '확정 풀기', fn: () => store.setStatus(st.year, id, { state: 'draft' }).catch(fail) }), fail);
     } else if (s === 'submitted' || st.admin) {
@@ -1888,7 +1892,7 @@
       '<div class="pp-top"><div><h1>' + st.year + '학년도 본예산 세출 예산요구서</h1><p>' + esc(school.name || '') + ' · ' + esc(d.name) + (d.head ? ' · 부서장 ' + esc(d.head) : '') + ' · ' + new Date().toLocaleDateString('ko-KR') + '</p></div>' +
       (boxes.length ? '<table class="pp-sign"><tr><th rowspan="2">결<br>재</th>' + boxes.map((b) => '<td class="h">' + esc(b) + '</td>').join('') + '</tr><tr>' + boxes.map(() => '<td class="s"></td>').join('') + '</tr></table>' : '') + '</div>' +
       '<table class="pp-grid"><thead><tr><th>세부사업</th><th>세부항목</th><th>원가통계비목</th><th>산출내역</th><th>산출식</th><th>요구액</th><th>작년</th><th>증감</th><th>담당</th></tr></thead><tbody>' +
-      bySub.map((g) => g.rows.map((r, i) => '<tr>' + (i ? '' : '<td rowspan="' + (g.rows.length + 1) + '" class="sub">' + esc(g.s) + '</td>') + '<td' + (i && C.key(r.item) && C.key(r.item) === C.key(g.rows[i - 1].item) ? ' class="same">' : '>' + esc(r.item)) + '</td><td' + (i && r.cost && r.cost === g.rows[i - 1].cost && C.key(r.item) === C.key(g.rows[i - 1].item) ? ' class="same">' : '>' + esc(r.cost)) + '</td><td>' + esc(r.basis) + '</td><td>' + esc(C.formula(r)) + '</td><td class="n">' + fmt(amt(r)) + '</td><td class="n">' + fmt(+r.prev || 0) + '</td><td class="n">' + sign(amt(r) - (+r.prev || 0)) + '</td><td>' + esc(personName(r.owner)) + '</td></tr>').join('') +
+      bySub.map((g) => g.rows.map((r, i) => '<tr>' + (i ? '' : '<td rowspan="' + (g.rows.length + 1) + '" class="sub">' + esc(g.s) + '</td>') + '<td' + (i && C.key(r.item) && C.key(r.item) === C.key(g.rows[i - 1].item) ? ' class="same">' : '>' + esc(r.item)) + '</td><td' + (i && r.cost && r.cost === g.rows[i - 1].cost && C.key(r.item) === C.key(g.rows[i - 1].item) ? ' class="same">' : '>' + esc(r.cost)) + '</td><td>' + esc(r.basis) + '</td><td>' + esc(C.formula(r)) + '</td><td class="n">' + fmt(amt(r)) + '</td><td class="n">' + fmt(+r.prev || 0) + '</td><td class="n">' + sign(amt(r) - (+r.prev || 0)) + '</td><td>' + esc(personName(ownKey(r))) + '</td></tr>').join('') +
         '<tr class="subt"><td colspan="4">소계</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + amtB(r), 0)) + '</td><td class="n">' + fmt(g.rows.reduce((a, r) => a + prevB(r), 0)) + '</td><td class="n">' + sign(g.rows.reduce((a, r) => a + amt(r) - (+r.prev || 0), 0)) + '</td><td></td></tr>').join('') +
       '</tbody><tfoot><tr><td colspan="5">합계</td><td class="n">' + fmt(total) + '</td><td class="n">' + fmt(prev) + '</td><td class="n">' + sign(total - prev) + '</td><td></td></tr></tfoot></table>' +
       (s === 'draft' ? '<p class="pp-mark">작성 중 · 제출 전 검토용</p>' : '') + '</div>';
@@ -1916,6 +1920,7 @@
     const fromCfg = st.config && st.config.deptPeople && st.config.deptPeople[id];
     const list = st.admin && st.allowList.length ? peopleOf(id).map((x) => ({ e: x.email, n: x.name || '' })) : (fromCfg || []);
     if (st.user && !list.some((x) => x.e === st.user.email) && (st.admin || myDepts().includes(id))) list.push({ e: st.user.email, n: (st.allowList.find((x) => x.email === st.user.email) || {}).name || '' });
+    roster().forEach((p) => { if (p.name && (p.depts || []).includes(id) && !list.some((x) => x.n === p.name)) list.push({ e: 'n:' + p.name, n: p.name }); });
     return list;
   };
   /** 전 교직원(로그인 명단에 이름이 있는 사람). 선생님 화면은 설정에 올린 부서별 명단을 합쳐요 */
@@ -1923,12 +1928,13 @@
     const m = new Map();
     if (st.admin && st.allowList.length) st.allowList.forEach((x) => { if (x.name) m.set(x.email, { e: x.email, n: x.name }); });
     else Object.values((st.config && st.config.deptPeople) || {}).forEach((l) => (l || []).forEach((x) => { if (x && x.e && x.n && !m.has(x.e)) m.set(x.e, { e: x.e, n: x.n }); }));
+    roster().forEach((p) => { if (p.name && ![...m.values()].some((x) => x.n === p.name)) m.set('n:' + p.name, { e: 'n:' + p.name, n: p.name }); });
     return [...m.values()].sort((a, b) => a.n.localeCompare(b.n, 'ko'));
   };
   /** 이메일 → 이름. 부서 담당자 목록에 없는 사람(조정 권한만 있는 부장·교감 등)도 이름으로 보여요 */
   /** 이름표로 고를 수 있는 사람들: 명단 + 줄에 담당자로 적힌 사람 */
-  const whoList = () => { const m = new Map(); st.allowList.forEach((x) => { if (x.email) m.set(x.email, x.name || x.email.split('@')[0]); }); st.rows.forEach((r) => { if (live(r) && r.owner && !m.has(r.owner)) m.set(r.owner, personName(r.owner)); }); return [...m].map(([e, n]) => ({ e, n })).sort((a, b) => a.n.localeCompare(b.n, 'ko')); };
-  const personName = (e) => { if (!e) return ''; const a = st.allowList.find((x) => x.email === e && x.name); if (a) return a.name; for (const d of depts()) { const p = deptPeople(d.id).find((x) => x.e === e && x.n); if (p) return p.n; } const m = ((st.config && st.config.deptPeople && st.config.deptPeople._mid) || []).find((x) => x.e === e && x.n); return m ? m.n : e.split('@')[0]; };
+  const whoList = () => { const m = new Map(); st.allowList.forEach((x) => { if (x.email) m.set(x.email, x.name || x.email.split('@')[0]); }); st.rows.forEach((r) => { const k = ownKey(r); if (live(r) && k && !m.has(k)) m.set(k, personName(k)); }); return [...m].map(([e, n]) => ({ e, n })).sort((a, b) => a.n.localeCompare(b.n, 'ko')); };
+  const personName = (e) => { if (!e) return ''; if (String(e).startsWith('n:')) return e.slice(2); const a = st.allowList.find((x) => x.email === e && x.name); if (a) return a.name; for (const d of depts()) { const p = deptPeople(d.id).find((x) => x.e === e && x.n); if (p) return p.n; } const m = ((st.config && st.config.deptPeople && st.config.deptPeople._mid) || []).find((x) => x.e === e && x.n); return m ? m.n : e.split('@')[0]; };
   function publishPeople() {
     if (!st.admin || !st.config || !st.allowList.length) return;
     const map = {}; depts().forEach((d) => (map[d.id] = peopleOf(d.id).map((x) => ({ e: x.email, n: x.name || '' }))));
@@ -1938,7 +1944,7 @@
     store.saveConfig(st.year, { deptPeople: map }).catch(() => {});
   }
   /** 박스 사업담당: 그 박스 줄에서 가장 많이 맡은 사람 */
-  const boxOwner = (b) => { const c = {}; b.rows.forEach((r) => { if (r.owner) c[r.owner] = (c[r.owner] || 0) + 1; }); return Object.entries(c).sort((a, x) => x[1] - a[1])[0]?.[0] || ''; };
+  const boxOwner = (b) => { const c = {}; b.rows.forEach((r) => { const k = ownKey(r); if (k) c[k] = (c[k] || 0) + 1; }); return Object.entries(c).sort((a, x) => x[1] - a[1])[0]?.[0] || ''; };
   /** 새 줄 기본 담당자: 박스 사업담당 → 부서 담당자가 한 명이면 그 사람 → 지금 쓰는 사람(그 부서 담당일 때) */
   /** 부서장(현황의 부서장 이름)을 담당자 목록에서 찾아 이메일로 */
   function headOwner(id) {
@@ -2221,7 +2227,7 @@
   function queueSync() { if (!st.admin || !st.ready || !st.config) return; clearTimeout(syncT); syncT = setTimeout(() => sendToAdmin(true), 1200); }
   function sendToAdmin(auto) {
     if (auto !== true) flushAll();
-    const rows = expDepts().flatMap((d) => orderedRows(d.id)).concat(st.rows.filter((r) => live(r) && !depts().some((d) => d.id === r.dept))).map((r, i) => ({ seq: i, id: r.id, srcId: r.srcId || '', allocX: Array.isArray(r.allocX) ? r.allocX : [], alloc: r.alloc || '', dept: deptName(r.dept), owner: personName(r.owner), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), price: C.num(r.price), qty: C.num(r.qty), qtyU: r.qtyU || '', cnt: C.num(r.cnt), cntU: r.cntU || '', amount: amt(r), prev: +r.prev || 0 }));
+    const rows = expDepts().flatMap((d) => orderedRows(d.id)).concat(st.rows.filter((r) => live(r) && !depts().some((d) => d.id === r.dept))).map((r, i) => ({ seq: i, id: r.id, srcId: r.srcId || '', allocX: Array.isArray(r.allocX) ? r.allocX : [], alloc: r.alloc || '', dept: deptName(r.dept), owner: personName(ownKey(r)), s: r.s || '', item: r.item || '', cost: r.cost || '', basis: r.basis || '', reqF: C.formula(r), price: C.num(r.price), qty: C.num(r.qty), qtyU: r.qtyU || '', cnt: C.num(r.cnt), cntU: r.cntU || '', amount: amt(r), prev: +r.prev || 0 }));
     // 세입 칸은 세입 탭으로
     const revenue = orderedRows(REV).filter((r) => r.item || r.basis || C.num(r.price) != null).map((r) => ({ id: r.id, tab: r.s || '', name: r.item || '', sub: r.sub || '', basis: r.basis || '', formula: C.formula(r), amount: amt(r), prev: +r.prev || 0 }));
     const deleted = st.rows.filter((r) => r.deleted && r.srcId).map((r) => r.srcId);
@@ -2975,7 +2981,7 @@
     grid.addEventListener('change', (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr) return;
       const k = e.target.dataset.k;
-      if (k === 'owner') { const r0 = st.rows.find((x) => x.id === tr.dataset.id) || {}; const after = { owner: e.target.value }; e.target.classList.toggle('empty', !e.target.value); pushHist({ label: '담당자 바꿈', rows: [[tr.dataset.id, pick(r0, ['owner']), after]] }); store.updateRow(st.year, tr.dataset.id, after).then(() => saving(false), fail); return; }
+      if (k === 'owner') { const r0 = st.rows.find((x) => x.id === tr.dataset.id) || {}; const after = ownPatch(r0, e.target.value); e.target.classList.toggle('empty', !e.target.value); pushHist({ label: '담당자 바꿈', rows: [[tr.dataset.id, ownBefore(r0, after), after]] }); store.updateRow(st.year, tr.dataset.id, after).then(() => saving(false), fail); return; }
       if (k === 'cost') { const r0 = st.rows.find((x) => x.id === tr.dataset.id) || {}; const after = { cost: e.target.value, costAuto: false, costCheck: false }; pushHist({ label: '비목 바꿈', rows: [[tr.dataset.id, pick(r0, Object.keys(after)), after]] }); store.updateRow(st.year, tr.dataset.id, after).then(() => saving(false), fail); return; }
       if (['price', 'qty', 'cnt'].includes(k)) { const c = C.calc(e.target.value); const n = c != null ? calcFix(k, c) : C.num(e.target.value); if (c != null) { edit(tr.dataset.id, k, String(n)); toast((k === 'price' ? '단가' : k === 'qty' ? '수량' : '횟수') + '를 계산해서 ' + fmt(n) + '(으)로 넣었어요.'); } e.target.value = n == null ? '' : fmt(n); }
       flush(tr.dataset.id);
@@ -3064,7 +3070,7 @@
       if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
     });
     $('#dv-add').onclick = () => addBox();
-    $('#dv-fill-own').onclick = () => fillOwners(deptRows(st.view).filter((r) => !r.owner).map((r) => r.id), '');
+    $('#dv-fill-own').onclick = () => fillOwners(deptRows(st.view).filter((r) => !ownKey(r)).map((r) => r.id), '');
     $('#dv-mine').onclick = () => { if (multiView()) { const me = st.user.email; const only = (st.who || []).length === 1 && st.who[0] === me; st.who = only ? [] : [me]; st.focusIds = null; renderView(); renderTabs(); return; } st.mine = !st.mine; renderView(); if (st.mine && !deptRows(st.view).some((r) => r.owner === st.user.email)) toast('내가 맡은 줄이 아직 없어요. 줄의 담당자 칸에서 내 이름을 고르세요.'); };
     $('#dv-undo').onclick = undoOp; $('#dv-redo').onclick = redoOp;
     document.addEventListener('keydown', (e) => {
