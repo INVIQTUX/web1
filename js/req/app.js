@@ -2389,7 +2389,10 @@
           // 이 박스에서 내 통합교부 괄호 범위(남은 같은 연결 줄의 처음~끝). 남은 줄이 없으면 내 원래 자리
           let fi = rs.findIndex(mate); let li = rs.length - 1 - rs.slice().reverse().findIndex(mate); if (fi < 0) { fi = li = -1; }
           const home = myAl.length && fi < 0 && tb.contains(d.el) ? (() => { let k = 0; for (const t of $$('tr[data-id]', tb)) { if (t === d.el) break; if (t.dataset.id !== d.id) k++; } return k; })() : -1;
-          trs.forEach((t, k) => { const r = t.getBoundingClientRect(); const al = t.previousElementSibling && t.previousElementSibling.classList.contains('al-head'); const inA = fi >= 0 ? k >= fi && k <= li + 1 : k === home; slots.push({ box: tb.dataset.box, before: t.dataset.id, y: al ? t.previousElementSibling.getBoundingClientRect().top : r.top, bname, inA }); });
+          trs.forEach((t, k) => { const r = t.getBoundingClientRect(); const al = t.previousElementSibling && t.previousElementSibling.classList.contains('al-head'); const inA = fi >= 0 ? k >= fi && k <= li + 1 : k === home;
+            // 다른 통합교부 괄호 안 줄 사이에 놓으면 그 통합교부에 들어가요(사용자 12-15)
+            const sh = !inA && k > 0 && !al ? rowAllocs(rs[k - 1] || {}).find((n) => rowAllocs(rs[k] || {}).includes(n) && !myAl.includes(n) && !rowAllocs(me).includes(n)) : null;
+            slots.push(Object.assign({ box: tb.dataset.box, before: t.dataset.id, y: al ? t.previousElementSibling.getBoundingClientRect().top : r.top, bname, inA }, sh ? { join: sh, item: rs[k].item } : {})); });
           const lastTr = trs[trs.length - 1]; const hd = tb.querySelector('tr'); const yb = lastTr ? lastTr.getBoundingClientRect().bottom : hd ? hd.getBoundingClientRect().bottom : null;
           if (yb != null) slots.push({ box: tb.dataset.box, before: null, y: yb, bname, inA: fi >= 0 ? li === trs.length - 1 : home === trs.length });
           // 통합교부 띠(제목) 위로 가져오면 그 통합교부에 넣어요(사용자 12-15)
@@ -2401,8 +2404,8 @@
         });
         let best = null; slots.forEach((sl) => { const dd = sl.join && y >= sl.top && y <= sl.bot ? -1 : Math.abs(y - sl.y) - (sl.out ? 0.5 : 0); if (!best || dd < best.dd) best = Object.assign({ dd }, sl); });
         if (!best) return null;
-        if (best.join) { const ok = st.admin; return { box: best.box, before: best.before, y: best.ly, x: gr.left, w: gr.width, join: best.join, item: best.item, ah: best.ah, joinNo: !ok, inA: ok,
-          tag: ok ? AN0() + ' 「' + best.join + '」에 넣어요' + (myAl.length ? ' (지금 연결은 빠져요)' : '') : AN0() + ' 연결은 행정실만 바꿀 수 있어요' }; }
+        if (best.join) { const ok = st.admin; return { box: best.box, before: best.before, y: best.ly != null ? best.ly : best.y, x: gr.left, w: gr.width, join: best.join, item: best.item, ah: best.ah, joinNo: !ok, inA: ok,
+          tag: ok ? (best.ah ? '' : best.bname + ' · ' + (() => { const bf = rowsAll.find((r) => r.id === best.before) || {}; return '「' + (bf.basis || bf.item || '빈 줄') + '」 위 · '; })()) + AN0() + ' 「' + best.join + '」에 넣어요' + (myAl.length ? ' (지금 연결은 빠져요)' : '') : AN0() + ' 연결은 행정실만 바꿀 수 있어요' }; }
         const unlink = myAl.length > 0 && !best.inA; const bf = best.before && rowsAll.find((r) => r.id === best.before);
         const where = best.bname + ' · ' + (bf ? '「' + (bf.basis || bf.item || '빈 줄') + '」 위' : '맨 아래') + (myAl.length ? (unlink ? ' · ' + AN0() + '에서 빠져요' : ' · ' + AN0() + ' 안') : '');
         return { box: best.box, before: best.before, y: best.ly != null ? best.ly : best.y, x: gr.left, w: gr.width, tag: where, unlink, inA: myAl.length && !unlink };
