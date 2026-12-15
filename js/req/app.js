@@ -115,7 +115,7 @@
     const a = allocOf(name); if (!a) return '';
     const pl = allocPool(name); const d = pl.budget - pl.used; const many = pl.names.length > 1;
     const ids = new Set((rs || []).map((r) => r.id)); const mine = pl.rows.filter((r) => ids.has(r.id)); const others = pl.rows.length - mine.length; const loose = rs.length - mine.length;
-    const hint = (others > 0 ? '다른 곳 ' + others + '줄 포함' : '') + (loose > 0 ? (others > 0 ? ' · ' : '') + '연결 안 된 ' + loose + '줄은 빼고' : '');
+    const hint = others > 0 ? '다른 곳 ' + others + '줄 포함' : ''; // 띠가 연결된 줄 바로 위라 '연결 안 된 줄은 빼고'는 안 써요(12-15)
     return '<span class="al-h ' + (d === 0 ? 'ok' : d > 0 ? 'short' : 'over') + '" title="통합교부사업비 ' + esc(pl.names.map((n) => '「' + n + '」 ' + fmt((allocOf(n) || {}).a || 0) + '원').join(' + ')) + ': 교육청이 정해 준 돈. 아래 줄들의 합을 견줘요">' +
       '<span class="al-n">통합교부 ' + esc(many ? pl.names.join(' + ') : pl.names[0]) + '</span>' +
       '<span class="al-k">정해진 돈 <b>' + fmt(pl.budget) + '</b></span><span class="al-k">적은 돈 <b>' + fmt(pl.used) + '</b></span>' +
@@ -1242,8 +1242,9 @@
     const alMark = {}; const alSum = {}; const alHead = {};
     boxes.forEach((b) => { let j = 0; b.rows.forEach((r, i) => { if (flags[r.id].head) j = i; if (!flags[r.id].last) return; const rs = b.rows.slice(j, i + 1); const li = rs.map((x) => rowAllocs(x).length > 0); const f = li.indexOf(true); if (f < 0) return; const pl = allocPool(rowAllocs(rs[f])[0]); const cls = pl.budget === pl.used ? ' al-ok' : ' al-warn'; const lastL = li.lastIndexOf(true);
       const seen = []; const names = rs.map((x) => rowAllocs(x)[0]).filter(Boolean).filter((n) => { if (seen.some((k) => allocPool(k).names.includes(n))) return false; seen.push(n); return true; });
-      alHead[rs[0].id] = { names, rs, cls }; rs.forEach((x, k) => { if (k <= lastL) alMark[x.id] = (li[k] ? ' al-on' : ' al-pass') + (k === lastL ? ' al-end' : '') + cls; }); }); });
-    const headRow = (r) => { const h = alHead[r.id]; if (!h || !flags[r.id].head) return ''; return '<tr class="al-head al-first' + h.cls + '" data-ah="' + r.id + '"><td class="c-no"></td><td colspan="10" class="lbl">' + h.names.map((n) => allocHead(n, h.rs)).join('') + '</td></tr>'; };
+      alHead[rs[f].id] = { names, rs, cls }; rs.forEach((x, k) => { if (k >= f && k <= lastL) alMark[x.id] = (li[k] ? ' al-on' : ' al-pass') + (k === lastL ? ' al-end' : '') + cls; }); }); });
+    const headRow = (r) => { const h = alHead[r.id]; if (!h) return ''; // 연결된 첫 줄 바로 위(사용자 12-15)
+ return '<tr class="al-head al-first' + h.cls + '" data-ah="' + r.id + '"><td class="c-no"></td><td colspan="10" class="lbl">' + h.names.map((n) => allocHead(n, h.rs)).join('') + '</td></tr>'; };
     const sumRow = (b, i) => { let j = i; while (j > 0 && !flags[b.rows[j].id].head) j--; const rs = b.rows.slice(j, i + 1); const t = rs.reduce((x, r) => x + amtB(r), 0); const p0 = rs.reduce((x, r) => x + prevB(r), 0); const dz = deferNote(rs);
       const notes = ''; // 통합교부 정해진 돈·남은 돈은 세부항목 맨 위 한 줄(headRow)에 있어요
       if (!fullSum(b, flags[rs[0].id])) return notes ? '<tr class="item-sum note-only' + (alSum[rs[0].id] || '') + '" data-g="' + rs[0].id + '"><td class="c-no"></td><td colspan="6" class="lbl">' + notes + '</td><td class="c-amt"></td><td></td><td class="c-prev"></td><td></td></tr>' : '';
@@ -1294,7 +1295,7 @@
     const body = () => boxes.map((b) => '<tbody class="box' + (st.fold.has(b.key) ? ' folded' : '') + (b.key === '' ? ' unk' : '') + '" data-box="' + esc(b.key) + '">' + boxHead(b) + (st.fold.has(b.key) ? '' : b.rows.map((r, i) => headRow(r) + rowHtml(r, i) + noteRow(r) + (flags[r.id].last ? sumRow(b, i) : '')).join('') + boxSum(b)) + boxAdd(b) + '</tbody>').join('<tbody class="box-gap" aria-hidden="true"><tr><td colspan="11"></td></tr></tbody>') +
       (can ? '<tbody class="box-new"><tr><td></td><td colspan="10"><button class="btn primary" data-act="add-box">' + (isRev ? '+ 세입 구분 추가' : '+ 세부사업 추가') + '</button><span class="muted small"> ' + (isRev ? '에듀파인 탭(교특전입금, 수익자부담금, 일반 …)마다 박스를 만들고, 그 안에 원가통계비목 줄을 늘려요' : '세부사업마다 박스가 생기고, 그 안에서 세부항목 줄을 늘려요') + '</span></td></tr></tbody>' : '');
     const grid = $('#dv-grid');
-    const sig = id + '|' + can + '|' + (st.mine ? 'm' : '') + 'F' + [...st.gfold].join(',') + (isMe ? rows.map((r) => (rowOpen(r) ? '' : 'L')).join('') : deptPeople(id).map((x) => x.e).join(',')) + '|' + boxes.map((b) => b.key + (st.fold.has(b.key) ? '~' : '') + ':' + b.rows.map((r) => r.id + (alHead[r.id] && flags[r.id].head ? '@' : '') + (flags[r.id].head ? '^' + flags[r.id].n : '') + (flags[r.id].last ? '$' : '') + (r.adjNote ? '"' + r.adjNote + '"' + (r.adjNoteBy || '') + (noteCan(r) ? '!' : '') : '')).join(',')).join('|');
+    const sig = id + '|' + can + '|' + (st.mine ? 'm' : '') + 'F' + [...st.gfold].join(',') + (isMe ? rows.map((r) => (rowOpen(r) ? '' : 'L')).join('') : deptPeople(id).map((x) => x.e).join(',')) + '|' + boxes.map((b) => b.key + (st.fold.has(b.key) ? '~' : '') + ':' + b.rows.map((r) => r.id + (alHead[r.id] ? '@' : '') + (flags[r.id].head ? '^' + flags[r.id].n : '') + (flags[r.id].last ? '$' : '') + (r.adjNote ? '"' + r.adjNote + '"' + (r.adjNoteBy || '') + (noteCan(r) ? '!' : '') : '')).join(',')).join('|');
     const active = document.activeElement && document.activeElement.closest && document.activeElement.closest('#dv-grid tr[data-id]') ? document.activeElement : null;
     if (grid.dataset.sig === sig && boxes.length) {
       // 행 구성이 그대로면 바뀐 행만 고친다. 입력 중인 칸은 건드리지 않는다
