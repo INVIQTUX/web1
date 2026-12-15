@@ -184,6 +184,18 @@
   const normDept = (t) => { let n = String(t || '').replace(DEPT_MARK, '').replace(/\s+/g, '').replace(/[‧ㆍ∙・]/g, '·'); if (/^\d학년$/.test(n)) n += '부'; return n; };
   /** 같은 부서인지(이름이 조금 달라도): 한글만 남겨 한쪽이 다른 쪽을 품으면 같다고 봐요. 예) 인성·인권부 ⊂ 안전‧인성인권부, AI에듀테크부 ~ 에듀테크부 */
   const deptCore = (n) => normDept(n).replace(/[^가-힣0-9]/g, '').replace(/부$/, '');
+  /** 두 부서 이름이 같은 부서인지: 'same'(글자 하나 차이·AI 같은 영문·'부' 차이) | 'maybe'(한쪽이 다른 쪽을 품음, 사람이 확인) | '' */
+  function likeDept(a, b) {
+    const x = deptCore(a); const y = deptCore(b); if (!x || !y) return '';
+    if (x === y) return 'same';
+    if (Math.min(x.length, y.length) >= 5 && Math.abs(x.length - y.length) === 1) { // 한 글자 더 들어간 것만(창의체험활동 ↔ 창의적체험활동)
+      const s1 = x.length > y.length ? x : y; const s2 = s1 === x ? y : x;
+      let i = 0; while (i < s2.length && s1[i] === s2[i]) i++;
+      if (s1.slice(i + 1) === s2.slice(i)) return 'same';
+    }
+    if (Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x))) return 'maybe';
+    return '';
+  }
   /** 부서 이름 규칙: 한글·영문·숫자만(띄어쓰기·특수문자 뺌). 기본 부서 두 개는 그대로 */
   const BUILTIN_DEPTS = ['행정실', '행정실(인건비)'];
   const cleanDept = (s) => { const t = String(s || '').trim(); return BUILTIN_DEPTS.includes(t) ? t : t.replace(/[^가-힣A-Za-z0-9]/g, ''); };
@@ -512,7 +524,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { nameSim, parseSubCatalog, fmt, key, num, calc, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, dutyOfficial, sameDept, okDept, cleanDept, BUILTIN_DEPTS, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
+  const api = { nameSim, parseSubCatalog, fmt, key, num, calc, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, dutyOfficial, sameDept, okDept, cleanDept, BUILTIN_DEPTS, likeDept, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
