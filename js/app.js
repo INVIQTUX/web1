@@ -1102,7 +1102,7 @@
     toast('사업관리카드를 읽었어요. 작년 예산' + (keep ? '(산출식이 있는 예산내역은 그대로 둠)' : '') + ' · 재원 구분' + (state.pay ? ' · 인건비 지급액' : '') + '을 채웠어요.');
   }
   /** 작년 예산 줄이 있는데 부서가 모두 비었으면(현액일괄조회에서 '부서별'을 안 고른 파일) 요구서에 넣을 수 없어요 */
-  const noDeptCard = () => state.expense.length > 0 && state.expense.filter((e) => e.src === 'prev').length > 0 && state.expense.every((e) => e.src !== 'prev' || !String(e.dept || '').trim());
+  const noDeptCard = () => { const it = (state.prevBudget && state.prevBudget.type === 'card' && state.prevBudget.items) || []; return it.length > 0 && it.every((x) => !String(x.dept || '').trim()); };
   let popSlot = null; let popFile = null;
   function openHubPop(id) {
     const h = HUB_HOW[id]; if (!h) return; popSlot = id; popFile = null;
@@ -1212,6 +1212,9 @@
     try {
       const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
       state.prevBudget = PB.parse(XLSX, wb);
+      // 전에 부서 칸 없는 파일로 만든 작년 줄(부서가 모두 빈 줄)은, 부서가 있는 새 파일이 오면 새로 만들어요. 부서가 하나라도 있는 줄이 있으면 손대지 않아요
+      const oldPrev = state.expense.filter((e) => e.src === 'prev');
+      if (oldPrev.length && oldPrev.every((e) => !String(e.dept || '').trim()) && (state.prevBudget.items || []).some((x) => String(x.dept || '').trim())) state.expense = state.expense.filter((e) => e.src !== 'prev');
       save(); // 여기까지 한 단계(되돌리기로 표 만들기만 취소할 수 있게)
       // 올리면 바로 올해 표를 채워요: 맞는 행은 전년도 칸을, 없는 항목은 작년 산출식으로 새 행을
       let filled = 0;
