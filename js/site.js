@@ -4,14 +4,14 @@
   var go = /\/go(\/|$)/.test(location.pathname);
   var S = go ? {
     id: 'honamgo', P: 'honamgo-', name: '호남고등학교', short: '호남고', sheet: '사립고', theme: 'dark',
-    depts: ['행정실'],
+    depts: ['행정실', '행정실(인건비)'],
     auto: true, // 올리자마자 저절로 채우기(통합교부 자동 연결·작년 예산 자동 넣기·부서 만들기·세입 기본운영비)
     wipe: true, // '처음부터 다시'가 서버 요구서 자료까지 지움
     // 호남중에서 'budget-…'으로 쓰던 이름들
     alias: { 'budget-school': 'honamgo-school', 'budget-standalone': 'honamgo-standalone', 'budget-home-backup': 'honamgo-home-backup', 'budget-snaps': 'honamgo-budget-snaps' }
   } : {
     id: 'honam', P: 'honam-', name: '호남중학교', short: '호남중', sheet: '사립중', theme: 'system',
-    depts: ['교무기획부', '교육연구부', '학생생활복지부', '미래교육정보부', '창의체험부', '교육지원부', '1학년부', '2학년부', '3학년부', '행정실'],
+    depts: ['교무기획부', '교육연구부', '학생생활복지부', '미래교육정보부', '창의체험부', '교육지원부', '1학년부', '2학년부', '3학년부', '행정실', '행정실(인건비)'],
     auto: false, // 입력 기간(12-14~12-21) 중: 서버 자료를 저절로 바꾸는 기능은 끔(사용자 결정 전까지)
     wipe: false, // '처음부터 다시'는 이 컴퓨터 자료만
     alias: {}
