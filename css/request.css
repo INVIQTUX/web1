@@ -1298,3 +1298,6 @@ tr.pg-sub td { font-size: 12px; color: var(--muted, #6e6e73); padding-top: 3px; 
 .done-chk:not(:disabled):hover { color: #34c759; border-color: #34c759; }
 .done-chk.on { color: #fff; }
 .done-chk.on.proxy { background: #fff; color: #34c759; border: 2px solid #34c759; line-height: 18px; }
+/* 강조색 하나로(사용자 12-15): 묶음 바탕도 파랑 기운 */
+:root, :root[data-theme="dark"] { --grp: color-mix(in srgb, var(--blue) 6%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --grp: color-mix(in srgb, var(--blue) 9%, transparent); } }
