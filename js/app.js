@@ -1565,6 +1565,7 @@
     $('#bo-fold-sum').innerHTML = '전출액 <b>' + fmt(bo.transfer) + '</b>원 · ' + (synced ? '세입에 반영됨' : '<span class="bad-text">아직 세입에 없음</span>');
     const ae = document.activeElement; const keep = ae && ae.closest && ae.closest('#rev-table tr[data-id]') ? { id: ae.closest('tr').dataset.id, k: ae.dataset.k, a: ae.selectionStart, b: ae.selectionEnd } : null;
     if (keep) setTimeout(() => { const el = $('#rev-table tr[data-id="' + keep.id + '"] [data-k="' + keep.k + '"]'); if (el && document.activeElement !== el) { el.focus(); try { el.setSelectionRange(keep.a, keep.b); } catch (er) { /* select 등 */ } } }, 0);
+    if (autoFeeUse()) save();
     if (!revTab) revTab = REV_TABS.find((t) => state.revenue.some((r) => revTabOf(r) === t)) || REV_TABS[0];
     $('#rev-tabs').innerHTML = REV_TABS.map((t) => '<button data-rt="' + t + '"' + (t === revTab ? ' class="on"' : '') + '>' + t + '<em></em></button>').join('');
     const rows = state.revenue.filter((r) => revTabOf(r) === revTab);
@@ -1576,6 +1577,52 @@
       '</tbody><tfoot><tr><td colspan="4">' + esc(revTab) + ' 합계</td><td class="num" id="rev-total"></td><td></td></tr></tfoot>';
     const seed = $('#btn-rev-seed'); if (seed) seed.onclick = () => { reflectBasicOp(); revTab = '교특전입금'; renderRevenue(); };
     paintRevSum();
+    try { renderUseSum(); } catch (e) { /* 표만 안 보여요 */ }
+  }
+  /* 수익자부담 세입 ↔ 세출 세부항목 금액 연결(사용자 12-15): 급식재료구입비처럼 한 줄에 학부모 돈과 교육청·학교 돈이 섞인 세부항목에
+   * 세입 줄을 붙여 "세출 얼마 중 수익자부담 얼마"를 보여 줘요. 세출 재원·합계는 바꾸지 않아요. state.feeUse = { 세입 줄 열쇠: 세출 fundKey } */
+  const useKey = (r) => r.onlineId || r.id;
+  const feeLike = (r) => /^B12|^A4202/.test(r.code || '') && r.src !== 'fund';
+  function expItems() {
+    const m = new Map();
+    state.expense.forEach((e) => { if (!e.s && !e.item) return; const k = fundKey(e.s, e.item); const g = m.get(k) || { k, s: e.s || '', item: e.item || '', sum: 0 }; g.sum += expReqRaw(e); m.set(k, g); });
+    return m;
+  }
+  /** 이름으로 고르는 후보: 급식비·급식 전입금 → 급식재료구입비, 기숙사비 → 기숙사운영비, 방과후 → 교과프로그램 */
+  const USE_HINTS = [[/급식/, /급식재료|식품비/], [/기숙사/, /기숙사운영비/], [/방과후/, /교과프로그램|방과후/], [/수학여행|수련|소풍|현장/, /수학여행|수련|현장/], [/졸업앨범/, /졸업앨범/], [/해외|탐방/, /해외|탐방/]];
+  function useGuess(r, items) {
+    const t = (revName(r) || '') + ' ' + (r.basis || '');
+    const h = USE_HINTS.find(([a]) => a.test(t)); if (!h) return '';
+    const hit = [...items.values()].filter((g) => h[1].test(g.item)).sort((a, b) => b.sum - a.sum)[0];
+    return hit ? hit.k : '';
+  }
+  function useHtml(r) {
+    if (!feeLike(r)) return '';
+    const items = expItems(); const cur = (state.feeUse || {})[useKey(r)] || '';
+    const g = items.get(cur);
+    const linked = cur ? state.revenue.filter((x) => feeLike(x) && (state.feeUse || {})[useKey(x)] === cur) : [];
+    const used = linked.reduce((a, x) => a + revAmount(x), 0);
+    const list = [...items.values()].sort((a, b) => (a.s + a.item).localeCompare(b.s + b.item, 'ko'));
+    return '<div class="rev-use"><label>쓰는 세출 <select data-k="use"><option value="">고르기</option>' + list.map((x) => '<option value="' + esc(x.k) + '"' + (x.k === cur ? ' selected' : '') + '>' + esc(x.s + ' › ' + x.item) + '</option>').join('') + '</select></label>' +
+      (g ? '<small class="' + (used > g.sum ? 'bad-text' : 'muted') + '">세출 ' + fmt(g.sum) + '원 중 수익자부담 ' + fmt(used) + '원' + (used > g.sum ? ' · 세출보다 많아요' : ' · 나머지 ' + fmt(g.sum - used) + '원') + '</small>' : cur ? '<small class="bad-text">그 세출 세부항목이 없어요</small>' : '') + '</div>';
+  }
+  /** 저절로 채우는 학교만: 연결이 비어 있는 수익자부담 세입 줄에 이름으로 후보를 붙여요(사람이 고른 건 그대로) */
+  function autoFeeUse() {
+    if (!SITE.auto) return false;
+    const items = expItems(); let n = 0; state.feeUse = state.feeUse || {};
+    state.revenue.forEach((r) => { if (!feeLike(r) || state.feeUse[useKey(r)] != null) return; const k = useGuess(r, items); if (k) { state.feeUse[useKey(r)] = k; n++; } });
+    return n > 0;
+  }
+  function renderUseSum() {
+    let box = $('#rev-use-sum'); if (!box) { $('#rev-table').closest('.table-wrap').insertAdjacentHTML('afterend', '<div id="rev-use-sum" class="rev-use-sum"></div>'); box = $('#rev-use-sum'); }
+    const fu = state.feeUse || {}; const items = expItems(); const by = {};
+    state.revenue.forEach((r) => { const k = feeLike(r) && fu[useKey(r)]; if (k) (by[k] = by[k] || []).push(r); });
+    const ks = Object.keys(by);
+    if (revTab !== '수익자부담금' || !ks.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = '<h4>수익자부담이 섞인 세출</h4><table class="grid"><thead><tr><th>세출 세부항목</th><th class="num">세출</th><th>연결한 세입</th><th class="num">수익자부담</th><th class="num">나머지(교육청·학교)</th></tr></thead><tbody>' +
+      ks.map((k) => { const g = items.get(k) || { s: '', item: k, sum: 0 }; const u = by[k].reduce((a, r) => a + revAmount(r), 0);
+        return '<tr><td>' + esc(g.s + ' › ' + g.item) + '</td><td class="num">' + fmt(g.sum) + '</td><td>' + by[k].map((r) => esc(r.basis || revName(r))).join(', ') + '</td><td class="num">' + fmt(u) + '</td><td class="num' + (u > g.sum ? ' bad-text' : '') + '">' + fmt(g.sum - u) + '</td></tr>'; }).join('') + '</tbody></table>';
   }
   function revRowHtml(r, i) {
     const amt = revAmount(r); const bad = r.formula && evalFormula(r.formula) == null;
@@ -1606,7 +1653,7 @@
         ? '<td><b class="rev-item">' + esc(revName(r) || '(비목 없음)') + '</b> ' + tag + feeFrom + '</td>' +
           '<td><div class="rev-txt"><span title="' + esc(r.basis) + '">' + esc(r.basis) + '</span>' + cp('basis', r.basis) + '</div></td>' +
           '<td><div class="rev-txt"><span>' + esc(eduF(r)) + '</span>' + cp('formula', eduF(r)) + '</div></td>'
-        : '<td><select data-k="code" data-combo>' + revOptions(r.code, revTab) + '</select> ' + tag + '</td>' +
+        : '<td><select data-k="code" data-combo>' + revOptions(r.code, revTab) + '</select> ' + tag + useHtml(r) + '</td>' +
           '<td><div class="rev-txt"><input data-k="basis" value="' + esc(r.basis) + '" placeholder="산출내역" title="' + esc(r.basis) + '">' + cp('basis', 1) + '</div></td>' +
           '<td><div class="rev-txt"><input data-k="formula" class="' + (bad ? 'invalid' : '') + '" value="' + esc(r.formula) + '" placeholder="30,000원×339명"' + (lock ? ' readonly' : '') + '>' + cp('formula', 1) + '</div></td>') +
       '<td class="num"><div class="amt" data-c="amt">' + fmt(amt) + '</div>' + prev + stale + '</td>' +
@@ -1629,6 +1676,7 @@
       const tr = e.target.closest('tr[data-id]'); if (!tr) return;
       const r = state.revenue.find((x) => x.id === tr.dataset.id);
       const k = e.target.dataset.k;
+      if (k === 'use') { state.feeUse = state.feeUse || {}; state.feeUse[useKey(r)] = e.target.value; save(); renderRevenue(); return; }
       if (/^fee/.test(k || '')) {
         const src = state.expense.filter((x) => x.fund === r.fundKey && (r.fundItem == null || (x.item || '') === r.fundItem));
         if (k === 'feecode') {
