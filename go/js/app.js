@@ -402,6 +402,27 @@
   const basePlan = (id) => { const st = S.STEPS.find((s) => s.id === id); return S.toWeekday(st.plan(+state.year)); };
   const movedCount = () => S.STEPS.filter((st) => (tlEdit ? tlEdit.draft[st.id] : (state.schedule.plan[st.id] || basePlan(st.id))) !== basePlan(st.id)).length;
   const planDate = (id) => { if (tlEdit && tlEdit.draft[id]) return tlEdit.draft[id]; const st = S.STEPS.find((s) => s.id === id); return state.schedule.plan[id] || S.toWeekday(st.plan(+state.year)); };
+  /** 한 단계 날짜를 바꾸면 뒤 단계도 같은 날수만큼 옮길지 물어요. 법정기한이 있는 단계는 기한을 넘기지 않아요 */
+  function shiftLater(id, before, after) {
+    const day = 864e5; const toD = (x) => new Date(x + 'T00:00:00'); const iso = (d) => S.iso(d);
+    if (!before || !after || Math.abs(toD(after) - toD(before)) > 200 * 864e5) return;
+    const delta = Math.round((toD(after) - toD(before)) / day); if (!delta) return;
+    const i = S.STEPS.findIndex((x) => x.id === id); const later = S.STEPS.slice(i + 1); if (!later.length) return;
+    const Y = +state.year; const lastCap = S.beforeStart(Y, 1);
+    if (!confirm('뒤 단계 ' + later.length + '개도 ' + Math.abs(delta) + '일씩 ' + (delta > 0 ? '미룰까요' : '앞당길까요') + '?' + (delta > 0 ? '\n법정기한이 있는 단계(보고·공시, 에듀파인 확정 등)는 기한을 넘기지 않게 맞춰요.' : ''))) return;
+    // 각 단계가 넘으면 안 되는 날 = 자기와 뒤 단계 법정기한 중 가장 이른 날(평일로)
+    const caps = []; let m = lastCap;
+    for (let k = later.length - 1; k >= 0; k--) { const x = later[k]; if (x.deadline && x.deadline(Y) < m) m = x.deadline(Y); caps[k] = S.toWeekday(m); }
+    let prev = after; let over = 0;
+    later.forEach((x, k) => {
+      const cur = planDate(x.id); const cap = caps[k];
+      let d = new Date(toD(cur).getTime() + delta * day); let v = S.toWeekday(iso(d));
+      if (v < prev) v = prev; // 앞 단계보다 앞서지 않게
+      if (v > cap) { v = cap; over++; }
+      state.schedule.plan[x.id] = v; prev = v;
+    });
+    toast('뒤 단계 ' + later.length + '개를 ' + Math.abs(delta) + '일 ' + (delta > 0 ? '미뤘어요' : '앞당겼어요') + '.' + (over ? ' 법정기한에 걸린 ' + over + '개는 기한 날짜로 맞췄어요.' : ''));
+  }
   function vars() {
     const Y = +state.year; const su = state.setup; const bo = boResult();
     const v = {
@@ -480,8 +501,9 @@
     // 첫 단계 바로 앞에서 시작해 폭을 넓게 쓰고, 단계가 드문 달(1월 등)은 좁게 그려요.
     // 일정 조정 중에는 조정을 시작할 때의 날짜로 눈금을 고정해요(끄는 동안 눈금이 흔들리지 않게).
     const dates = S.STEPS.map((st) => (tlEdit ? tlEdit.orig[st.id] : planDate(st.id))).filter(Boolean).sort();
-    const first = dates[0] && dates[0] < (Y - 1) + '-12-01' ? dates[0] : (Y - 1) + '-12-01';
-    const start = new Date(first + 'T00:00:00'); start.setDate(start.getDate() - 5);
+    // 첫 단계 날짜에서 바로 시작해요(호남고처럼 늦게 시작해도 왼쪽이 비지 않게)
+    const first = dates[0] || (Y - 1) + '-12-01';
+    const start = new Date(first + 'T00:00:00'); start.setDate(start.getDate() - 3);
     const end = new Date(Y, 2, 6);
     const span = end - start; const n = Math.round(span / 86400000);
     const cnt = {}; dates.forEach((d) => { const k = d.slice(0, 7); cnt[k] = (cnt[k] || 0) + 1; });
@@ -524,7 +546,7 @@
       (tlEdit ? '<span class="tl-edit-hint">점을 좌우로 끌면 하루씩 옮겨져요. 뒤로 밀면 뒤 단계도 같이 밀려요' + (changed ? ' · <b>' + changed + '개 바뀜</b>' : '') + '</span>' +
         '<span class="tl-actions"><button class="icon-btn" data-act="tl-sound" title="딸깍 소리 ' + (tlSound() ? '끄기' : '켜기') + '" aria-label="소리">' + (tlSound() ? '🔊' : '🔇') + '</button><button class="btn small ghost" data-act="tl-reset"' + (movedCount() ? '' : ' disabled') + ' title="모든 단계를 처음 정해진 날짜로">처음 일정으로</button><button class="btn small ghost" data-act="tl-cancel">취소</button><button class="btn small primary" data-act="tl-done">일정 수정 완료</button></span>'
         : '<span></span><span class="tl-legend"><i class="dot done"></i>완료 <i class="dot cur"></i>진행 <i class="dot"></i>예정 <i class="dot legal"></i>법정기한</span>' + (movedCount() ? '<button class="btn small ghost" data-act="tl-reset" title="조정한 날짜를 모두 처음 일정으로">처음 일정으로</button>' : '') + '<button class="btn small" data-act="tl-edit" title="점을 끌어서 단계 날짜를 바꿔요">일정 조정</button>') + '</div>' +
-      '<div class="tl-track">' + months.map((m) => '<div class="tl-month' + (m.getMonth() === 2 ? ' fy' : '') + '" style="left:' + pos(S.iso(m)) + '%"><span>' + (m.getMonth() === 2 ? '3. 1. 회계연도 시작' : (m.getMonth() + 1) + '월') + '</span></div>').join('') +
+      '<div class="tl-track">' + months.filter((m) => pos(S.iso(m)) >= 0).map((m) => '<div class="tl-month' + (m.getMonth() === 2 ? ' fy' : '') + '" style="left:' + pos(S.iso(m)) + '%"><span>' + (m.getMonth() === 2 ? '3. 1. 회계연도 시작' : (m.getMonth() + 1) + '월') + '</span></div>').join('') +
       (today >= S.iso(start) && today <= S.iso(end) ? '<div class="tl-today" style="left:' + pos(today) + '%"><span>오늘</span></div>' : '') +
       '<div class="tl-line"><i style="width:' + (today >= S.iso(end) ? 100 : today <= S.iso(start) ? 0 : pos(today)) + '%"></i></div>' +
       S.STEPS.map((st, i) => {
@@ -761,7 +783,7 @@
         // 입력칸을 다시 그리지 않아야 Tab으로 다음 칸에 그대로 넘어가요. 입력 개수만 고쳐 써요.
         save(); renderHeader(); updateSetupMeta(); renderTimeline(); renderStepDetail(); return;
       }
-      if (t.dataset.act === 'plan') { state.schedule.plan[state.selStep] = t.value; save(); redrawKeepFocus(renderProgress); return; }
+      if (t.dataset.act === 'plan') { const before = planDate(state.selStep); state.schedule.plan[state.selStep] = t.value; shiftLater(state.selStep, before, t.value); save(); redrawKeepFocus(renderProgress); return; }
       if (t.dataset.todo != null) {
         const st = S.STEPS.find((s) => s.id === state.selStep);
         const arr = state.schedule.todo[st.id] = state.schedule.todo[st.id] || [];
@@ -1122,7 +1144,7 @@
     const out = []; const jobs = [];
     for (const file of files) {
       const name = file.name;
-      if (/\.hwpx$/i.test(name)) { await hubSend('duty', file); out.push([name, '③ 업무분장표에 넣었어요', 'ok']); continue; }
+      if (/\.hwpx$/i.test(name)) { await hubSend('duty', file); out.push([name, '③ 업무분장표로 보냈어요', 'ok']); continue; }
       let wb; try { wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); } catch (er) { out.push([name, '엑셀 파일을 읽지 못했어요', 'bad']); continue; }
       const ws = wb.Sheets[wb.SheetNames[0]];
       const head = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).slice(0, 8).map((r) => r.join(' ')).join(' ').replace(/\s+/g, '');
@@ -2660,6 +2682,7 @@
       }
       if (e.data.rq === 'view') { document.querySelectorAll('[data-req-go]').forEach((b) => b.classList.toggle('on', b.dataset.reqGo === e.data.v)); ['req-go-n', 'tool-admin-n'].forEach((id) => { const bn = document.getElementById(id); if (bn) { bn.hidden = !e.data.n; bn.textContent = e.data.n || ''; bn.title = '승인을 기다리는 로그인 요청 ' + (e.data.n || 0) + '건'; } }); }
       if (e.data.rq === 'ready') { const f0 = document.getElementById('req-frame'); if (f0) f0.dataset.ready = '1'; hubAsk(); }
+      if (e.data.rq === 'hub-duty-bad') { const nm = String(e.data.name || ''); toast(nm + ' 파일은 업무분장표가 아닌 것 같아요. 부서와 부장 이름이 있는 업무분장표 한글 파일(.hwpx)을 올려 주세요.'); const r = $('#hub-result'); if (r) { r.hidden = false; r.insertAdjacentHTML('beforeend', '<li class="bad"><b>' + esc(nm) + '</b> 업무분장표가 아니라서 넣지 않았어요</li>'); } }
       if (e.data.rq === 'hub-state') { hubInfo = { cat: e.data.cat || null, heads: Array.isArray(e.data.heads) ? e.data.heads : null }; try { localStorage.setItem('honamgo-hub-info', JSON.stringify(hubInfo)); } catch (er) { /* 무시 */ } if (curTab === 'progress') renderPrevCard(); }
       if (e.data.rq === 'snap-local' && e.data.raw) { let o = null; try { o = JSON.parse(e.data.raw); } catch (er) { o = null; } if (o && o.v === 1 && +o.year === +state.year) { const keepSel = state.selStep; state = migrate(o); if (!state.selStep) state.selStep = keepSel; hist.undo = []; hist.redo = []; hist.last = null; dirty = true; save(); clearTimeout(saveTimer); writeNow(); renderAll(); updateUndoButtons(); } }
       if (e.data.rq === 'alloc-mix' && Array.isArray(e.data.ns)) setAllocMix(e.data.ns.map(String), !!e.data.on);

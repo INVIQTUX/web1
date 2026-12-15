@@ -172,6 +172,8 @@
   /* ---------- 업무분장표(.hwpx) 읽기 ---------- */
   const DEPT_MARK = /^[➊-➓❶-❿①-⑳\s]*/;
   /** 표 행 배열([[셀,…],…]) → [{name, head, people:[{role,name}]}] */
+  /** 부서 이름으로 쓸 만한지(업무분장표가 아닌 표의 '…송부', '예산교부', '외부' 같은 글자를 걸러요) */
+  const okDept = (n) => /^[가-힣0-9()·]{1,14}(부|실|과|팀|\))$/.test(n) && n.length >= 2 && !/교부$|송부$|^외부$|심의|의결|확정|제출|^실$/.test(n);
   function parseDuty(rows) {
     const out = []; let cur = null;
     const normDept = (t) => { let n = t.replace(DEPT_MARK, '').replace(/\s+/g, ''); if (/^\d학년$/.test(n)) n += '부'; return n; };
@@ -191,7 +193,9 @@
       if (/부장/.test(role) && !cur.head) cur.head = name;
       cur.people.push({ role: role.replace(/\s+/g, ''), name });
     }
-    return out.filter((d) => d.people.length);
+    // 업무분장표가 아닌 표(지침의 일정표 등)에서 '…송부', '예산교부', '외부' 같은 글자가 부서로 잡히지 않게: 부서 이름은 짧은 한글, 사람 이름은 2~4글자
+    const okName = (n) => /^[가-힣]{2,4}$/.test(n);
+    return out.filter((d) => okDept(d.name) && d.people.some((x) => okName(x.name)) && (d.head ? okName(d.head) : true));
   }
 
   /** hwpx section XML 문자열 → 표 행 배열 */
@@ -457,7 +461,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { nameSim, parseSubCatalog, fmt, key, num, calc, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
+  const api = { nameSim, parseSubCatalog, fmt, key, num, calc, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, okDept, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
