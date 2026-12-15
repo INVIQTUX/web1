@@ -2451,9 +2451,23 @@
     }));
     return out;
   }
-  async function mergeTwins() {
-    const tw = deptTwins(); if (!tw.length) return;
-    if (!confirm('같은 부서로 보이는 ' + tw.length + '쌍을 합칠까요? 왼쪽 이름을 남기고 오른쪽은 지워요(오른쪽은 요구 줄이 없어요).\n\n' + tw.map((t) => '· ' + t.keep.name + ' ← ' + t.drop.name + (t.drop.head && !t.keep.head ? ' (부서장 ' + t.drop.head + ')' : '') + (t.how === 'maybe' ? '  [이름 비슷]' : '')).join('\n'))) return;
+  /** 합칠 짝 고르기: 확실한 짝만 미리 체크, '이름 비슷'은 사람이 골라야 들어가요 */
+  function openTwins(btn) {
+    closeCatPop(); const all = deptTwins(); if (!all.length) return;
+    const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop send-pop twin-pop';
+    pop.innerHTML = '<p>같은 부서로 보이는 짝이에요. 합칠 것만 체크하세요. 왼쪽 이름이 남고 오른쪽은 지워져요(오른쪽은 요구 줄이 없어요).</p>' +
+      all.map((t, i) => '<label class="twin-it"><input type="checkbox" data-tw="' + i + '"' + (t.how === 'same' ? ' checked' : '') + '><span>' + esc(t.keep.name) + ' ← ' + esc(t.drop.name) + (t.drop.head && !t.keep.head ? ' <small>(부서장 ' + esc(t.drop.head) + ')</small>' : '') + (t.how === 'maybe' ? ' <small class="warn">이름만 비슷</small>' : '') + '</span></label>').join('') +
+      '<div class="actions"><button class="btn small primary" data-tw-go>고른 짝 합치기</button></div>';
+    document.body.appendChild(pop);
+    const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+    pop.onclick = (e) => {
+      if (!e.target.closest('[data-tw-go]')) return;
+      const pick = [...pop.querySelectorAll('[data-tw]:checked')].map((x) => all[+x.dataset.tw]); closeCatPop();
+      if (pick.length) mergeTwins(pick).catch(fail);
+    };
+  }
+  async function mergeTwins(tw) {
+    if (!tw || !tw.length) return;
     const drop = new Map(tw.map((t) => [t.drop.id, t.keep.id]));
     const list = depts().filter((d) => !drop.has(d.id)).map((d) => { const t = tw.find((x) => x.keep.id === d.id); return t && !d.head && t.drop.head ? Object.assign({}, d, { head: t.drop.head }) : d; });
     const dm = Object.assign({}, deptMap()); tw.forEach((t) => { dm[C.key(t.drop.name)] = t.keep.id; });
@@ -3108,7 +3122,7 @@
     const addDept = (kind) => { let nm = kind === '교과' ? '새교과' : '새부서'; for (let i = 2; deptTaken(nm); i++) nm = nm.replace(/\d*$/, '') + i; const id = 'd' + Date.now().toString(36); deptFocus = id; store.saveConfig(st.year, { depts: insertDept(depts().slice(), { id, name: nm, head: '', kind }) }).catch(fail); };
     $('#ad-add-dept').onclick = () => addDept('부서'); $('#ad-add-sub').onclick = () => addDept('교과');
     $('#ad-duty-btn').onclick = () => $('#ad-duty').click();
-    $('#ad-twin-dept').onclick = () => mergeTwins().catch(fail);
+    $('#ad-twin-dept').onclick = (e) => openTwins(e.currentTarget);
     $('#ad-duty-cand').addEventListener('change', (e) => { const c = e.target.closest('[data-dc]'); if (c && dutyCand) { dutyCand.items[+c.dataset.dc].on = c.checked; renderDutyCand(); } });
     $('#ad-duty-cand').addEventListener('click', (e) => { if (e.target.closest('[data-dc-close]')) { dutyCand = null; renderDutyCand(); } else if (e.target.closest('[data-dc-go]')) { e.target.disabled = true; dutyApply().catch(fail); } });
     $('#ad-cat-miss').addEventListener('pointerdown', (e) => { const s = e.target.closest('select[data-cm]'); if (s) fillCatSel(s); });
