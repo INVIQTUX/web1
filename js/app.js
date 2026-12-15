@@ -1497,6 +1497,18 @@
   const revTabOf = (r) => (REV_TABS.indexOf(r.tab) >= 0 ? r.tab : codeTab(r.code));
   const revName = (r) => { const m = revByCode[r.code]; return m ? m.name : (r.name || ''); };
   /** 에듀파인 산출식 칸에 그대로 붙일 글자 (× 대신 *, 끝에 =) */
+  /** 수익자부담 세입 산출식을 세출 줄 산출식으로: 수량·횟수가 같으면 단가를 더해 한 식으로(예: 1인 210,000원×120명), 아니면 줄마다 더한 식 */
+  function feeFormula(src, total) {
+    const parts = src.map((e) => ({ p: +e.price, q: +e.qty || 1, qu: e.qtyU || '', c: +e.cnt || 1, cu: e.cntU || '' }));
+    const ok = parts.length && parts.every((x) => x.p > 0);
+    const one = (x, p) => fmt(p) + '원' + (x.q !== 1 || (x.qu && x.qu !== '식') ? '×' + fmt(x.q) + x.qu : '') + (x.c !== 1 ? '×' + fmt(x.c) + x.cu : '');
+    if (ok) {
+      const a = parts[0]; const same = parts.every((x) => x.q === a.q && x.qu === a.qu && x.c === a.c && x.cu === a.cu);
+      const f = same && (a.q !== 1 || a.c !== 1) ? one(a, parts.reduce((t, x) => t + x.p, 0)) : parts.length <= 6 ? parts.map((x) => one(x, x.p)).join('+') : '';
+      if (f && evalFormula(f) === total) return f;
+    }
+    return fmt(total) + '원×1식';
+  }
   const eduF = (r) => { const f = String(r.formula || '').replace(/\s/g, '').replace(/[×xX]/g, '*').replace(/=+$/, ''); return f ? f + '=' : ''; };
   const revFixed = (r) => r.src === 'fund';
   /** 요구서(온라인)에 저장되는 세입 줄을 고치기: 세입 탭에서 고친 값을 그대로 보내요(자료는 한 곳에만) */
@@ -1556,7 +1568,7 @@
         '<td><div class="rev-txt"><input data-k="feebasis" value="' + esc(r.basis) + '" placeholder="산출내역" title="' + esc(r.basis) + '">' + cp('basis', 1) + '</div></td>' +
         '<td><div class="rev-txt">' + (one
           ? '<input data-k="feeformula" value="' + esc(f1 || r.formula) + '" placeholder="30,000원×339명" title="여기서 고치면 예산요구서의 그 줄도 같이 바뀌어요">'
-          : '<span title="세출 ' + feeSrc.length + '줄을 더한 금액이라 예산요구서에서 고쳐요">' + esc(eduF(r)) + '</span>') + cp('formula', 1) + '</div></td>' +
+          : '<span data-feef="' + esc(eduF({ formula: feeFormula(feeSrc, amt) })) + '" title="세출 ' + feeSrc.length + '줄의 산출식을 합친 식이에요. 고치려면 예산요구서에서 고쳐요">' + esc(eduF({ formula: feeFormula(feeSrc, amt) })) + '</span>') + cp('formula', 1) + '</div></td>' +
         '<td class="num"><div class="amt" data-c="amt">' + fmt(amt) + '</div>' + prev + '</td><td class="rev-act"></td></tr>';
     }
     return '<tr data-id="' + r.id + '"' + (lock ? ' class="locked"' : '') + '><td class="muted">' + (i + 1) + '</td>' +
@@ -1613,7 +1625,8 @@
       const r = state.revenue.find((x) => x.id === tr.dataset.id); if (!r) return;
       if (e.target.dataset.cp) {
         const fin = tr.querySelector('input[data-k="feeformula"]');
-        const t = e.target.dataset.cp === 'formula' ? (fin ? eduF({ formula: fin.value }) : eduF(r)) : String(r.basis || '');
+        const ff = tr.querySelector('[data-feef]');
+        const t = e.target.dataset.cp === 'formula' ? (fin ? eduF({ formula: fin.value }) : ff ? ff.dataset.feef : eduF(r)) : String(r.basis || '');
         const done = () => { e.target.textContent = '복사됨'; e.target.classList.add('done'); setTimeout(() => { e.target.textContent = '복사'; e.target.classList.remove('done'); }, 1200); };
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, () => toast('복사하지 못했어요. 글자를 끌어서 복사해 주세요.')); else toast('복사하지 못했어요. 글자를 끌어서 복사해 주세요.');
         return;
