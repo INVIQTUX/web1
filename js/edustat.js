@@ -39,7 +39,7 @@
     const parts = {}; Object.keys(p).forEach((k) => { parts[k] = won(at(p[k])); });
     const mar = col1(/학교기본운영비$/); // '2027학년도 학교기본운영비' 아래 3~12월 / 1~2월
     const out = {
-      classes: num(at(size >= 0 ? size : col2(/^학급수$/))), students: num(at(size >= 0 ? size + 1 : -1)), area: num(at(size >= 0 ? size + 2 : -1)),
+      classes: num(at(size >= 0 ? size : col2(/^학급수$/))), students: num(at(size >= 0 ? size + 1 : -1)), area: num(at(col2(/면적$/) >= 0 ? col2(/면적$/) : -1)), // 학교규모 아래 '가중면적'(사립중은 '급당학생수'가 끼어 있어요)
       parts,
       basicSubtotal: won(at(col1(/^기본운영비소계$/))),
       allocTotal: won(at(col1(/^통합교부사업비$/))),

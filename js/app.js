@@ -951,10 +951,53 @@
         '화면 위 회계연도 칸이 ' + E('{Y}') + '(올해 편성할 해), 예산구분이 ' + E('본예산') + '인지 봐요. 아니면 바꾸고 [조회]를 눌러요.',
         '위쪽 초록 단추 ' + E('[본예산업로드 서식다운]') + '을 눌러 내려받아요(사진 2의 빨간 네모).',
         '받은 파일(budget.xls)을 아래 칸에 끌어다 놓아요.',
-        '선생님들 입력이 끝나면 이 칸의 ' + E('[에듀파인에 올릴 파일 받기]') + '를 눌러 받은 파일을, 같은 화면 ' + E('[예산업로드]') + '(사진 2의 파란 네모)로 올려요.'] }
+        '선생님들 입력이 끝나면 이 칸의 ' + E('[에듀파인에 올릴 파일 받기]') + '를 눌러 받은 파일을, 같은 화면 ' + E('[예산업로드]') + '(사진 2의 파란 네모)로 올려요.'] },
+    stat: { title: '⑤ 교육청 현황표 [붙임2]·[붙임3]', kinds: ['stat'], acc: '.xlsx,.xls',
+      steps: ['교육청 공문 ' + E('{Y}학년도 사학기관 예산편성 및 운영지침 안내') + '의 붙임 파일 두 개를 내려받아요: ' + E('[붙임2] {Y}학년도 학교기본운영비 현황.xlsx') + ', ' + E('[붙임3] {Y}학년도 통합교부사업비 학교별 현황.xlsx') + '.',
+        '두 파일을 하나씩 아래 칸에 끌어다 놓아요. 지금 값과 다른 게 있으면 무엇이 바뀌는지 먼저 보여 줘요.'] }
   };
   const KIND_NAME = { form: '본예산업로드 서식', prev: '작년 예산서(예산내역·세출예산명세서)', card: '사업관리카드', spend: '지출결의목록', con: '공공요금및용역 목록', cat: '세부항목코드관리 목록', duty: '업무분장표', rev: '에듀파인 세입 목록', revbook: '세입예산서' };
-  const KIND_SLOT = { form: '④', prev: '①', card: '①', cat: '②', duty: '③' };
+  const KIND_SLOT = { form: '④', prev: '①', card: '①', cat: '②', duty: '③', stat: '⑤' };
+  /* ⑤ 교육청 현황표(사립중, 호남고와 같은 읽기 코드 js/edustat.js): 지금 값과 다르면 바뀌는 것을 먼저 보여 주고 확인받아요(사용자 12-15, 입력 기간 중) */
+  const wbRows = (wb) => { const o = {}; wb.SheetNames.forEach((n) => { o[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' }); }); return o; };
+  const STAT_SHEET = '사립중';
+  function statKind(wb) { return window.EduStat && wb.Sheets[STAT_SHEET] ? EduStat.kindOf({ [STAT_SHEET]: XLSX.utils.sheet_to_json(wb.Sheets[STAT_SHEET], { header: 1, raw: true, defval: '' }).slice(0, 5) }, STAT_SHEET) : null; }
+  async function loadStatFile(file) {
+    let wb; try { wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); } catch (er) { return null; }
+    const sh = wbRows(wb); const kind = EduStat.kindOf(sh, STAT_SHEET); const nm = state.school.name || window.SCHOOL_DEFAULT.name; const sc = state.school;
+    state.statFiles = state.statFiles || {};
+    if (kind === 'basic') {
+      const b = EduStat.parseBasic(sh[STAT_SHEET], nm); if (!b) return null;
+      const nw = { classes: b.classes, students: b.students, area: b.area, wage: b.parts.wage, safety: b.safety, utility: b.parts.utility };
+      const L = { classes: '학급 수', students: '학생 수', area: '학교 면적(㎡)', wage: '학교회계직원 인건비', safety: '안전관리비', utility: '공공요금 추가 지원' };
+      const ch = Object.keys(nw).filter((k) => nw[k] != null && +nw[k] !== +(sc[k] || 0)).map((k) => [L[k], fmt(+sc[k] || 0), fmt(+nw[k])]);
+      const apply = () => { Object.assign(sc, nw); state.statFiles.basic = new Date().toISOString(); save(); renderPrevCard(); renderHeader(); toast('학교기본운영비 현황을 넣었어요.'); };
+      if (!ch.length) { state.statFiles.basic = new Date().toISOString(); save(); return '학교기본운영비 현황: 지금 값과 모두 같아요(' + b.classes + '학급 ' + b.students + '명)'; }
+      statAsk('학교기본운영비 현황 [붙임2]', ch, [], apply); return '학교기본운영비 현황: 바뀌는 값 ' + ch.length + '개를 확인해 주세요';
+    }
+    if (kind === 'alloc') {
+      const lk = Object.keys(sh).find((k) => /사업\s*목록/.test(k));
+      const a = EduStat.parseAlloc(sh[STAT_SHEET], nm, lk ? sh[lk] : null); if (!a) return null;
+      const cur = state.allocs || []; const byN = new Map(cur.map((x) => [String(x.name).replace(/\s+/g, ''), x])); const key = (n) => String(n).replace(/\s+/g, '');
+      const ch = []; const adds = [];
+      a.allocs.forEach((x) => { const o = byN.get(key(x.name)); if (!o) { adds.push(x); ch.push(['새 사업 ' + x.name, '—', fmt(x.amount)]); } else if (+o.amount !== +x.amount) ch.push([x.name, fmt(+o.amount || 0), fmt(x.amount)]); });
+      const gone = cur.filter((o) => !a.allocs.some((x) => key(x.name) === key(o.name))).map((o) => o.name);
+      const apply = () => { a.allocs.forEach((x) => { const o = byN.get(key(x.name)); if (o) o.amount = x.amount; else cur.push({ id: uid(), name: x.name, amount: x.amount, dept: x.dept || '' }); }); state.allocs = cur; state.statFiles.alloc = new Date().toISOString(); save(); renderPrevCard(); toast('통합교부사업비 현황을 넣었어요.'); };
+      if (!ch.length) { state.statFiles.alloc = new Date().toISOString(); save(); return '통합교부사업비 현황: 지금 ' + a.allocs.length + '개 사업 금액과 모두 같아요' + (gone.length ? ' (현황표에 없는 사업 ' + gone.length + '개는 그대로 둬요)' : ''); }
+      statAsk('통합교부사업비 현황 [붙임3]', ch, gone, apply); return '통합교부사업비 현황: 바뀌는 값 ' + ch.length + '개를 확인해 주세요';
+    }
+    return null;
+  }
+  /** 바뀌는 값을 표로 보여 주고 [반영]을 눌러야 바꿔요 */
+  function statAsk(title, ch, gone, apply) {
+    let m = $('#stat-ask'); if (!m) { m = document.createElement('div'); m.id = 'stat-ask'; m.className = 'stat-ask'; document.body.appendChild(m); }
+    m.innerHTML = '<div class="sa-in"><h3>' + esc(title) + ' · 바뀌는 값</h3><p class="muted small">선생님들이 입력 중이라, 반영하면 요구서 화면 숫자도 바뀌어요.</p><table><thead><tr><th>항목</th><th class="num">지금</th><th class="num">현황표</th></tr></thead><tbody>' +
+      ch.map((r) => '<tr><td>' + esc(r[0]) + '</td><td class="num">' + r[1] + '</td><td class="num"><b>' + r[2] + '</b></td></tr>').join('') + '</tbody></table>' +
+      (gone.length ? '<p class="small">현황표에 없는 사업 ' + gone.length + '개(' + esc(gone.slice(0, 4).join(', ')) + (gone.length > 4 ? ' 외' : '') + ')는 지우지 않고 그대로 둬요.</p>' : '') +
+      '<div class="sa-act"><button class="btn" data-sa="no">그대로 두기</button><button class="btn primary" data-sa="ok">반영하기</button></div></div>';
+    m.hidden = false;
+    m.onclick = (e) => { const b = e.target.closest('[data-sa]'); if (!b && e.target !== m) return; m.hidden = true; if (b && b.dataset.sa === 'ok') apply(); };
+  }
   /** 파일 종류 알아보기(머리글·시트 이름으로) */
   async function detectFile(file) {
     if (/\.hwpx$/i.test(file.name)) return { k: 'duty' };
@@ -962,6 +1005,7 @@
     const ws = wb.Sheets[wb.SheetNames[0]];
     const head = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).slice(0, 8).map((r) => r.join(' ')).join(' ').replace(/\s+/g, '');
     const has = (re) => re.test(head) || re.test(wb.SheetNames.join(' '));
+    if (statKind(wb)) return { k: 'stat' };
     if (wb.Sheets['세출예산서식'] || /전년산출식/.test(head)) { const fh = XLSX.utils.sheet_to_json(wb.Sheets['세출예산서식'] || ws, { header: 1, defval: '' })[0] || []; return { k: 'form', head: fh.map((x) => String(x).trim()).filter(Boolean) }; }
     if (has(/지출결의목록|결의일자/)) return { k: 'spend' };
     if (has(/공공요금및용역|계약\(용역\)명/)) return { k: 'con' };
@@ -1034,6 +1078,7 @@
     if (popSlot === 'prev') { if (d.k === 'card') await loadCardAll(file); else await loadPrevFile(file); }
     else if (popSlot === 'cat' || popSlot === 'duty') await hubSend(popSlot, file);
     else if (popSlot === 'upload') eduFormTake(d.head, file.name);
+    else if (popSlot === 'stat') { const m = await loadStatFile(file); toast(m || '이 파일에서 우리 학교 줄을 찾지 못했어요.'); }
     renderPrevCard(); closeHubPop();
   }
   const hubShut = new Set();
@@ -1063,6 +1108,9 @@
     const ef = state.eduForm; const nUp = eduUploadRows().length;
     slots.push({ id: 'upload', n: 4, yr: state.year, title: HUB_HOW.upload.title.slice(2), need: '권장', state: ef ? 'done' : 'todo', status: ef ? ok('') : '',
       acts: up('upload', ef ? '다시 올리기' : '파일 올리기', !ef) + (ef ? '<button class="btn small primary" data-prev="edu-make"' + (nUp ? '' : ' disabled') + '>에듀파인에 올릴 파일 받기</button>' : '') });
+    { const sf = state.statFiles || {}; const both = sf.basic && sf.alloc;
+      slots.push({ id: 'stat', n: 5, yr: state.year, title: HUB_HOW.stat.title.slice(2), need: '권장', state: both ? 'done' : 'todo', status: both ? ok('기본운영비 · 통합교부 ' + (state.allocs || []).length + '개') : '',
+        acts: up('stat', both ? '다시 올리기' : '파일 올리기', !both) + (sf.basic && !sf.alloc ? '<span class="muted small">[붙임3]도 올려 주세요</span>' : !sf.basic && sf.alloc ? '<span class="muted small">[붙임2]도 올려 주세요</span>' : '') }); }
     el.innerHTML = slots.map(hubSlot).join('');
     // 사전 작업: 남은 칸 수(필수·권장만)를 편성 진행 탭에 숫자로, 다 끝나면 납작하게
     const left = slots.filter((o) => o.state === 'todo' && (o.need === '필수' || o.need === '권장')).length;
@@ -1091,6 +1139,7 @@
       const ws = wb.Sheets[wb.SheetNames[0]];
       const head = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).slice(0, 8).map((r) => r.join(' ')).join(' ').replace(/\s+/g, '');
       const has = (re) => re.test(head) || re.test(wb.SheetNames.join(' '));
+      if (statKind(wb)) { const m = await loadStatFile(file); out.push([name, m ? '⑤ ' + m : '우리 학교 줄을 찾지 못했어요', m ? 'ok' : 'bad']); continue; }
       if (has(/세출예산서식|전년산출식/)) { const rows = XLSX.utils.sheet_to_json(wb.Sheets['세출예산서식'] || ws, { header: 1, defval: '' }); const hr = rows.find((x) => x.includes('부서명')) || []; eduFormTake(hr.map((x) => String(x).trim()), name); out.push([name, '④ 본예산업로드 서식에 넣었어요', 'ok']); }
       else if (has(/사업관리카드/)) jobs.push({ k: 'card', file, name });
       else if (has(/예산내역|세출예산명세서|세출예산서/)) jobs.push({ k: 'prev', file, name });
