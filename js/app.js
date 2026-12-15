@@ -289,7 +289,11 @@
   const FEE_WORDS = [[/수학여행|수련|현장체험|현장학습|소풍/, 'B120301'], [/졸업앨범/, 'B120601'], [/우유/, 'B120102'], [/급식비/, 'B120101'], [/해외\s*영어|영어\s*체험/, 'B120901']]; // 해외영어체험비는 본예산에 수익자부담으로(2026-12-10 사용자 확인)
   const revNameOf = (code) => { const g = guide.revenue.find((x) => x.code === code); return g ? g.name : ''; };
   /** 정산재원인 줄의 재원 이름: 이름에 수학여행·급식 같은 말이 있으면 수익자부담, 아니면 목적사업비 */
+  /** 사람이 세입 탭에서 줄 하나만 수익자부담으로 정한 것(세부항목 안에 학부모 돈 줄과 교육청 돈 줄이 섞일 때. 예: 방과후 강사비(교직원)만 수익자부담) */
+  const lineKey = (e) => (e && (e.onlineId || e.id)) || '';
+  const lineFund = (e) => (state.fundLine && state.fundLine[lineKey(e)]) || '';
   function settleFundOf(e) {
+    if (lineFund(e)) return lineFund(e);
     const pick = state.feePick && state.feePick[fundKey(e.s, e.item)]; if (pick && revNameOf(pick)) return '수익자부담:' + revNameOf(pick); // 세입 탭에서 직접 고른 과목
     // 세부항목 이름으로만 봐요(세부사업 '학교급식'의 대체인건비·급식기구확충비 같은 목적사업비가 학생급식비로 잡히지 않게)
     const t = String(e.item || '');
@@ -308,6 +312,7 @@
     const unKey = {}; state.expense.forEach((e) => { if (/^\(운\)/.test(String(e.basis || '').trim())) unKey[fundKey(e.s, e.item)] = 1; });
     (rows || state.expense).forEach((e) => {
       if (isLocked(e.dept) || e.alloc || (Array.isArray(e.allocX) && e.allocX.length)) return; // 통합교부사업비는 기본운영비(일반재원)
+      if (lineFund(e)) { if (e.fund !== lineFund(e)) { e.fund = lineFund(e); res.n++; } return; }
       const x = fm[fundKey(e.s, e.item)];
       if (!x || !x.settle || x.general) {
         // 교원·직원 보수, 대체인건비 가운데 정산재원이 아닌 줄은 인건비 재정결함보조금으로
@@ -333,7 +338,7 @@
     if (!state.fundMap) return;
     // 수익자부담으로 보는 이름이 늘면, 전에 목적사업비로 정해 둔 줄·구분표도 따라 고쳐요
     Object.keys(state.fundMap).forEach((k) => { const x = state.fundMap[k]; if (x && x.settle && !x.fee && FEE_WORDS.some(([re, code]) => re.test(k) && revNameOf(code))) x.fee = 1; });
-    state.expense.forEach((e) => { if (e.fund === '목적사업비') { const f = settleFundOf(e); if (f !== '목적사업비') e.fund = f; } });
+    state.expense.forEach((e) => { if (lineFund(e)) { e.fund = lineFund(e); return; } if (e.fund === '목적사업비') { const f = settleFundOf(e); if (f !== '목적사업비') e.fund = f; } });
     // 수익자부담은 세부항목마다 세입 줄을 따로 잡아요(수학여행·수련활동처럼 정산을 따로 하니까요)
     const isFee = (f) => /^수익자부담:/.test(f || ''); const rk = (f, item) => (isFee(f) ? f + '\u0001' + (item || '') : f);
     const sums = {}; const meta = {}; state.expense.forEach((e) => { const f = e.fund || '일반재원'; if (f === '일반재원' || !fundCode(f)) return; const k = rk(f, e.item); sums[k] = (sums[k] || 0) + expCur(e); meta[k] = { f, item: isFee(f) ? e.item || '' : null }; });
@@ -1528,6 +1533,30 @@
     $$('#rev-tabs button').forEach((b) => { const rows = state.revenue.filter((r) => revTabOf(r) === b.dataset.rt); const e = $('em', b); if (e) e.textContent = rows.length ? fE(sum(rows, revAmount)) : ''; });
     const tt = $('#rev-total'); if (tt) tt.textContent = fmt(sum(state.revenue.filter((r) => revTabOf(r) === revTab), revAmount));
   }
+  /** 목적사업비로 빠진 세출 줄 가운데 학부모가 내는 돈인 줄을 골라 수익자부담으로(세입 자동 줄이 그 합계로 생겨요) */
+  function openFeeLine() {
+    const cand = state.expense.filter((e) => e.fund === '목적사업비' || lineFund(e));
+    const opts = guide.revenue.filter((x) => /^B12/.test(x.code));
+    const dlg = document.createElement('dialog'); dlg.className = 'fee-line-dlg';
+    dlg.innerHTML = '<form method="dialog"><h3>세출 줄을 수익자부담으로</h3><p class="muted small">목적사업비(추경 예정)로 빠진 줄 가운데 학부모가 내는 돈인 줄을 골라요. 세입에 그 합계로 자동 줄이 생겨요.</p>' +
+      '<label class="small">세입 과목 <select data-fl-code>' + opts.map((x) => '<option value="' + x.code + '"' + (x.code === 'B120201' ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
+      '<div class="fl-list">' + (cand.length ? cand.map((e) => '<label class="fl-it"><input type="checkbox" data-fl="' + esc(lineKey(e)) + '"' + (lineFund(e) ? ' checked' : '') + '><span>' + esc([e.dept, e.s, e.item].filter(Boolean).join(' › ')) + ' · <b>' + esc(e.basis || '') + '</b></span><span class="num">' + fmt(expReq(e)) + '</span>' + (lineFund(e) ? '<small class="muted">' + esc(lineFund(e).replace(/^수익자부담:/, '')) + '</small>' : '') + '</label>').join('') : '<p class="muted">목적사업비 줄이 없어요.</p>') + '</div>' +
+      '<div class="actions"><button class="btn primary" value="ok">적용</button><button class="btn ghost" value="">닫기</button></div></form>';
+    document.body.appendChild(dlg); dlg.showModal();
+    dlg.addEventListener('close', () => {
+      if (dlg.returnValue === 'ok') {
+        const code = dlg.querySelector('[data-fl-code]').value; const f = '수익자부담:' + revNameOf(code);
+        state.fundLine = state.fundLine || {}; let n = 0;
+        dlg.querySelectorAll('[data-fl]').forEach((c) => {
+          const k = c.dataset.fl; const e = state.expense.find((x) => lineKey(x) === k); if (!e) return;
+          if (c.checked && state.fundLine[k] !== f && !(state.fundLine[k] && !c.defaultChecked)) { if (!state.fundLine[k]) { state.fundLine[k] = f; e.fund = f; n++; } }
+          else if (!c.checked && state.fundLine[k]) { delete state.fundLine[k]; e.fund = '목적사업비'; e.fund = settleFundOf(e); n++; }
+        });
+        if (n) { save(); renderAll(); toast('세출 ' + n + '줄의 재원을 바꿨어요. 세입 자동 줄이 따라 바뀌어요.'); }
+      }
+      dlg.remove();
+    });
+  }
   function renderRevenue() {
     // 운영비재정결함보조금(기본운영비) 줄이 없으면 계산값으로 한 번 넣어요(어느 학교든, 인건비 줄이 먼저 있어도). 사람이 지운 뒤에는 다시 안 넣어요
     if (!state.revSeedAuto && !state.revenue.some((x) => x.src === 'basicop') && boResult().transfer > 0) { state.revSeedAuto = 1; reflectBasicOp(); }
@@ -1540,6 +1569,7 @@
     $('#rev-tabs').innerHTML = REV_TABS.map((t) => '<button data-rt="' + t + '"' + (t === revTab ? ' class="on"' : '') + '>' + t + '<em></em></button>').join('');
     const rows = state.revenue.filter((r) => revTabOf(r) === revTab);
     $('#rev-list-title').textContent = revTab + '예산 목록';
+    $('#btn-fee-line').hidden = revTab !== '수익자부담금';
     $('#rev-table').innerHTML = '<colgroup>' + ['48px', '22%', '', '24%', '15%', '64px'].map((w) => '<col' + (w ? ' style="width:' + w + '"' : '') + '>').join('') + '</colgroup>' +
       '<thead><tr><th>순번</th><th>원가통계비목</th><th>산출내역</th><th>산출식</th><th class="num">요구액</th><th></th></tr></thead><tbody>' +
       (rows.length ? rows.map((r, i) => revRowHtml(r, i)).join('') : '<tr><td colspan="6" class="empty">이 탭에는 아직 세입이 없어요.' + (!state.revenue.length ? ' <button class="btn small primary" id="btn-rev-seed">기본운영비 계산값으로 시작하기</button>' : '') + '</td></tr>') +
@@ -1640,6 +1670,7 @@
       toast('세입 행 삭제', { label: '되돌리기', fn: () => { state.revenue.splice(idx, 0, removed); save(); renderRevenue(); } });
     });
     $('#btn-add-rev').onclick = () => { revSend({ rq: 'rev-add', tab: revTab }); };
+    $('#btn-fee-line').onclick = openFeeLine;
   }
 
   /* ================= ⑤ 세출 ================= */
@@ -2777,6 +2808,7 @@
     if (!SITE.auto || !state.fundMap) return;
     let n = 0;
     state.expense.forEach((e) => {
+      if (lineFund(e)) return;
       if (!/^수익자부담:|^목적사업비$/.test(e.fund || '') || (state.feePick && state.feePick[fundKey(e.s, e.item)])) return;
       const f = settleFundOf(e); if (f !== e.fund) { e.fund = f; n++; }
     });
