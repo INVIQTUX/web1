@@ -970,8 +970,8 @@
         '화면 위 회계연도 칸에서 ' + E('{Y}') + '(올해 편성할 해)를 고르고, 오른쪽 위 ' + E('[조회]') + '를 눌러요.',
         '표 오른쪽 위 ' + E('[파일]') + '을 눌러 내려받아요(사진 2의 빨간 네모).',
         '받은 파일을 아래 칸에 끌어다 놓아요.'] },
-    duty: { title: '③ 업무분장표 한글 파일', kinds: ['duty'], acc: '.hwpx',
-      steps: ['교무실에서 ' + E('{Y}학년도 업무분장표') + ' 한글 파일(.hwpx)을 받아요. 새 학년도 것이 아직 없으면 지금 업무분장표를 올려도 돼요.', '받은 파일을 아래 칸에 끌어다 놓아요.'] },
+    duty: { title: '③ 부서와 부서장', must: '부서마다 부서장 · 이름은 띄어쓰기·특수문자 없이', kinds: ['duty'], acc: '.hwpx',
+      steps: ['교무실에서 ' + E('{Y}학년도 업무분장표') + ' 한글 파일(.hwpx)을 받아요. 새 학년도 것이 아직 없으면 지금 업무분장표를 올려도 돼요.', '받은 파일을 아래 칸에 끌어다 놓아요. 찾은 부서·부서장이 후보로 나오면 골라서 넣어요(저절로 바뀌지 않아요).'] },
     upload: { title: '④ 세출예산관리 › [본예산업로드 서식다운] 파일', must: '회계연도 {Y} · 예산구분 본예산', kinds: ['form'], acc: '.xls,.xlsx', img: ['menu-yesan.png', 'upload-form.png'],
       steps: ['에듀파인 맨 위 메뉴 ' + E('예산관리') + '를 누르고, ' + E('예산편성') + ' 아래 ' + E('세출예산관리') + '를 눌러요(사진 1).',
         '화면 위 회계연도 칸이 ' + E('{Y}') + '(올해 편성할 해), 예산구분이 ' + E('본예산') + '인지 봐요. 아니면 바꾸고 [조회]를 눌러요.',
@@ -1154,9 +1154,9 @@
     const hc = hubInfo.cat; const hh = hubInfo.heads || state.depts; const catOk = !!(hc && hc.s);
     slots.push({ id: 'cat', n: 2, yr: state.year, title: HUB_HOW.cat.title.slice(2), need: '권장', state: catOk ? 'done' : 'todo', status: catOk ? ok('세부항목 ' + hc.i + '개') : '',
       acts: up('cat', catOk ? '다시 올리기' : '파일 올리기', !catOk) });
-    const heads = hh.filter((d) => d.head).length;
-    slots.push({ id: 'duty', n: 3, yr: state.year, title: HUB_HOW.duty.title.slice(2), need: '필수', state: heads ? 'done' : 'todo', status: heads ? ok('부서장 ' + heads + '명') : '',
-      acts: up('duty', heads ? '다시 올리기' : '파일 올리기', !heads) + look('admin', '부서장 직접 적기') });
+    const hn = hh.filter((d) => d.name !== '세입'); const heads = hn.filter((d) => d.head).length; const allHead = hn.length > 0 && heads >= hn.length;
+    slots.push({ id: 'duty', n: 3, yr: state.year, title: HUB_HOW.duty.title.slice(2), need: '필수', state: allHead ? 'done' : 'todo', status: hn.length ? (allHead ? '<span class="hub-ok">' + ICON.check + '다 적음</span> · ' : '<span class="small" style="color:var(--orange)">') + hn.length + '개 중 부서장 ' + heads + '명' + (allHead ? '' : '</span>') : '',
+      acts: look('admin', allHead ? '부서와 부서장 고치기' : '부서와 부서장 적기') + up('duty', '업무분장표에서 후보 불러오기', false) });
     const ef = state.eduForm; const nUp = eduUploadRows().length;
     slots.push({ id: 'upload', n: 4, yr: state.year, title: HUB_HOW.upload.title.slice(2), need: '권장', state: ef ? 'done' : 'todo', status: ef ? ok('') : '',
       acts: up('upload', ef ? '다시 올리기' : '파일 올리기', !ef) + (ef ? '<button class="btn small primary" data-prev="edu-make"' + (nUp ? '' : ' disabled') + '>에듀파인에 올릴 파일 받기</button>' : '') });
@@ -2739,6 +2739,7 @@
       }
       if (e.data.rq === 'view') { document.querySelectorAll('[data-req-go]').forEach((b) => b.classList.toggle('on', b.dataset.reqGo === e.data.v)); ['req-go-n', 'tool-admin-n'].forEach((id) => { const bn = document.getElementById(id); if (bn) { bn.hidden = !e.data.n; bn.textContent = e.data.n || ''; bn.title = '승인을 기다리는 로그인 요청 ' + (e.data.n || 0) + '건'; } }); }
       if (e.data.rq === 'ready') { const f0 = document.getElementById('req-frame'); if (f0) f0.dataset.ready = '1'; hubAsk(); }
+      if (e.data.rq === 'hub-duty-cand') { closeHubPop(); openReqView('admin'); }
       if (e.data.rq === 'hub-duty-bad') { const nm = String(e.data.name || ''); toast(nm + ' 파일은 업무분장표가 아닌 것 같아요. 부서와 부장 이름이 있는 업무분장표 한글 파일(.hwpx)을 올려 주세요.'); const r = $('#hub-result'); if (r) { r.hidden = false; r.insertAdjacentHTML('beforeend', '<li class="bad"><b>' + esc(nm) + '</b> 업무분장표가 아니라서 넣지 않았어요</li>'); } }
       if (e.data.rq === 'hub-state') { hubInfo = { cat: e.data.cat || null, heads: Array.isArray(e.data.heads) ? e.data.heads : null }; try { localStorage.setItem(SITE.k('hub-info'), JSON.stringify(hubInfo)); } catch (er) { /* 무시 */ } if (curTab === 'progress') renderPrevCard(); }
       if (e.data.rq === 'snap-local' && e.data.raw) { let o = null; try { o = JSON.parse(e.data.raw); } catch (er) { o = null; } if (o && o.v === 1 && +o.year === +state.year) { const keepSel = state.selStep; state = migrate(o); if (!state.selStep) state.selStep = keepSel; hist.undo = []; hist.redo = []; hist.last = null; dirty = true; save(); clearTimeout(saveTimer); writeNow(); renderAll(); updateUndoButtons(); } }

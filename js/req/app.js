@@ -2117,7 +2117,7 @@
       const ids = st.rows.map((r) => r.id);
       for (let i = 0; i < ids.length; i += 400) await store.deleteRows(y, ids.slice(i, i + 400));
       for (const d of Object.keys(st.status || {})) await store.setStatus(y, d, { state: 'draft' });
-      await store.saveConfig(y, { depts: [{ id: 'd1', name: '행정실', head: '' }, { id: REV, name: '세입', head: '' }], deptPeople: null, allocs: [], allocShort: null, cap: { amount: 0, depts: [] }, defer: [], fee: [], ownRev: null, prevCosts: [], prevSig: null, subCat: [], sumPc: null });
+      await store.saveConfig(y, { depts: [{ id: REV, name: '세입', head: '' }, { id: 'd1', name: '행정실', head: '' }, { id: 'd2', name: '행정실(인건비)', head: '' }], deptPeople: null, allocs: [], allocShort: null, cap: { amount: 0, depts: [] }, defer: [], fee: [], ownRev: null, prevCosts: [], prevSig: null, subCat: [], sumPc: null });
       Object.keys(localStorage).filter((k) => k.startsWith(SITE.k('alloc-auto-')) || k.startsWith(SITE.k('autoseed-'))).forEach((k) => localStorage.removeItem(k));
       tellParent({ rq: 'wiped', ok: true, n: ids.length });
     } catch (e) { fail(e); tellParent({ rq: 'wiped', ok: false }); }
@@ -2364,7 +2364,7 @@
   function renderAdmin() {
     const ds = depts();
     const ap = $('#ad-approval'); if (document.activeElement !== ap) ap.value = (st.config && st.config.approval) || '';
-    $('#ad-depts').innerHTML = ds.map((d) => '<div class="dept-row" data-id="' + d.id + '"><input data-k="name" value="' + esc(d.name) + '" placeholder="부서명"><input data-k="head" value="' + esc(d.head || '') + '" placeholder="' + (d.id === REV ? '세입 담당' : '부서장') + '">' + (d.id === REV ? '<span class="muted small" title="세입 입력 칸이에요. 세출 합계에는 들어가지 않아요">세입 칸</span>' : '<button class="icon" data-act="del-dept" title="부서 삭제">×</button>') + '</div>').join('');
+    renderDepts(ds);
     // 업무분장표가 아닌 파일에서 잘못 들어온 부서(예: '…학교장송부', '예산교부', '외부')
     const junk = ds.filter((d) => d.id !== REV && !C.okDept(String(d.name || '').replace(/\s+/g, '')) && d.name !== '새 부서');
     const jb = $('#ad-junk-dept'); if (jb) { jb.hidden = !junk.length; jb.textContent = '잘못 들어온 부서 ' + junk.length + '개 정리'; }
@@ -2384,6 +2384,84 @@
         '<td class="c"><input type="checkbox" data-k="boss"' + (p.boss || p.admin ? ' checked' : '') + (p.admin ? ' disabled title="관리자는 늘 돼요"' : '') + '></td>' +
         '<td class="c"><input type="checkbox" data-k="admin"' + (p.admin ? ' checked' : '') + (p.email === st.user.email ? ' disabled' : '') + '></td><td>' + (p.email === st.user.email ? '' : '<button class="icon" data-act="del" title="명단에서 빼기">×</button>') + '</td></tr>').join('') + '</tbody>';
     renderConn();
+  }
+  // 부서와 부서장: 직접 적기(이름은 한글·영문·숫자만), 행정실·행정실(인건비)는 기본 부서로 맨 아래 고정
+  const BUILT = C.BUILTIN_DEPTS;
+  const isBuilt = (d) => BUILT.includes(d.name);
+  const kindOf = (d) => (isBuilt(d) ? '기본' : d.id === REV ? '세입' : d.kind || (/과$/.test(d.name) ? '교과' : '부서'));
+  let deptFocus = null; let builtAsked = false;
+  function renderDepts(ds) {
+    const main = ds.filter((d) => !isBuilt(d) && d.id !== REV); const rev = ds.find((d) => d.id === REV);
+    const need = main.concat(BUILT.map((n) => ds.find((d) => d.name === n)).filter(Boolean));
+    const heads = need.filter((d) => (d.head || '').trim()).length;
+    const pc = $('#ad-dept-count'); if (pc) { pc.textContent = '필수 · ' + need.length + '개 중 부서장 ' + heads + '명'; pc.className = 'pill ' + (heads === need.length ? 'ok' : 'warn'); }
+    const headIn = (d) => '<input data-k="head" list="ad-heads" value="' + esc(d.head || '') + '" placeholder="' + (d.id === REV ? '세입 담당' : '부서장') + '"' + (d.id === REV || (d.head || '').trim() ? '' : ' class="need"') + '>';
+    const row = (d) => '<div class="dept-row" data-id="' + d.id + '"><span class="dr-ic">' + (isBuilt(d) || d.id === REV ? '🔒' : '') + '</span>' +
+      (isBuilt(d) || d.id === REV ? '<input value="' + esc(d.name) + '" readonly tabindex="-1">' : '<input data-k="name" value="' + esc(d.name) + '" placeholder="부서 이름">') +
+      (isBuilt(d) || d.id === REV ? '<span class="dr-kind' + (d.name === '행정실(인건비)' ? ' v' : '') + '">' + (d.name === '행정실(인건비)' ? '기본 · 인건비' : kindOf(d)) + '</span>' :
+        '<select data-k="kind"><option' + (kindOf(d) === '부서' ? ' selected' : '') + '>부서</option><option' + (kindOf(d) === '교과' ? ' selected' : '') + '>교과</option></select>') +
+      headIn(d) + (isBuilt(d) || d.id === REV ? '<span></span>' : '<button class="icon" data-act="del-dept" title="부서 삭제">×</button>') + '</div>';
+    const miss = BUILT.filter((n) => !ds.some((d) => d.name === n));
+    $('#ad-depts').innerHTML = '<div class="dept-row dr-h"><span></span><span>부서 이름</span><span>종류</span><span>부서장</span><span></span></div>' +
+      main.map(row).join('') + (rev ? row(rev) : '') + BUILT.map((n) => { const d = ds.find((x) => x.name === n); return d ? row(d) : '<div class="dept-row"><span class="dr-ic">🔒</span><input value="' + esc(n) + '" readonly tabindex="-1"><span class="dr-kind">기본</span><button class="btn small" data-act="add-built" data-n="' + esc(n) + '">넣기</button><span></span></div>'; }).join('') +
+      '<datalist id="ad-heads">' + st.allowList.map((p) => '<option value="' + esc(p.name || '') + '">').join('') + '</datalist>';
+    // 새로 세우는 학교(자동 채우기 켠 학교)는 빠진 기본 부서를 한 번 넣어 둬요. 호남중은 손대지 않아요
+    if (miss.length && SITE.auto && st.admin && !builtAsked) { builtAsked = true; addBuilt(miss); }
+    if (deptFocus) { const el = $('#ad-depts .dept-row[data-id="' + deptFocus + '"] input[data-k="name"]'); deptFocus = null; if (el) { el.focus(); el.select(); } }
+    renderDutyCand();
+  }
+  function addBuilt(names) {
+    const list = depts().slice(); names.forEach((n, i) => { if (!list.some((d) => d.name === n)) list.push({ id: 'd' + Date.now().toString(36) + 'b' + i, name: n, head: '' }); });
+    return store.saveConfig(st.year, { depts: list }).catch(fail);
+  }
+  /** 새 부서는 기본 부서(맨 아래) 바로 위에 */
+  function insertDept(list, d) { const i = list.findIndex((x) => isBuilt(x)); if (i < 0) list.push(d); else list.splice(i, 0, d); return list; }
+  const deptTaken = (name, exceptId) => depts().some((d) => d.id !== exceptId && (d.name === name || C.key(d.name) === C.key(name)));
+  // 업무분장표 후보(여러 파일 가능). 고른 것만 넣어요
+  let dutyCand = null;
+  function renderDutyCand() {
+    const box = $('#ad-duty-cand'); if (!box) return;
+    if (!dutyCand || !dutyCand.items.length) { box.hidden = true; box.innerHTML = ''; return; }
+    const on = dutyCand.items.filter((x) => x.on).length;
+    box.hidden = false;
+    box.innerHTML = '<div class="dc-head"><b>업무분장표에서 찾은 후보</b><span class="muted small">' + dutyCand.files.map(esc).join(' · ') + '</span></div>' +
+      '<p class="muted small">골라서 [넣기]를 누르면 위 표에 들어가요. 이미 있는 부서는 부서장만 바꿔요.</p><div class="dc-list">' +
+      dutyCand.items.map((x, i) => '<label class="dc-it"><input type="checkbox" data-dc="' + i + '"' + (x.on ? ' checked' : '') + '><span>' + (x.from !== x.name ? '<s class="muted">' + esc(x.from) + '</s> → ' : '') + '<b>' + esc(x.name) + '</b></span><span>' + esc(x.head || '—') + '</span><span class="dc-note">' + esc(x.note) + '</span></label>').join('') +
+      '</div><div class="actions"><button class="btn small primary" data-dc-go' + (on ? '' : ' disabled') + '>고른 ' + on + '개 넣기</button><button class="btn small ghost" data-dc-close>닫기</button></div>';
+  }
+  function dutyToCand(list, fileName) {
+    const ds = depts(); const off = !!(list.official && list.official.length >= 3);
+    const res = off ? C.dutyOfficial(list) : { list, dropped: [] };
+    const src = res.list.map((x) => Object.assign({}, x, { ok: true })).concat(res.dropped.map((n) => Object.assign({}, list.find((y) => y.name === n) || { name: n }, { ok: false })));
+    const items = (dutyCand && dutyCand.items) || [];
+    src.forEach((x) => {
+      const name = C.cleanDept(x.name); if (!name) return;
+      const hit = ds.find((d) => C.key(d.name) === C.key(name)) || ds.find((d) => d.id !== REV && C.sameDept(d.name, name));
+      const notes = [];
+      if (name !== x.name) notes.push(/\s/.test(x.name) && name === x.name.replace(/\s+/g, '') ? '띄어쓰기 뺌' : '특수문자 뺌');
+      if (hit) notes.push(hit.name === name ? ((hit.head || '') === (x.head || '') ? '이미 같아요' : hit.head ? '부서장 바꿈(' + hit.head + ')' : '부서장 넣기') : "'" + hit.name + "'에 합치기");
+      if (!x.ok) notes.push('부장표에 없음');
+      const it = { from: x.name, name: hit ? hit.name : name, head: x.head || '', id: hit ? hit.id : null, note: notes.join(' · '), on: x.ok && !(hit && (hit.head || '') === (x.head || '')) && !!(x.head || !hit) };
+      const same = items.findIndex((y) => y.name === it.name);
+      if (same >= 0) { if (!items[same].head && it.head) items[same] = it; } else items.push(it);
+    });
+    dutyCand = { files: ((dutyCand && dutyCand.files) || []).filter((f) => f !== fileName).concat([fileName]), items };
+  }
+  async function dutyApply() {
+    const pick = dutyCand.items.filter((x) => x.on); const list = depts().map((d) => Object.assign({}, d)); let n = 0; let add = 0;
+    pick.forEach((x, i) => {
+      const hit = (x.id && list.find((d) => d.id === x.id)) || list.find((d) => d.name === x.name);
+      if (hit) { if (x.head && hit.head !== x.head) { hit.head = x.head; n++; } } else { insertDept(list, { id: 'd' + Date.now().toString(36) + i, name: x.name, head: x.head }); add++; }
+    });
+    await store.saveConfig(st.year, { depts: list });
+    let linked = 0;
+    for (const p of st.allowList) {
+      const ids = pick.filter((x) => x.head && x.head === (p.name || '').replace(/\s/g, '')).map((x) => (list.find((d) => d.name === x.name) || {}).id).filter(Boolean);
+      const nd = [...new Set((p.depts || []).concat(ids))];
+      if (nd.length !== (p.depts || []).length) { await store.setAllow(p.email, Object.assign({}, p, { email: undefined, depts: nd })); linked++; }
+    }
+    dutyCand = null; renderAdmin();
+    toast((add ? '새 부서 ' + add + '개 · ' : '') + '부서장 ' + n + '명 반영' + (linked ? ' · 부서장 ' + linked + '명을 그 부서 담당으로' : ''));
   }
   /** 조정자가 조정할 부서를 열 수 있게, 명단의 담당 부서에 조정할 부서를 더해 둬요 */
   async function syncMid(ds) {
@@ -2416,20 +2494,10 @@
       const xml = await readHwpxSection(file);
       const list = C.parseDuty(C.hwpxRows(xml));
       if ((list.length < 3 || !list.some((x) => x.head)) && !list.some((x) => x.name === '행정실' && x.head)) { toast('업무분장표가 아닌 것 같아요. 부서와 부장 이름이 있는 업무분장표 한글 파일(.hwpx)을 올려 주세요.'); tellParent({ rq: 'hub-duty-bad', name: file.name }); return; }
-      const cur = depts().slice(); let n = 0; let add = 0;
-      list.forEach((x) => {
-        const hit = cur.find((d) => C.key(d.name) === C.key(x.name));
-        if (hit) { if (x.head && hit.head !== x.head) { hit.head = x.head; n++; } } else { cur.splice(Math.max(0, cur.length - (cur.some((d) => d.name === '행정실') ? 1 : 0)), 0, { id: 'd' + Date.now().toString(36) + add, name: x.name, head: x.head }); add++; }
-      });
-      await store.saveConfig(st.year, { depts: cur });
-      // 명단에 이름만 있는 사람은 이름으로 부서 연결
-      let linked = 0;
-      for (const p of st.allowList) {
-        const ds = list.filter((x) => x.head === (p.name || '').replace(/\s/g, '')).map((x) => (cur.find((d) => C.key(d.name) === C.key(x.name)) || {}).id).filter(Boolean);
-        const nd = [...new Set((p.depts || []).concat(ds))];
-        if (nd.length !== (p.depts || []).length) { await store.setAllow(p.email, Object.assign({}, p, { email: undefined, depts: nd })); linked++; }
-      }
-      toast('부서 ' + list.length + '개 확인 · 부서장 ' + n + '명 반영' + (add ? ' · 새 부서 ' + add + '개' : '') + (linked ? ' · 명단의 부서장 ' + linked + '명을 담당으로 지정' : ''));
+      dutyToCand(list, file.name);
+      if (st.view !== 'admin') go('admin'); else renderAdmin();
+      tellParent({ rq: 'hub-duty-cand', n: dutyCand.items.length });
+      toast('업무분장표에서 부서 후보 ' + dutyCand.items.length + '개를 찾았어요. 관리 화면 아래에서 골라 넣어 주세요.');
     } catch (e) { fail(e); }
   }
   // .hwpx(zip)에서 Contents/section0.xml 꺼내기
@@ -2927,13 +2995,26 @@
     $('#ad-approval').onchange = (e) => store.saveConfig(st.year, { approval: e.target.value }).catch(fail);
     $('#ad-depts').addEventListener('change', (e) => {
       const row = e.target.closest('.dept-row'); if (!row) return;
-      const list = depts().map((d) => Object.assign({}, d)); const d = list.find((x) => x.id === row.dataset.id);
-      d[e.target.dataset.k] = e.target.value.trim(); if (!d.name) return;
+      const list = depts().map((d) => Object.assign({}, d)); const d = list.find((x) => x.id === row.dataset.id); if (!d) return;
+      const k = e.target.dataset.k;
+      if (k === 'name') {
+        if (isBuilt(d) || d.id === REV) { renderAdmin(); return; }
+        const raw = e.target.value.trim(); const nm = C.cleanDept(raw);
+        if (!nm) { toast('부서 이름을 적어 주세요. 한글·영문·숫자만 돼요.'); renderAdmin(); return; }
+        if (BUILT.includes(nm) || deptTaken(nm, d.id)) { toast("'" + nm + "'은(는) 이미 있는 부서예요."); renderAdmin(); return; }
+        if (nm === d.name) { e.target.value = nm; return; }
+        if (nm !== raw) toast("띄어쓰기·특수문자는 빼고 '" + nm + "'(으)로 저장했어요.");
+        d.name = nm;
+      } else if (k === 'kind') d.kind = e.target.value;
+      else if (k === 'head') d.head = e.target.value.replace(/\s+/g, '');
+      else return;
       store.saveConfig(st.year, { depts: list }).catch(fail);
     });
     $('#ad-depts').addEventListener('click', (e) => {
+      if (e.target.dataset.act === 'add-built') { addBuilt([e.target.dataset.n]); return; }
       if (e.target.dataset.act !== 'del-dept') return;
       const id = e.target.closest('.dept-row').dataset.id;
+      if (id === REV || isBuilt(depts().find((d) => d.id === id) || {})) return;
       if (deptRows(id).length) { toast('요구 행이 있는 부서는 지울 수 없어요. 이름을 바꿔 쓰세요.'); return; }
       store.saveConfig(st.year, { depts: depts().filter((d) => d.id !== id) }).catch(fail);
     });
@@ -2947,7 +3028,11 @@
       const ids = new Set(del.map((d) => d.id));
       store.saveConfig(st.year, { depts: depts().filter((d) => !ids.has(d.id)) }).then(() => toast('부서 ' + del.length + '개를 지웠어요.')).catch(fail);
     };
-    $('#ad-add-dept').onclick = () => store.saveConfig(st.year, { depts: depts().concat([{ id: 'd' + Date.now().toString(36), name: '새 부서', head: '' }]) }).catch(fail);
+    const addDept = (kind) => { let nm = kind === '교과' ? '새교과' : '새부서'; for (let i = 2; deptTaken(nm); i++) nm = nm.replace(/\d*$/, '') + i; const id = 'd' + Date.now().toString(36); deptFocus = id; store.saveConfig(st.year, { depts: insertDept(depts().slice(), { id, name: nm, head: '', kind }) }).catch(fail); };
+    $('#ad-add-dept').onclick = () => addDept('부서'); $('#ad-add-sub').onclick = () => addDept('교과');
+    $('#ad-duty-btn').onclick = () => $('#ad-duty').click();
+    $('#ad-duty-cand').addEventListener('change', (e) => { const c = e.target.closest('[data-dc]'); if (c && dutyCand) { dutyCand.items[+c.dataset.dc].on = c.checked; renderDutyCand(); } });
+    $('#ad-duty-cand').addEventListener('click', (e) => { if (e.target.closest('[data-dc-close]')) { dutyCand = null; renderDutyCand(); } else if (e.target.closest('[data-dc-go]')) { e.target.disabled = true; dutyApply().catch(fail); } });
     $('#ad-cat-miss').addEventListener('pointerdown', (e) => { const s = e.target.closest('select[data-cm]'); if (s) fillCatSel(s); });
     $('#ad-cat-miss').addEventListener('focusin', (e) => { const s = e.target.closest('select[data-cm]'); if (s) fillCatSel(s); });
     $('#ad-cat-miss').addEventListener('click', (e) => { const b = e.target.closest('[data-cm-go]'); if (b) catMissApply(+b.dataset.cmGo, b.parentNode.querySelector('select').value); });

@@ -48,3 +48,9 @@ const both = C.dutyOfficial(Object.assign(b.concat(c), { official: b.official })
 assert.ok(both.list.some((d) => d.name === '행정실' && d.head === '나다라'));
 assert.strictEqual(both.list.length, 13);
 console.log('duty: 모든 점검 통과');
+// 부서 이름 규칙: 한글·영문·숫자만, 기본 부서 두 개는 그대로
+assert.strictEqual(C.cleanDept(' 교무 기획부 '), '교무기획부');
+assert.strictEqual(C.cleanDept('안전‧인성인권부'), '안전인성인권부');
+assert.strictEqual(C.cleanDept('행정실(인건비)'), '행정실(인건비)');
+assert.strictEqual(C.cleanDept('A·I 에듀테크부'), 'AI에듀테크부');
+console.log('cleanDept: 통과');

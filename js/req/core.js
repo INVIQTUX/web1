@@ -184,6 +184,9 @@
   const normDept = (t) => { let n = String(t || '').replace(DEPT_MARK, '').replace(/\s+/g, '').replace(/[‧ㆍ∙・]/g, '·'); if (/^\d학년$/.test(n)) n += '부'; return n; };
   /** 같은 부서인지(이름이 조금 달라도): 한글만 남겨 한쪽이 다른 쪽을 품으면 같다고 봐요. 예) 인성·인권부 ⊂ 안전‧인성인권부, AI에듀테크부 ~ 에듀테크부 */
   const deptCore = (n) => normDept(n).replace(/[^가-힣0-9]/g, '').replace(/부$/, '');
+  /** 부서 이름 규칙: 한글·영문·숫자만(띄어쓰기·특수문자 뺌). 기본 부서 두 개는 그대로 */
+  const BUILTIN_DEPTS = ['행정실', '행정실(인건비)'];
+  const cleanDept = (s) => { const t = String(s || '').trim(); return BUILTIN_DEPTS.includes(t) ? t : t.replace(/[^가-힣A-Za-z0-9]/g, ''); };
   const sameDept = (a, b) => { const x = deptCore(a); const y = deptCore(b); return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x)))); };
   /** 맨 위 가로형 부장표(제목 줄 '교무기획부장|교육연구부장|…', 다음 줄 이름) → 공식 부서 목록 */
   function dutyHeads(rows) {
@@ -509,7 +512,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { nameSim, parseSubCatalog, fmt, key, num, calc, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, dutyOfficial, sameDept, okDept, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
+  const api = { nameSim, parseSubCatalog, fmt, key, num, calc, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, dutyOfficial, sameDept, okDept, cleanDept, BUILTIN_DEPTS, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
