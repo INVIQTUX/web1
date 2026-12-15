@@ -721,6 +721,11 @@
     } catch (e) { st.allow = null; }
     if (!st.allow) {
       $('#rq-denied-email').textContent = u.email; show('denied');
+      // 처음 설정: 보안 규칙에 적은 관리자 이메일이면 스스로 명단에 관리자로 들어가요(다른 사람이 누르면 규칙이 막아요)
+      $('#rq-denied-owner').onclick = async () => {
+        try { await store.setAllow(u.email, { name: u.name || '', depts: [], admin: true }); localStorage.setItem(OWNER_KEY, u.email); onUser(u); }
+        catch (e) { toast('관리자로 등록하지 못했어요. 파이어베이스 보안 규칙에 이 이메일이 관리자로 들어가 있는지 확인해 주세요.'); }
+      };
       $('#rq-denied-msg').textContent = '';
       store.requestAccess(u.name || '').then(() => ($('#rq-denied-msg').textContent = '행정실에 승인 요청을 보냈어요. 승인되면 이 화면이 저절로 바뀌어요.'), () => ($('#rq-denied-msg').textContent = '행정실에 이 이메일을 알려 주세요.'));
       // 승인되면 저절로 들어가도록 내 명단 문서를 지켜본다
