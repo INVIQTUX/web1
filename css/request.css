@@ -1258,3 +1258,19 @@ body.rq-sheet .rq-body.chat-open .rq-chat { z-index: 90; }
 .bz-h { font-size: 15px; margin: 18px 0 8px; }
 .bz-t tbody tr { cursor: pointer; } .bz-t tbody tr:hover td { background: var(--fill, #f2f2f7); }
 .bz-t.muted-t td { color: var(--text-2, #6e6e73); }
+
+/* 끌 때 놓일 자리 꼬리표 */
+.drop-line .drop-tag { position: absolute; right: 12px; top: -26px; background: var(--blue); color: #fff; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+
+.drop-line.in-al { background: #34c759; box-shadow: 0 0 0 3px rgba(52,199,89,.28); } .drop-line.in-al::before, .drop-line.in-al .drop-tag { background: #34c759; }
+.drop-line.out-al { background: #ff9500; box-shadow: 0 0 0 3px rgba(255,149,0,.28); } .drop-line.out-al::before, .drop-line.out-al .drop-tag { background: #ff9500; }
+
+.follow-line { position: fixed; z-index: 399; height: 0; border-top: 1.5px dashed color-mix(in srgb, var(--blue) 70%, transparent); pointer-events: none; }
+.drop-line { opacity: .8 !important; height: 4px; } .drop-line.near { opacity: 1 !important; }
+/* 계단식: 세부사업 이름은 맨 왼쪽, 세부항목은 한 칸 안쪽(사용자 12-15) */
+.rq-grid tbody.box:not(.unk) > tr.box-head .box-label { display: none; }
+.rq-grid tbody.box > tr.box-head .box-name { padding-left: 2px; }
+.rq-grid tbody.box > tr[data-id] > td.c-item { padding-left: 24px !important; }
+.rq-grid tbody.box > tr[data-id] > td.c-item.rep::before { left: 32px; }
+.rq-grid tbody.box > tr.al-head > td.lbl { padding-left: 24px !important; }
+.rq-grid tbody.box:not(.unk) > tr.box-head .box-title { margin-left: -20px; }

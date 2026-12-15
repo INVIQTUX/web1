@@ -436,7 +436,9 @@
         pop.innerHTML = '<p><a href="#" data-back>‹</a> ' + esc(deptName(toDept)) + '의 어느 세부사업에 넣을까요?</p><button data-box="=">세부사업 그대로 <small>' + esc(src.s || '미분류') + '</small></button>' + boxes.filter((b) => C.key(b.name) !== C.key(src.s || '')).map((b) => '<button data-box="' + esc(b.key) + '">' + esc(nm(b)) + '</button>').join('');
       } else {
         const here = deptBoxes(src.dept).filter((b) => b.key !== '' && b.key !== bk);
-        pop.innerHTML = '<p>' + (n > 1 ? esc(src.item || '이 세부항목') + ' ' + n + '줄을' : '이 줄을') + ' 어디로 보낼까요?</p>' + scope +
+        // 통합교부 연결만 풀어 학교 운영비 줄로(작년 금액·세부항목은 그대로, 사용자 12-15)
+        const un = rowAllocs(src).length ? '<h6>' + esc(AN0()) + '</h6><button data-unalloc>' + esc(AN0()) + '에서 빼기 <small>이 줄만 학교 운영비로</small></button>' : '';
+        pop.innerHTML = '<p>' + (n > 1 ? esc(src.item || '이 세부항목') + ' ' + n + '줄을' : '이 줄을') + ' 어디로 보낼까요?</p>' + un + scope +
           (here.length ? '<h6>이 부서의 다른 세부사업</h6>' + here.map((b) => '<button data-box="' + esc(b.key) + '">' + esc(nm(b)) + '</button>').join('') : '') +
           '<h6>다른 부서</h6>' + expDepts().filter((d) => d.id !== src.dept).map((d) => '<button data-to="' + esc(d.id) + '">' + esc(d.name) + (statusOf(d.id) === 'confirmed' ? ' (확정됨)' : '') + ' ›</button>').join('');
       }
@@ -447,6 +449,7 @@
       const sc = e.target.closest('button[data-sc]'); if (sc) { one = sc.dataset.sc === '1'; paint(); return; }
       if (e.target.closest('[data-back]')) { e.preventDefault(); toDept = null; paint(); return; }
       const dx = e.target.closest('button[data-to]'); if (dx) { toDept = dx.dataset.to; paint(); return; }
+      if (e.target.closest('button[data-unalloc]')) { closeCatPop(); unAlloc(src, group); return; }
       const x = e.target.closest('button[data-box]'); if (!x) return; const to = toDept || src.dept; const key = x.dataset.box; closeCatPop();
       const tb = key === '=' ? null : deptBoxes(to).find((b) => b.key === key); const bf = tb ? boxFields(tb) : null;
       const list = one ? [src] : group;
@@ -460,6 +463,16 @@
     setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
   }
   const AN0 = () => (st.config && st.config.allocShort) || '통합교부';
+  /** 줄 하나의 통합교부 연결을 풀어요. 같은 세부항목 묶음의 맨 아래로 옮겨 통합교부 괄호 밖에 두어요 */
+  async function unAlloc(src, group) {
+    const g = group.slice().sort((a, b) => (a.order || 0) - (b.order || 0)); const last = g[g.length - 1];
+    let order = src.order || 0;
+    if (last && last.id !== src.id) { const lo = last.order || 0; const nx = deptRows(src.dept).map((q) => q.order || 0).filter((o) => o > lo).sort((a, b) => a - b)[0]; order = nx != null ? (lo + nx) / 2 : lo + 1024; }
+    const was = rowAllocs(src).join(', ');
+    const ch = [[src.id, { alloc: src.alloc || null, allocX: Array.isArray(src.allocX) ? src.allocX : [], order: src.order || 0 }, { alloc: null, allocX: [], order }]];
+    Object.assign(src, ch[0][2]); renderView(); pushHist({ label: AN0() + '에서 빼기', rows: ch });
+    try { await store.updateRows(st.year, [[src.id, ch[0][2]]]); toast('"' + (src.basis || src.item || '이 줄') + '"을 ' + AN0() + ' 「' + was + '」에서 뺐어요. 되돌리기로 취소할 수 있어요.'); } catch (er) { fail(er); }
+  }
   /** 행정실: 세부사업을 통째로 다른 부서로 보내요. 줄에 붙은 통합교부 연결·담당자·산출식·작년 금액이 그대로 따라가요(새 줄을 만들지 않아요) */
   function openSendBoxPop(btn, key) {
     closeCatPop(); flushAll();
@@ -1033,7 +1046,7 @@
     if (label) pushHist({ label, rows: changes });
     try { await store.updateRows(st.year, changes.map(([x, , p2]) => [x, p2])); saving(false); } catch (e) { fail(e); }
   }
-  async function moveRow(rowId, toKey, beforeId) {
+  async function moveRow(rowId, toKey, beforeId, unlink) {
     const id = st.view; if (!editable(id)) return;
     const boxes = deptBoxes(id);
     const from = boxes.find((b) => b.rows.some((r) => r.id === rowId)); const to = boxes.find((b) => b.key === toKey);
@@ -1044,11 +1057,13 @@
     to.rows.splice(at, 0, row);
     const desired = boxes.flatMap((b) => b.rows.map((r) => r.id));
     const extra = from === to ? {} : { [rowId]: boxFields(to) };
+    if (unlink) extra[rowId] = Object.assign(extra[rowId] || {}, { alloc: null, allocX: [] }); // 통합교부 괄호 밖으로 끌면 연결이 빠져요
     const pv = to.rows[at - 1]; const nx = to.rows[at + 1];
     const adopt = id !== REV && pv && nx && itemKey(pv) !== '' && itemKey(pv) === itemKey(nx) && itemKey(row) !== itemKey(pv) ? pv.item : null;
     if (adopt) { extra[rowId] = Object.assign(extra[rowId] || {}, { item: adopt }); row.item = adopt; }
     if (from !== to && row.costAuto !== false && !row.cost) { const sg = suggest(Object.assign({}, row, boxFields(to))); if (sg && sg.cost) Object.assign(extra[rowId], { cost: sg.cost, costCheck: sg.check, costWhy: sg.why, costAuto: true }); }
-    await applyOrder(id, desired, [rowId], extra, from === to ? '줄 순서 바꿈' : '줄을 다른 세부사업으로 옮김');
+    await applyOrder(id, desired, [rowId], extra, unlink ? AN0() + '에서 빼고 옮김' : from === to ? '줄 순서 바꿈' : '줄을 다른 세부사업으로 옮김');
+    if (unlink) toast(AN0() + ' 연결을 뺐어요. 되돌리기로 취소할 수 있어요.', { label: '되돌리기', fn: undoOp });
     if (adopt) toast('세부항목을 「' + adopt + '」(으)로 바꿨어요.', { label: '되돌리기', fn: undoOp });
     else if (orderedRows(id).map((r) => r.id).join(',') !== desired.join(',')) toast('같은 세부항목끼리 모여요. 다른 묶음 줄 사이에 놓아 주세요.');
   }
@@ -2342,10 +2357,11 @@
     let d = null;
     const side = $('#dv-subs');
     const line = document.createElement('div'); line.className = 'drop-line'; line.hidden = true; document.body.appendChild(line);
+    const follow = document.createElement('div'); follow.className = 'follow-line'; follow.hidden = true; document.body.appendChild(follow); // 마우스를 그대로 따라오는 얇은 선
     const ghost = document.createElement('div'); ghost.className = 'drag-ghost'; ghost.hidden = true; document.body.appendChild(ghost);
     const SNAP = 30; // 이 거리 안으로 오면 띠가 놓일 자리에 딱 붙어요
     const scroller = () => (document.body.classList.contains('rq-sheet') ? $('#view-dept') : document.scrollingElement);
-    const showLine = (y, x0, w) => { line.hidden = false; line.style.top = (y - 1) + 'px'; line.style.left = x0 + 'px'; line.style.width = w + 'px'; };
+    const showLine = (y, x0, w, tag) => { line.hidden = false; line.style.top = (y - 1) + 'px'; line.style.left = x0 + 'px'; line.style.width = w + 'px'; line.innerHTML = tag ? '<span class="drop-tag">여기: ' + esc(tag) + '</span>' : ''; };
     function target(y) {
       if (d.kind === 'side') {
         const sr = side.getBoundingClientRect(); const x = sr.left + 6; const w = sr.width - 12;
@@ -2357,15 +2373,29 @@
       }
       const gr = grid.getBoundingClientRect();
       if (d.kind === 'row') {
-        const trs = $$('tr[data-id]', grid).filter((t) => t.dataset.id !== d.id);
-        // 끄는 줄이 속한 묶음의 소계 줄: 그 소계 바로 아래에 놓으면 줄은 묶음 끝(소계 위)으로 가니까 띠도 소계 위에 보여 줘요
-        let mySum = d.el.nextElementSibling; while (mySum && mySum.matches('tr[data-id], tr.note-row')) mySum = mySum.nextElementSibling; if (mySum && !mySum.matches('tr.item-sum')) mySum = null;
-        const lineY = (t, r) => { let ps = t.previousElementSibling; while (ps && ps.classList.contains('note-row')) ps = ps.previousElementSibling; if (ps === d.el) ps = ps.previousElementSibling; while (ps && ps.classList.contains('note-row')) ps = ps.previousElementSibling; return mySum && ps === mySum ? mySum.getBoundingClientRect().top : r.top; };
-        for (const t of trs) { const r = t.getBoundingClientRect(); if (y < r.top + r.height / 2) return { box: t.closest('tbody').dataset.box, before: t.dataset.id, y: lineY(t, r), x: gr.left, w: gr.width }; }
-        // 박스 머리 위(접힌 박스 포함)·박스 끝
-        const heads = $$('tbody.box', grid);
-        for (let i = heads.length - 1; i >= 0; i--) { const r = heads[i].getBoundingClientRect(); if (y >= r.top) return { box: heads[i].dataset.box, before: null, y: r.bottom, x: gr.left, w: gr.width }; }
-        return null;
+        // 놓을 자리 후보: 세부사업마다 '각 줄 바로 위' + '그 세부사업 맨 아래'. 마우스와 가장 가까운 자리에 붙어요(사용자 12-15)
+        // 통합교부 줄은 괄호 안 자리면 연결 그대로, 괄호 끝에서 조금 더 내리면(한 칸) 연결이 빠지고, 더 내리면 다음 자리로 가요
+        const slots = []; const rowsAll = orderedRows(st.view); const me = rowsAll.find((r) => r.id === d.id) || {};
+        const myAl = st.admin ? rowAllocs(me) : []; const mate = (r) => r && rowAllocs(r).some((n) => myAl.includes(n));
+        $$('tbody.box', grid).forEach((tb) => {
+          if (tb.classList.contains('unk') && !tb.querySelector('tr[data-id]')) return;
+          const bname = (deptBoxes(st.view).find((b) => b.key === tb.dataset.box) || {}).name || '미분류';
+          const trs = $$('tr[data-id]', tb).filter((t) => t.dataset.id !== d.id); const rs = trs.map((t) => rowsAll.find((r) => r.id === t.dataset.id));
+          // 이 박스에서 내 통합교부 괄호 범위(남은 같은 연결 줄의 처음~끝). 남은 줄이 없으면 내 원래 자리
+          let fi = rs.findIndex(mate); let li = rs.length - 1 - rs.slice().reverse().findIndex(mate); if (fi < 0) { fi = li = -1; }
+          const home = myAl.length && fi < 0 && tb.contains(d.el) ? (() => { let k = 0; for (const t of $$('tr[data-id]', tb)) { if (t === d.el) break; if (t.dataset.id !== d.id) k++; } return k; })() : -1;
+          trs.forEach((t, k) => { const r = t.getBoundingClientRect(); const al = t.previousElementSibling && t.previousElementSibling.classList.contains('al-head'); const inA = fi >= 0 ? k >= fi && k <= li + 1 : k === home; slots.push({ box: tb.dataset.box, before: t.dataset.id, y: al ? t.previousElementSibling.getBoundingClientRect().top : r.top, bname, inA }); });
+          const lastTr = trs[trs.length - 1]; const hd = tb.querySelector('tr'); const yb = lastTr ? lastTr.getBoundingClientRect().bottom : hd ? hd.getBoundingClientRect().bottom : null;
+          if (yb != null) slots.push({ box: tb.dataset.box, before: null, y: yb, bname, inA: fi >= 0 ? li === trs.length - 1 : home === trs.length });
+          // 괄호 끝 바로 아래 '빼기' 자리: 같은 위치지만 한 칸(24px) 아래
+          if (myAl.length && (fi >= 0 || home >= 0)) { const endK = fi >= 0 ? li : home - 1; const endTr = trs[endK]; const nxt = trs[endK + 1];
+            if (endTr) { const yb2 = endTr.getBoundingClientRect().bottom; slots.push({ box: tb.dataset.box, before: nxt ? nxt.dataset.id : null, y: yb2 + 24, ly: yb2 + 3, bname, inA: false, out: true }); } }
+        });
+        let best = null; slots.forEach((sl) => { const dd = Math.abs(y - sl.y) - (sl.out ? 0.5 : 0); if (!best || dd < best.dd) best = Object.assign({ dd }, sl); });
+        if (!best) return null;
+        const unlink = myAl.length > 0 && !best.inA; const bf = best.before && rowsAll.find((r) => r.id === best.before);
+        const where = best.bname + ' · ' + (bf ? '「' + (bf.basis || bf.item || '빈 줄') + '」 위' : '맨 아래') + (myAl.length ? (unlink ? ' · ' + AN0() + '에서 빠져요' : ' · ' + AN0() + ' 안') : '');
+        return { box: best.box, before: best.before, y: best.ly != null ? best.ly : best.y, x: gr.left, w: gr.width, tag: where, unlink, inA: myAl.length && !unlink };
       }
       const bs = $$('tbody.box', grid).filter((t) => t.dataset.box !== d.key && t.dataset.box !== '');
       for (const t of bs) { const r = t.getBoundingClientRect(); if (y < r.top + r.height / 2) return { before: t.dataset.box, y: r.top, x: gr.left, w: gr.width }; }
@@ -2389,9 +2419,10 @@
     /* 띠는 마우스를 따라다니다가, 놓일 자리 가까이 오면 그 자리에 딱 붙어요 */
     function move(x, y) {
       d.x = x; d.y = y; d.t = target(y);
+      if (d.kind !== 'side') { const gr = grid.getBoundingClientRect(); follow.hidden = false; follow.style.top = Math.round(y) + 'px'; follow.style.left = gr.left + 'px'; follow.style.width = gr.width + 'px'; }
       const gh = ghost.offsetHeight || 30; const gw = ghost.offsetWidth || 200;
       const near = d.t && Math.abs(y - d.t.y) <= (d.kind === 'side' ? 15 : SNAP);
-      if (d.t) showLine(d.t.y, d.t.x, d.t.w); else line.hidden = true;
+      if (d.t) showLine(d.t.y, d.t.x, d.t.w, d.t.tag); else line.hidden = true; line.classList.toggle('in-al', !!(d.t && d.t.inA)); line.classList.toggle('out-al', !!(d.t && d.t.unlink));
       line.classList.toggle('near', !!near); ghost.classList.toggle('snap', !!near);
       let gx; let gy;
       if (near) { gx = d.kind === 'side' ? d.t.x : Math.min(Math.max(d.t.x + 8, x - 24), d.t.x + d.t.w - gw - 8); gy = d.t.y - gh / 2; }
@@ -2415,13 +2446,13 @@
     }
     function finish() {
       if (!d) return;
-      cancelAnimationFrame(raf); line.hidden = true; line.classList.remove('near');
+      cancelAnimationFrame(raf); line.hidden = true; follow.hidden = true; line.classList.remove('near');
       d.el.classList.remove('dragging'); (d.twins || []).forEach((x) => x.classList.remove('dragging')); document.body.classList.remove('rq-dragging');
       const t = d.t; const x = d; d = null;
       // 띠가 놓일 자리로 쏙 들어간 뒤 사라져요
       if (t) { ghost.classList.add('snap', 'drop'); const gw = ghost.offsetWidth; ghost.style.transform = 'translate(' + Math.round(x.kind === 'side' ? t.x : Math.min(Math.max(t.x + 8, x.x - 24), t.x + t.w - gw - 8)) + 'px,' + Math.round(t.y - ghost.offsetHeight / 2) + 'px)'; setTimeout(() => { if (!d) ghost.hidden = true; }, 160); } else ghost.hidden = true;
       if (!t) return;
-      if (x.kind === 'row') moveRow(x.id, t.box, t.before); else moveBox(x.key, t.before);
+      if (x.kind === 'row') moveRow(x.id, t.box, t.before, t.unlink); else moveBox(x.key, t.before);
     }
     /* 끌다가 창을 벗어나거나 다른 창으로 갔다 오면 손을 뗀 신호가 안 와서 띠가 화면에 남았어요 → 그럴 땐 옮기지 않고 끌기를 그만둬요 */
     const cancelDrag = () => { if (!d) return; d.t = null; finish(); ghost.hidden = true; };
