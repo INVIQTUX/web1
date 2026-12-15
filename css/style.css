@@ -1263,3 +1263,9 @@ h3 .h-dot.k-own { background: var(--s-own); } h3 .h-dot.k-alloc { background: va
 .fee-line-dlg .fl-it { display: grid; grid-template-columns: 22px 1fr auto auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 8px; font-size: 13px; }
 .fee-line-dlg .fl-it:hover { background: color-mix(in srgb, var(--blue, #3b82f6) 8%, transparent); }
 .fee-line-dlg .actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* 수익자부담 세입 ↔ 세출 금액 연결 */
+.rev-use { margin-top: 4px; display: grid; gap: 2px; font-size: 12px; }
+.rev-use select { max-width: 100%; font-size: 12px; }
+.rev-use-sum { margin-top: 12px; }
+.rev-use-sum h4 { margin: 0 0 6px; font-size: 14px; }
