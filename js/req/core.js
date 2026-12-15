@@ -173,35 +173,77 @@
   const DEPT_MARK = /^[➊-➓❶-❿①-⑳\s]*/;
   /** 표 행 배열([[셀,…],…]) → [{name, head, people:[{role,name}]}] */
   /** 부서 이름으로 쓸 만한지(업무분장표가 아닌 표의 '…송부', '예산교부', '외부' 같은 글자를 걸러요) */
-  const okDept = (n) => /^[가-힣0-9()·]{1,14}(부|실|과|팀|\))$/.test(n) && n.length >= 2 && !/교부$|송부$|^외부$|심의|의결|확정|제출|^실$/.test(n);
+  const okDept = (n) => /^[가-힣0-9()·A-Za-z]{1,16}(부|실|과|팀|\))$/.test(n) && n.length >= 2 && !/교부$|송부$|^외부$|심의|의결|확정|제출|^실$/.test(n);
   const NOT_NAME = /^(부장|교사|교감|교장|실장|주무관|담임|부담임|기간제|강사|실무사|교무|행정|업무|담당|성명|직위|직책|비고|계|합계|학년|전담|협력|보건|사서|상담|영양|특수|교과|교육|운영|총괄|지원|관리|기획|연구|학생|학부모|정보|진로|진학|안전|생활|인권|방과후|기숙사|평가|학적|학사|홍보|계약|회계|시설|급식|도서|방송|체육|예술|과학|수학|국어|영어|사회|음악|미술)$/;
-  const isPerson = (n) => /^[가-힣]{2,4}$/.test(n) && !NOT_NAME.test(n) && !/(부|실|과|팀|업무|담당|교사|관리|운영|지원)$/.test(n);
+  const isPerson = (n) => /^[가-힣]{2,4}$/.test(n) && !NOT_NAME.test(n) && !/^부장|(부|실|과|팀|업무|담당|교사|관리|운영|지원|실장|부장|팀장|교장|교감|주무관|대우)$/.test(n);
+  const sq = (t) => String(t || '').replace(/\s+/g, '');
+  /** 사람 칸 → 이름: '홍길동(부장)', '홍길동 (팀장)', '홍길동•정보T', '홍 길 동' 모두 '홍길동'으로 */
+  const cellName = (t) => sq(t).replace(/[(（][^)）]*[)）]?/g, '').split(/[•·,/]/)[0];
+  const cellTag = (t) => (sq(t).match(/[(（]([^)）]*)/) || [])[1] || '';
+  /** 부서 이름 고르기: 띄어쓰기·가운뎃점 모양(‧·ㆍ)·번호 표시를 같게 */
+  const normDept = (t) => { let n = String(t || '').replace(DEPT_MARK, '').replace(/\s+/g, '').replace(/[‧ㆍ∙・]/g, '·'); if (/^\d학년$/.test(n)) n += '부'; return n; };
+  /** 같은 부서인지(이름이 조금 달라도): 한글만 남겨 한쪽이 다른 쪽을 품으면 같다고 봐요. 예) 인성·인권부 ⊂ 안전‧인성인권부, AI에듀테크부 ~ 에듀테크부 */
+  const deptCore = (n) => normDept(n).replace(/[^가-힣0-9]/g, '').replace(/부$/, '');
+  const sameDept = (a, b) => { const x = deptCore(a); const y = deptCore(b); return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x)))); };
+  /** 맨 위 가로형 부장표(제목 줄 '교무기획부장|교육연구부장|…', 다음 줄 이름) → 공식 부서 목록 */
+  function dutyHeads(rows) {
+    for (let i = 0; i + 1 < rows.length; i++) {
+      const h = rows[i].map(sq); const hits = h.filter((t) => /^.{2,14}부장$/.test(t) && !/^부장/.test(t));
+      if (hits.length < 3 || hits.length < h.filter(Boolean).length * 0.6) continue;
+      const nx = rows[i + 1];
+      return h.map((t, k) => (/^.{2,14}부장$/.test(t) ? { name: normDept(t.replace(/장$/, '')), head: isPerson(cellName(nx[k])) ? cellName(nx[k]) : '', people: [] } : null)).filter((x) => x && okDept(x.name));
+    }
+    return [];
+  }
+  /** 표 행 배열([[셀,…],…]) → [{name, head, people:[{role,name}]}]. 맨 위 부장표가 있으면 결과.official에 공식 부서 목록 */
   function parseDuty(rows) {
-    const out = []; let cur = null;
-    const normDept = (t) => { let n = t.replace(DEPT_MARK, '').replace(/\s+/g, ''); if (/^\d학년$/.test(n)) n += '부'; return n; };
+    const out = []; let cur = null; let staff = false; // staff: '직위|성명|업무' 꼴(부서 칸 없는 행정실 표)
+    const all = rows.map((r) => r.map(sq).join('|')).join('\n');
     for (const r of rows) {
       const cells = r.map((c) => String(c || '').trim());
       if (!cells.length) continue;
-      if (cells[0] === '부서' || /업무분장표/.test(cells.join(''))) continue;
+      const head0 = sq(cells[0]);
+      if (head0 === '부서' || /업무분장표/.test(cells.join(''))) { staff = false; continue; }
+      // 부서 칸이 없는 '직위 및 직급 | 성 명 | 담당 업무' 표: 행정실 표로 읽어요
+      if (cells.map(sq).includes('성명') && !cells.map(sq).some((t) => /^부서/.test(t))) { if (/행정실/.test(all)) { staff = true; cur = out.find((d) => d.name === '행정실') || null; if (!cur) { cur = { name: '행정실', head: '', people: [] }; out.push(cur); } } continue; }
       if (/담임공통|^담임|^학년반/.test(cells[0])) { cur = null; continue; }
       let role; let name; let rest;
-      if (cells.length >= 4 && !cells[0] && cur) { rest = cells.slice(1); } else if (cells.length >= 4) {
-        if (!/부$|학년$|실$/.test(cells[0].replace(/\s/g, ''))) { cur = null; continue; }
+      if (staff && cur) { rest = cells; } else if (cells.length >= 4 && !cells[0] && cur) { rest = cells.slice(1); } else if (cells.length >= 4) {
+        if (!/부$|학년$|실$/.test(head0)) { cur = null; continue; }
         cur = { name: normDept(cells[0]), head: '', people: [] }; out.push(cur);
         rest = cells.slice(1);
       } else if (cur && cells.length >= 2) { rest = cells; } else continue;
       // 학교마다 칸 순서가 달라요(직위·성명·업무 / 성명·업무 / 업무·성명). 사람 이름처럼 생긴 칸을 찾아 쓰고, 업무 내용(•…)은 이름으로 쓰지 않아요
-      const sq = (t) => String(t || '').replace(/\s+/g, '');
-      const ni = rest.findIndex((t) => isPerson(sq(t)));
+      const ni = rest.findIndex((t) => !/^[•·\-※○◦▪]/.test(String(t).trim()) && isPerson(cellName(t)));
       if (ni < 0) continue;
-      name = sq(rest[ni]); role = rest.slice(0, ni).concat(rest.slice(ni + 1)).filter((t) => t.length <= 12 && !/^[•·\-※○◦▪]/.test(t)).join(' ');
+      name = cellName(rest[ni]); const tag = cellTag(rest[ni]);
+      role = [tag].concat(rest.slice(0, ni), rest.slice(ni + 1)).filter((t) => t && t.length <= 12 && !/^[•·\-※○◦▪]/.test(t)).join(' ');
+      if (/부장|실장|팀장/.test(tag) && !cur.head) cur.head = name;
       if (/부장|실장/.test(role) && !cur.head) cur.head = name;
       if (!cur.head && /부장|실장/.test(rest.join(' ').slice(0, 40)) && ni <= 1) cur.head = name;
       cur.people.push({ role: role.replace(/\s+/g, ''), name });
     }
     // 업무분장표가 아닌 표(지침의 일정표 등)에서 '…송부', '예산교부', '외부' 같은 글자가 부서로 잡히지 않게: 부서 이름은 짧은 한글, 사람 이름은 2~4글자
     const okName = (n) => /^[가-힣]{2,4}$/.test(n);
-    return out.filter((d) => okDept(d.name) && d.people.some((x) => okName(x.name)) && (d.head ? okName(d.head) : true));
+    const list = out.filter((d) => okDept(d.name) && d.people.some((x) => okName(x.name)) && (d.head ? okName(d.head) : true));
+    // 같은 이름 부서가 두 번(쪽이 넘어가며) 나오면 하나로
+    const uniq = []; list.forEach((d) => { const o = uniq.find((x) => x.name === d.name); if (o) { o.people = o.people.concat(d.people); if (!o.head) o.head = d.head; } else uniq.push(d); });
+    uniq.official = dutyHeads(rows);
+    return uniq;
+  }
+  /** 업무분장표 결과를 공식 부서 기준으로 정리: 맨 위 부장표가 있으면 그 부서들만(본표의 이름이 조금 다른 부서는 합침), 행정실은 늘 둠.
+   *  돌려주는 값: { list, dropped:[본표에만 있고 공식 목록에 없는 부서 이름] } */
+  function dutyOfficial(res) {
+    const off = (res && res.official) || [];
+    if (off.length < 3) return { list: res || [], dropped: [] };
+    const list = off.map((o) => ({ name: o.name, head: o.head, people: [], official: true }));
+    const dropped = [];
+    (res || []).forEach((d) => {
+      if (d.name === '행정실') { list.push(d); return; }
+      const o = list.find((x) => x.official && sameDept(x.name, d.name));
+      if (o) { o.people = o.people.concat(d.people); if (!o.head) o.head = d.head; if (d.name !== o.name) (o.alias = o.alias || []).push(d.name); } else dropped.push(d.name);
+    });
+    return { list, dropped };
   }
 
   /** hwpx section XML 문자열 → 표 행 배열 */
@@ -467,7 +509,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { nameSim, parseSubCatalog, fmt, key, num, calc, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, okDept, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
+  const api = { nameSim, parseSubCatalog, fmt, key, num, calc, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, dutyOfficial, sameDept, okDept, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
