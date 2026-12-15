@@ -286,7 +286,7 @@
   /* ---------------- 재원 구분(정산재원) ----------------
    * 사업관리카드의 '정산재원' 칸에 금액이 있는 세부항목은 목적사업비나 수익자부담금으로 봐요(사용자 기준).
    * 그 줄들의 합계만큼 세입 줄을 자동으로 만들어 두 번 넣지 않게 해요. */
-  const FEE_WORDS = [[/수학여행|수련|현장체험/, 'B120301'], [/졸업앨범/, 'B120601'], [/우유/, 'B120102'], [/급식비/, 'B120101'], [/해외\s*영어|영어\s*체험/, 'B120901']]; // 해외영어체험비는 본예산에 수익자부담으로(2026-12-10 사용자 확인)
+  const FEE_WORDS = [[/수학여행|수련|현장체험|현장학습|소풍/, 'B120301'], [/졸업앨범/, 'B120601'], [/우유/, 'B120102'], [/급식비/, 'B120101'], [/해외\s*영어|영어\s*체험/, 'B120901']]; // 해외영어체험비는 본예산에 수익자부담으로(2026-12-10 사용자 확인)
   const revNameOf = (code) => { const g = guide.revenue.find((x) => x.code === code); return g ? g.name : ''; };
   /** 정산재원인 줄의 재원 이름: 이름에 수학여행·급식 같은 말이 있으면 수익자부담, 아니면 목적사업비 */
   function settleFundOf(e) {
@@ -2764,7 +2764,7 @@
     if (!SITE.auto || !state.fundMap) return;
     let n = 0;
     state.expense.forEach((e) => {
-      if (!/^수익자부담:/.test(e.fund || '') || (state.feePick && state.feePick[fundKey(e.s, e.item)])) return;
+      if (!/^수익자부담:|^목적사업비$/.test(e.fund || '') || (state.feePick && state.feePick[fundKey(e.s, e.item)])) return;
       const f = settleFundOf(e); if (f !== e.fund) { e.fund = f; n++; }
     });
     Object.keys(state.fundMap).forEach((k) => { const x = state.fundMap[k]; if (x && x.settle) x.fee = settleFundOf({ s: k.split('|')[0], item: k.split('|').slice(1).join('|') }) === '목적사업비' ? 0 : 1; });
