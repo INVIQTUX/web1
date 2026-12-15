@@ -1098,8 +1098,11 @@
     if (!keep) await loadPrevFile(file);
     await loadFundFile(file);
     try { const list = PB.parsePaid(XLSX, XLSX.read(await file.arrayBuffer(), { type: 'array' }), PC.isPaySub); if (list && list.length) { state.pay = { items: list, opt: (state.pay && state.pay.opt) || {}, n: {}, at: new Date().toISOString() }; save(); } } catch (er) { /* 지급액 칸이 없으면 그냥 넘어가요 */ }
+    if (noDeptCard()) { toast('이 파일에는 부서 칸이 없어요. [현액일괄조회] 작은 창에서 조회구분을 부서별로 고르고 담당자에 체크해 다시 받아 올려 주세요.'); return; }
     toast('사업관리카드를 읽었어요. 작년 예산' + (keep ? '(산출식이 있는 예산내역은 그대로 둠)' : '') + ' · 재원 구분' + (state.pay ? ' · 인건비 지급액' : '') + '을 채웠어요.');
   }
+  /** 작년 예산 줄이 있는데 부서가 모두 비었으면(현액일괄조회에서 '부서별'을 안 고른 파일) 요구서에 넣을 수 없어요 */
+  const noDeptCard = () => state.expense.length > 0 && state.expense.filter((e) => e.src === 'prev').length > 0 && state.expense.every((e) => e.src !== 'prev' || !String(e.dept || '').trim());
   let popSlot = null; let popFile = null;
   function openHubPop(id) {
     const h = HUB_HOW[id]; if (!h) return; popSlot = id; popFile = null;
@@ -1144,8 +1147,9 @@
     const ok = (t) => '<span class="hub-ok">' + ICON.check + '올림</span>' + (t ? ' · ' + t : '');
     const slots = [];
     const seeded = state.expense.some((e) => e.src === 'prev');
-    slots.push({ id: 'prev', n: 1, yr: state.year - 1, title: HUB_HOW.prev.title.slice(2), need: '필수', state: pb ? 'done' : 'todo', status: pb ? ok(pb.items.length + '줄') : '',
-      acts: up('prev', pb ? '다시 올리기' : '파일 올리기', !pb) + (pb && !seeded ? '<button class="btn small primary" data-prev="make">요구서에 넣기</button>' : '') });
+    const nd = pb && noDeptCard();
+    slots.push({ id: 'prev', n: 1, yr: state.year - 1, title: HUB_HOW.prev.title.slice(2), need: '필수', state: pb && !nd ? 'done' : 'todo', status: pb && !nd ? ok(pb.items.length + '줄') : '',
+      acts: up('prev', pb ? '다시 올리기' : '파일 올리기', !pb || nd) + (nd ? '<span class="bad-text small">부서 칸이 없는 파일이에요. [현액일괄조회]에서 조회구분 <b>부서별</b>, <b>담당자</b> 체크로 다시 받아 주세요</span>' : pb && !seeded ? '<button class="btn small primary" data-prev="make">요구서에 넣기</button>' : '') });
     const hc = hubInfo.cat; const hh = hubInfo.heads || state.depts; const catOk = !!(hc && hc.s);
     slots.push({ id: 'cat', n: 2, yr: state.year, title: HUB_HOW.cat.title.slice(2), need: '권장', state: catOk ? 'done' : 'todo', status: catOk ? ok('세부항목 ' + hc.i + '개') : '',
       acts: up('cat', catOk ? '다시 올리기' : '파일 올리기', !catOk) });
