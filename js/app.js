@@ -1006,7 +1006,7 @@
         if (hi) {
           sc.ref2027 = { basicSubtotal: b.basicSubtotal, allocTotal: b.allocTotal, gross: b.gross, safety: b.safety, transfer: b.transfer, marDec: b.marDec, janFeb: b.janFeb, parts: b.parts };
           window.SCHOOL_DEFAULT.ref2027 = sc.ref2027;
-          if (SITE.auto && (!state.revenue.length || state.revenue.some((x) => x.src === 'basicop'))) { reflectBasicOp(); state.revSeedAuto = 1; } // 세입 교특전입금 줄도 바로(두 번 일 금지)
+          if (SITE.auto) { reflectBasicOp(); state.revSeedAuto = 1; } // 세입 교특전입금 줄도 바로(두 번 일 금지)
         }
         state.statFiles.basic = new Date().toISOString(); save(); renderPrevCard(); renderHeader(); if (!quiet) toast('학교기본운영비 현황을 넣었어요.');
       };
@@ -1513,8 +1513,8 @@
     const tt = $('#rev-total'); if (tt) tt.textContent = fmt(sum(state.revenue.filter((r) => revTabOf(r) === revTab), revAmount));
   }
   function renderRevenue() {
-    // 세입이 비어 있으면 기본운영비 계산값으로 먼저 채워 둬요(단추 누를 일 없게). 지운 뒤에는 다시 안 넣어요
-    if (SITE.auto && !state.revenue.length && !state.revSeedAuto && boResult().transfer > 0) { state.revSeedAuto = 1; reflectBasicOp(); }
+    // 운영비재정결함보조금(기본운영비) 줄이 없으면 계산값으로 한 번 넣어요(어느 학교든, 인건비 줄이 먼저 있어도). 사람이 지운 뒤에는 다시 안 넣어요
+    if (!state.revSeedAuto && !state.revenue.some((x) => x.src === 'basicop') && boResult().transfer > 0) { state.revSeedAuto = 1; reflectBasicOp(); }
     renderBasicOp();
     const bo = boResult(); const synced = state.revenue.some((r) => r.src === 'basicop');
     $('#bo-fold-sum').innerHTML = '전출액 <b>' + fmt(bo.transfer) + '</b>원 · ' + (synced ? '세입에 반영됨' : '<span class="bad-text">아직 세입에 없음</span>');

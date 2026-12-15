@@ -511,11 +511,12 @@
     const ids = bx.rows.map((q) => q.id); const rows = st.rows.filter((q) => ids.includes(q.id) && !q.deleted && q.dept === from); if (!rows.length) return;
     const linked = []; rows.forEach((q) => rowAllocs(q).forEach((a) => { if (!linked.includes(a)) linked.push(a); }));
     const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop send-pop';
-    pop.innerHTML = '<p>' + esc(bx.name || '이 세부사업') + ' ' + rows.length + '줄을 통째로 어느 부서로 보낼까요?</p>' +
+    pop.innerHTML = popX + '<p>' + esc(bx.name || '이 세부사업') + ' ' + rows.length + '줄을 통째로 어느 부서로 보낼까요?</p>' +
       (linked.length ? '<h6>' + esc(AN0()) + ' 연결 ' + linked.length + '개도 같이 따라가요</h6>' : '') +
       expDepts().filter((d) => d.id !== from).map((d) => '<button data-to="' + esc(d.id) + '">' + esc(d.name) + (statusOf(d.id) === 'confirmed' ? ' (확정됨)' : '') + '</button>').join('');
     pop.style.maxHeight = '440px'; document.body.appendChild(pop);
     const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+    setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
     pop.onclick = async (e) => {
       const x = e.target.closest('button[data-to]'); if (!x) return; const to = x.dataset.to; closeCatPop();
       const base = Math.max(0, ...deptRows(to).map((q) => q.order || 0));
@@ -530,6 +531,10 @@
     setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
   }
   function catOut(e) { if (!e.target.closest || !e.target.closest('#cat-pop')) closeCatPop(); }
+  // 작은 창은 모두 Esc·바깥 누르기·× 로 닫혀요
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#cat-pop')) closeCatPop(); });
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#cat-pop [data-pop-x]')) closeCatPop(); }, true);
+  const popX = '<button class="icon pop-x" data-pop-x title="닫기 (Esc)">×</button>';
   function closeCatPop() { const p = $('#cat-pop'); if (p) p.remove(); document.removeEventListener('mousedown', catOut, true); }
   // 학교 규칙(사용자 12-14): 산출내역에 강사비 → 운영수당, 비품구입비 → 비품구입비, 협의회 + 통합교부 → 목적사업업무추진비. 무조건 이 비목
   const costRule = (r) => { const b = String((r && r.basis) || ''); if (/강사(비|료|수당)/.test(b)) return '운영수당'; if (/비품\s*구입/.test(b)) return '비품구입비'; if (/협의회/.test(b) && rowAllocs(r).length) return '목적사업업무추진비'; return ''; };
@@ -2451,7 +2456,7 @@
     const ds = depts().filter((d) => d.id !== REV && !isBuilt(d)); const out = []; const used = new Set();
     ds.forEach((a, i) => ds.slice(i + 1).forEach((b) => {
       if (used.has(a.id) || used.has(b.id)) return;
-      const how = C.likeDept(a.name, b.name); if (!how) return;
+      const how = C.likeDept(a.name, b.name); if (how !== 'same') return; // 글자만 겹치는 것(국어↔외국어)은 짝으로 안 봐요
       const na = deptRows(a.id).length; const nb = deptRows(b.id).length; if (na && nb) return;
       const keep = na || (!nb && a.head) ? a : b; const drop = keep === a ? b : a;
       used.add(a.id); used.add(b.id); out.push({ keep, drop, how });
@@ -2462,11 +2467,12 @@
   function openTwins(btn) {
     closeCatPop(); const all = deptTwins(); if (!all.length) return;
     const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop send-pop twin-pop';
-    pop.innerHTML = '<p>같은 부서로 보이는 짝이에요. 합칠 것만 체크하세요. 왼쪽 이름이 남고 오른쪽은 지워져요(오른쪽은 요구 줄이 없어요).</p>' +
+    pop.innerHTML = popX + '<p>같은 부서로 보이는 짝이에요. 합칠 것만 체크하세요. 왼쪽 이름이 남고 오른쪽은 지워져요(오른쪽은 요구 줄이 없어요).</p>' +
       all.map((t, i) => '<label class="twin-it"><input type="checkbox" data-tw="' + i + '"' + (t.how === 'same' ? ' checked' : '') + '><span>' + esc(t.keep.name) + ' ← ' + esc(t.drop.name) + (t.drop.head && !t.keep.head ? ' <small>(부서장 ' + esc(t.drop.head) + ')</small>' : '') + (t.how === 'maybe' ? ' <small class="warn">이름만 비슷</small>' : '') + '</span></label>').join('') +
       '<div class="actions"><button class="btn small primary" data-tw-go>고른 짝 합치기</button></div>';
     document.body.appendChild(pop);
     const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+    setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
     pop.onclick = (e) => {
       if (!e.target.closest('[data-tw-go]')) return;
       const pick = [...pop.querySelectorAll('[data-tw]:checked')].map((x) => all[+x.dataset.tw]); closeCatPop();
@@ -2491,10 +2497,11 @@
   function openMoveDel(btn, id) {
     closeCatPop(); const rows = deptRows(id); const name = deptName(id);
     const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop send-pop';
-    pop.innerHTML = '<p>' + esc(name) + '에 요구 줄 ' + rows.length + '개가 있어요. 어느 부서로 옮기고 지울까요?</p>' +
-      expDepts().filter((d) => d.id !== id).map((d) => '<button data-to="' + esc(d.id) + '">' + esc(d.name) + (C.likeDept(d.name, name) ? ' <small>이름 비슷</small>' : '') + '</button>').join('');
+    pop.innerHTML = popX + '<p>' + esc(name) + '에 요구 줄 ' + rows.length + '개가 있어요. 어느 부서로 옮기고 지울까요?</p>' +
+      expDepts().filter((d) => d.id !== id).map((d) => '<button data-to="' + esc(d.id) + '">' + esc(d.name) + (C.likeDept(d.name, name) === 'same' ? ' <small>같은 부서?</small>' : '') + '</button>').join('');
     pop.style.maxHeight = '440px'; document.body.appendChild(pop);
     const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+    setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
     pop.onclick = async (e) => {
       const x = e.target.closest('button[data-to]'); if (!x) return; const to = x.dataset.to; closeCatPop();
       if (!confirm(name + ' 줄 ' + rows.length + '개를 ' + deptName(to) + '(으)로 옮기고 ' + name + ' 부서를 지울까요?')) return;
@@ -2533,7 +2540,7 @@
     const items = (dutyCand && dutyCand.items) || [];
     src.forEach((x) => {
       const name = C.cleanDept(x.name); if (!name) return;
-      const hit = ds.find((d) => C.key(d.name) === C.key(name)) || ds.find((d) => d.id !== REV && C.likeDept(d.name, name) === 'same') || ds.find((d) => d.id !== REV && !isBuilt(d) && C.likeDept(d.name, name) === 'maybe');
+      const hit = ds.find((d) => C.key(d.name) === C.key(name)) || ds.find((d) => d.id !== REV && C.likeDept(d.name, name) === 'same');
       const notes = [];
       if (name !== x.name) notes.push(/\s/.test(x.name) && name === x.name.replace(/\s+/g, '') ? '띄어쓰기 뺌' : '특수문자 뺌');
       if (hit && hit.name !== name && C.likeDept(hit.name, name) === 'maybe') notes.push('이름 비슷 · 확인');

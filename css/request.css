@@ -1340,3 +1340,8 @@ tr.pg-sub td { font-size: 12px; color: var(--muted, #6e6e73); padding-top: 3px; 
 .twin-pop .twin-it small { color: var(--text-3); }
 .twin-pop .twin-it small.warn { color: var(--orange); }
 .twin-pop .actions { display: flex; justify-content: flex-end; padding: 6px 4px 2px; }
+
+/* 작은 창 닫기 × */
+.cat-pop .pop-x { position: absolute; top: 6px; right: 6px; border: 0; background: transparent; color: var(--text-3); font-size: 16px; cursor: pointer; width: 24px; height: 24px; border-radius: 6px; }
+.cat-pop .pop-x:hover { background: var(--fill); color: var(--text); }
+.cat-pop:has(.pop-x) > p:first-of-type { padding-right: 26px; }
