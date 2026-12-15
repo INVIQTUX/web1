@@ -1540,7 +1540,7 @@
     const dlg = document.createElement('dialog'); dlg.className = 'fee-line-dlg';
     dlg.innerHTML = '<form method="dialog"><h3>세출 줄을 수익자부담으로</h3><p class="muted small">목적사업비(추경 예정)로 빠진 줄 가운데 학부모가 내는 돈인 줄을 골라요. 세입에 그 합계로 자동 줄이 생겨요.</p>' +
       '<label class="small">세입 과목 <select data-fl-code>' + opts.map((x) => '<option value="' + x.code + '"' + (x.code === 'B120201' ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
-      '<div class="fl-list">' + (cand.length ? cand.map((e) => '<label class="fl-it"><input type="checkbox" data-fl="' + esc(lineKey(e)) + '"' + (lineFund(e) ? ' checked' : '') + '><span>' + esc([e.dept, e.s, e.item].filter(Boolean).join(' › ')) + ' · <b>' + esc(e.basis || '') + '</b></span><span class="num">' + fmt(expReq(e)) + '</span>' + (lineFund(e) ? '<small class="muted">' + esc(lineFund(e).replace(/^수익자부담:/, '')) + '</small>' : '') + '</label>').join('') : '<p class="muted">목적사업비 줄이 없어요.</p>') + '</div>' +
+      '<div class="fl-list">' + (cand.length ? cand.map((e) => '<label class="fl-it"><input type="checkbox" data-fl="' + esc(lineKey(e)) + '"' + (lineFund(e) ? ' checked' : '') + '><span>' + esc([e.dept, e.s, e.item].filter(Boolean).join(' › ')) + ' · <b>' + esc(e.basis || '') + '</b></span><span class="num">' + fmt(expReqRaw(e)) + '</span>' + (lineFund(e) ? '<small class="muted">' + esc(lineFund(e).replace(/^수익자부담:/, '')) + '</small>' : '') + '</label>').join('') : '<p class="muted">목적사업비 줄이 없어요.</p>') + '</div>' +
       '<div class="actions"><button class="btn primary" value="ok">적용</button><button class="btn ghost" value="">닫기</button></div></form>';
     document.body.appendChild(dlg); dlg.showModal();
     dlg.addEventListener('close', () => {
