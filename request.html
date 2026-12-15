@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <script>/* 글자 크기: 기본은 보통(1배). 행정실 도구 › 글자 크기에서 원할 때만 키워요(2026-12-11 사용자: 자동 확대는 너무 큼) */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'1',z=+v||1;document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
 <link rel="stylesheet" href="css/style.css?v=57">
-<link rel="stylesheet" href="css/request.css?v=185">
+<link rel="stylesheet" href="css/request.css?v=186">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -71,12 +71,13 @@
         <button class="btn" id="dv-rev-up" style="display:none" title="에듀파인 세입예산관리에서 탭마다 [파일]로 내려받은 엑셀을 올리면 줄이 작년 값으로 채워져요 (여러 개 한꺼번에 가능)">에듀파인 목록 올리기</button><input type="file" id="dv-rev-file" accept=".xlsx,.xls" multiple hidden>
         <button class="btn" id="dv-edu" style="display:none" title="에듀파인 세입예산관리 화면의 줄 순서대로 산출식을 복사해요">에듀파인에 옮기기</button>
         <button class="btn" id="dv-print">인쇄</button>
-        <button class="btn primary" id="dv-submit">제출하기</button>
+        <button class="btn done-all" id="dv-done-all" hidden>✓ 내 줄 모두 완료</button>
+        <button class="btn primary" id="dv-submit">부서 확정</button>
         <button class="btn" id="dv-close" title="부서 현황으로 돌아가요 (Esc)">닫기 ×</button>
       </div>
     </div>
     <div class="gyo-bar" id="dv-gyo" hidden></div>
-    <div class="rq-guide" id="dv-guide"><span><b>①</b> <em>+ 세부사업 추가</em>로 박스를 만들고, 그 안에서 <em>+ 세부항목 추가</em></span><span><b>②</b> 무엇에 쓸지 적고 <em>단가·수량·횟수</em>만 넣어요. 금액은 저절로 계산돼요</span><span><b>③</b> 다 쓰면 <em>제출하기</em>를 눌러요</span></div>
+    <div class="rq-guide" id="dv-guide"><span><b>①</b> <em>+ 세부사업 추가</em>로 박스를 만들고, 그 안에서 <em>+ 세부항목 추가</em></span><span><b>②</b> 무엇에 쓸지 적고 <em>단가·수량·횟수</em>만 넣어요. 금액은 저절로 계산돼요</span><span><b>③</b> 다 쓴 줄은 <em>완료</em>(내 줄 모두 완료), 부서장은 <em>부서 확정</em></span></div>
     <div class="rq-note" id="dv-note" hidden></div>
     <div class="rq-body">
       <aside class="rq-subs card" id="dv-subs"></aside>
@@ -222,15 +223,15 @@
 <script src="data/school-honam.js?v=16"></script>
 <script src="js/school-profile.js?v=1"></script>
 <script src="data/firebase-config.js?v=3"></script>
-<script src="js/req/core.js?v=19"></script>
+<script src="js/req/core.js?v=20"></script>
 <script src="js/req/stdformula.js?v=1"></script>
 <script src="js/req/store.js?v=8"></script>
 <script src="js/req/snaps.js?v=1"></script>
-<script src="js/version.js?v=185"></script>
+<script src="js/version.js?v=186"></script>
 <script src="js/combo.js?v=4"></script>
 <script src="data/check-rules.js?v=5"></script>
 <script src="js/won.js?v=1"></script>
 <script src="js/adjeq.js?v=2"></script>
-<script src="js/req/app.js?v=185"></script>
+<script src="js/req/app.js?v=186"></script>
 </body>
 </html>
