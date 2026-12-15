@@ -127,8 +127,10 @@
       if (open && !box.classList.contains('full')) box.style.minHeight = box.offsetHeight + 'px';
       box.classList.toggle('full', open);
       if (!open) { box.style.minHeight = ''; fit(); }
-      document.body.classList.toggle('rq-blur', open);
-      document.body.classList.toggle('modal-open', open);
+      // 요구서 화면이 보일 때만 바깥을 흐리게 해요(다른 탭으로 옮겨 가면 풀고, 돌아오면 다시)
+      window.__rqModal = open; const onReq = !!document.querySelector('#tab-requests.active');
+      document.body.classList.toggle('rq-blur', open && onReq);
+      document.body.classList.toggle('modal-open', open && onReq);
     }
     if (e.data.rq === 'unread') {
       const t = document.querySelector('#tabs [data-tab="requests"]'); if (!t) return;
