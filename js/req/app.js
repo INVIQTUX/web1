@@ -2394,8 +2394,15 @@
         '<td class="c"><input type="checkbox" data-k="mid"' + (p.mid ? ' checked' : '') + '></td>' +
         '<td class="c"><input type="checkbox" data-k="boss"' + (p.boss || p.admin ? ' checked' : '') + (p.admin ? ' disabled title="관리자는 늘 돼요"' : '') + '></td>' +
         '<td class="c"><input type="checkbox" data-k="admin"' + (p.admin ? ' checked' : '') + (p.email === st.user.email ? ' disabled' : '') + '></td><td>' + (p.email === st.user.email ? '' : '<button class="icon" data-act="del" title="명단에서 빼기">×</button>') + '</td></tr>').join('') + '</tbody>';
+    const R0 = roster();
+    if (R0.length) $('#ad-allow tbody').insertAdjacentHTML('beforeend', R0.map((p, i) => '<tr class="pend" data-pend="' + i + '"><td>' + esc(p.name) + '</td><td><input data-k="pemail" placeholder="이메일 적으면 로그인 돼요"></td>' +
+      ds.map((d) => '<td class="c"><input type="checkbox" data-pdept="' + d.id + '"' + ((p.depts || []).includes(d.id) ? ' checked' : '') + '></td>').join('') + '<td></td><td></td><td></td><td><button class="icon" data-act="pdel" title="명단에서 빼기">×</button></td></tr>').join(''));
+    $('#ad-count').textContent = L.length + '명' + (R0.length ? ' · 이메일 기다림 ' + R0.length + '명' : '');
     renderConn();
   }
+  /** 이메일 없이 이름·부서만 먼저 넣어 둔 사람(이메일을 적으면 로그인 명단으로 옮겨요). 파이어베이스 설정 문서에만 있어요 */
+  const roster = () => (st.config && Array.isArray(st.config.roster) ? st.config.roster : []);
+  const saveRoster = (list) => store.saveConfig(st.year, { roster: list });
   // 부서와 부서장: 직접 적기(이름은 한글·영문·숫자만), 행정실·행정실(인건비)는 기본 부서로 맨 아래 고정
   const BUILT = C.BUILTIN_DEPTS;
   const isBuilt = (d) => BUILT.includes(d.name);
@@ -2416,7 +2423,7 @@
     // 부서장 고르기 목록: 그 부서의 사업관리카드 담당자 → 작년 부서장 → 로그인 명단(직접 적어도 돼요)
     const ex = ((adminState() || {}).expense) || []; const names = {};
     ex.forEach((e) => { const o = String(e.owner || '').replace(/\s+/g, ''); if (!o || !e.dept) return; const k = C.key(e.dept); (names[k] = names[k] || {})[o] = (names[k][o] || 0) + 1; });
-    const people = st.allowList.map((p) => String(p.name || '').replace(/\s+/g, '')).filter(Boolean);
+    const people = st.allowList.map((p) => String(p.name || '').replace(/\s+/g, '')).concat(roster().map((p) => p.name)).filter(Boolean);
     const lastHead = (d) => (prevHeads && prevHeads[C.key(d.name)]) || '';
     const opts = (d) => { const own = Object.entries(names[C.key(d.name)] || {}).sort((a, b) => b[1] - a[1]).map((x) => x[0]); const lh = lastHead(d); return [...new Set((lh ? [lh] : []).concat(own, people))]; };
     const headIn = (d) => '<input data-k="head" list="ad-h-' + esc(d.id) + '" value="' + esc(d.head || '') + '" placeholder="' + (d.id === REV ? '세입 담당' : lastHead(d) ? '작년: ' + esc(lastHead(d)) : '부서장 고르기') + '"' + (d.id === REV || (d.head || '').trim() ? '' : ' class="need"') + '>' +
@@ -3133,6 +3140,17 @@
     $('#ad-duty').onchange = (e) => { if (e.target.files[0]) importDuty(e.target.files[0]); e.target.value = ''; };
     const allowOf = (email) => { const p = st.allowList.find((x) => x.email === email) || {}; return Object.assign({ name: p.name || '', depts: (p.depts || []).slice(), admin: !!p.admin }, p.mid ? { mid: true } : {}, p.boss ? { boss: true } : {}); };
     $('#ad-allow').addEventListener('change', (e) => {
+      const pt = e.target.closest('tr[data-pend]');
+      if (pt) {
+        const list = roster().map((x) => Object.assign({}, x, { depts: (x.depts || []).slice() })); const p = list[+pt.dataset.pend]; if (!p) return;
+        if (e.target.dataset.pdept) { const id = e.target.dataset.pdept; p.depts = e.target.checked ? [...new Set(p.depts.concat(id))] : p.depts.filter((x) => x !== id); saveRoster(list).catch(fail); return; }
+        if (e.target.dataset.k === 'pemail') {
+          const em = e.target.value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { toast('이메일 모양이 아니에요.'); return; }
+          const cur = allowOf(em);
+          store.setAllow(em, Object.assign(cur, { name: cur.name || p.name, depts: [...new Set((cur.depts || []).concat(p.depts))] })).then(() => saveRoster(list.filter((x) => x !== p))).then(() => toast(p.name + ' 선생님을 로그인 명단에 넣었어요.'), fail);
+        }
+        return;
+      }
       const tr = e.target.closest('tr[data-e]'); if (!tr) return; const em = tr.dataset.e; const v = allowOf(em);
       if (e.target.dataset.dept) { const id = e.target.dataset.dept; v.depts = e.target.checked ? [...new Set(v.depts.concat(id))] : v.depts.filter((x) => x !== id); }
       else if (e.target.dataset.k === 'admin') v.admin = e.target.checked;
@@ -3142,6 +3160,7 @@
       store.setAllow(em, v).then(() => saving(false), fail);
     });
     $('#ad-allow').addEventListener('click', (e) => {
+      if (e.target.dataset.act === 'pdel') { const i = +e.target.closest('tr').dataset.pend; const p = roster()[i]; saveRoster(roster().filter((x, j) => j !== i)).then(() => toast(p.name + ' 을(를) 뺐어요.'), fail); return; }
       if (e.target.dataset.act !== 'del') return; const em = e.target.closest('tr').dataset.e; const v = allowOf(em);
       store.removeAllow(em).then(() => toast(em + ' 을(를) 명단에서 뺐어요.', { label: '되돌리기', fn: () => store.setAllow(em, v) }), fail);
     });
@@ -3162,7 +3181,16 @@
       const idOf = (n) => (depts().find((d) => d.name === n) || {}).id;
       try {
         for (const p of r.rows) { const cur = allowOf(p.email); await store.setAllow(p.email, { name: p.name || cur.name, depts: [...new Set(cur.depts.concat(p.depts.map(idOf).filter(Boolean)))], admin: cur.admin || p.admin }); }
-        $('#ad-paste-msg').textContent = r.rows.length + '명 넣음' + (r.bad.length ? ' · 이메일을 못 찾은 줄: ' + r.bad.join(', ') : '');
+        // 이메일 없는 줄: 이름·부서만 먼저(이미 명단에 같은 이름이 있으면 부서만 더해요)
+        let nn = 0; const list = roster().map((x) => Object.assign({}, x, { depts: (x.depts || []).slice() }));
+        for (const p of r.names || []) {
+          const ids = p.depts.map(idOf).filter(Boolean);
+          const known = st.allowList.find((x) => String(x.name || '').replace(/\s+/g, '') === p.name);
+          if (known) { const nd = [...new Set((known.depts || []).concat(ids))]; if (nd.length !== (known.depts || []).length) await store.setAllow(known.email, Object.assign(allowOf(known.email), { depts: nd })); continue; }
+          const was = list.find((x) => x.name === p.name); if (was) was.depts = [...new Set(was.depts.concat(ids))]; else { list.push({ name: p.name, depts: ids }); nn++; }
+        }
+        if ((r.names || []).length) await saveRoster(list);
+        $('#ad-paste-msg').textContent = r.rows.length + '명 넣음' + (nn ? ' · 이메일 없이 ' + nn + '명(표 아래에서 이메일 적기)' : '') + (r.bad.length ? ' · 못 읽은 줄: ' + r.bad.join(', ') : '');
         if (!r.bad.length) { $('#ad-paste-text').value = ''; }
       } catch (e) { fail(e); }
     };

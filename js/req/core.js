@@ -281,7 +281,7 @@
   function parseRoster(text, deptNames) {
     const dn = (deptNames || []).map((d) => ({ d, k: key(d) }));
     const findDept = (t) => { const k = key(t); if (!k) return null; const hit = dn.find((x) => x.k === k) || dn.find((x) => x.k.startsWith(k) || k.startsWith(x.k)); return hit ? hit.d : null; };
-    const out = []; const bad = [];
+    const out = []; const bad = []; const names = [];
     String(text || '').split(/\r?\n/).forEach((line, i) => {
       if (!line.trim()) return;
       const cells = line.split(/\t|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((c) => c.replace(/^"|"$/g, '').trim());
@@ -291,10 +291,11 @@
       const depts = [];
       cells.forEach((c) => c.split(/[;/·]/).forEach((p) => { const d = findDept(p); if (d && !depts.includes(d)) depts.push(d); }));
       const admin = cells.some((c) => /^(o|O|관리자|예|y|Y)$/.test(c));
+      if (!email && name && /^[가-힣A-Za-z\s]{2,20}$/.test(name)) { const nm = name.replace(/\s+/g, ''); const was = names.find((x) => x.name === nm); if (was) depts.forEach((d) => { if (!was.depts.includes(d)) was.depts.push(d); }); else names.push({ name: nm, depts }); return; } // 이메일 없이 이름만: 나중에 이메일 적기
       if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { bad.push(i + 1); return; }
       out.push({ email, name, depts, admin });
     });
-    return { rows: out, bad };
+    return { rows: out, bad, names };
   }
 
   /* ---------- 세입: 에듀파인 세입예산관리 화면의 탭과 산출식 ---------- */

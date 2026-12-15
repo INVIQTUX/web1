@@ -23,7 +23,7 @@ assert.strictEqual(sc('실험 재료 구입', '교과활동지원').cost, '교�
 assert.ok(sc('노트북 구입').check);
 const roster = C.parseRoster('이름,이메일,부서,관리자\n가,a@x.kr,1학년,O\n나\tb@x.kr\t교무기획부/행정실\n주소없는사람', ['교무기획부', '1학년부', '행정실']);
 assert.deepStrictEqual(roster.rows.map((r) => [r.email, r.depts.join('+'), r.admin]), [['a@x.kr', '1학년부', true], ['b@x.kr', '교무기획부+행정실', false]]);
-assert.deepStrictEqual(roster.bad, [4]);
+assert.deepStrictEqual(roster.bad, []); assert.deepStrictEqual(roster.names, [{ name: '주소없는사람', depts: [] }]); // 이메일 없는 줄은 이름만 먼저
 const duty = C.parseDuty([['부서', '담당', '담당자', '업무내용'], ['➊교무기획부', '부장', '가 나', '…'], ['수업', '다라', '…'], ['❼1학년', '1(부장)', '마바', '…'], ['2', '사아', '…'], ['담임공통 업무', '…']]);
 assert.deepStrictEqual(duty.map((d) => [d.name, d.head, d.people.length]), [['교무기획부', '가나', 2], ['1학년부', '마바', 2]]);
 assert.ok(/owner@x\.kr/.test(C.rules('Owner@X.kr')));
