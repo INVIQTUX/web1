@@ -997,6 +997,7 @@
       Object.assign(sc, { classes: b.classes, students: b.students, area: b.area, basicManual: b.basicSubtotal, safety: b.safety, wage: b.parts.wage, utility: b.parts.utility });
       sc.ref2027 = { basicSubtotal: b.basicSubtotal, allocTotal: b.allocTotal, gross: b.gross, safety: b.safety, transfer: b.transfer, marDec: b.marDec, janFeb: b.janFeb, parts: b.parts };
       window.SCHOOL_DEFAULT.ref2027 = sc.ref2027;
+      if (!state.revenue.length || state.revenue.some((x) => x.src === 'basicop')) { reflectBasicOp(); state.revSeedAuto = 1; } // 세입 교특전입금 줄도 바로(두 번 일 금지)
       save(); return '학교기본운영비 소계 ' + fmt(b.basicSubtotal) + '원 · ' + b.classes + '학급 ' + b.students + '명을 넣었어요';
     }
     if (kind === 'alloc') {
@@ -1468,6 +1469,8 @@
     const tt = $('#rev-total'); if (tt) tt.textContent = fmt(sum(state.revenue.filter((r) => revTabOf(r) === revTab), revAmount));
   }
   function renderRevenue() {
+    // 세입이 비어 있으면 기본운영비 계산값으로 먼저 채워 둬요(단추 누를 일 없게). 지운 뒤에는 다시 안 넣어요
+    if (!state.revenue.length && !state.revSeedAuto && boResult().transfer > 0) { state.revSeedAuto = 1; reflectBasicOp(); }
     renderBasicOp();
     const bo = boResult(); const synced = state.revenue.some((r) => r.src === 'basicop');
     $('#bo-fold-sum').innerHTML = '전출액 <b>' + fmt(bo.transfer) + '</b>원 · ' + (synced ? '세입에 반영됨' : '<span class="bad-text">아직 세입에 없음</span>');
@@ -2646,7 +2649,17 @@
       if (ids.length) openRows({ ids, label: n }); else { openRows({ view: 'all' }); toast('"' + n + '"은(는) 아직 연결된 줄이 없어요. 전체 화면 아래 통합교부사업 표에서 부서 줄에 연결해 주세요.'); }
     });
     $('#btn-print').onclick = () => { showTab('review'); setTimeout(() => window.print(), 100); };
-    $('#btn-reset').onclick = () => { if (confirm('이 브라우저의 작업을 지우고 처음부터 시작할까요?')) { state = defaultState(); save(); renderAll(); toast('초기화했어요.'); } };
+    $('#btn-reset').onclick = () => {
+      const t = prompt('사전 작업에 올린 자료, 부서·부서장, 예산요구서 줄, 통합교부 연결을 모두 지우고 처음부터 시작해요.\n선생님 로그인 명단은 그대로 둬요. 지우기 직전 상태는 복원점으로 남겨요.\n\n계속하려면 지우기 라고 적어 주세요.');
+      if ((t || '').trim() !== '지우기') { if (t != null) toast('지우지 않았어요.'); return; }
+      const local = () => { state = defaultState(); Object.keys(localStorage).filter((k) => /^honamgo-(alloc-auto|autoseed)-/.test(k)).forEach((k) => localStorage.removeItem(k)); save(); renderAll(); };
+      const fr = document.getElementById('req-frame');
+      if (!fr || !window.ReqEmbed) { local(); toast('처음부터 다시 시작해요.'); return; }
+      toast('지우는 중이에요…');
+      const done = (e) => { if (e.origin !== location.origin || !e.data || e.data.rq !== 'wiped') return; window.removeEventListener('message', done); local(); toast(e.data.ok ? '모두 지웠어요(요구서 ' + e.data.n + '줄). 사전 작업에서 파일을 다시 올려 주세요.' : '이 브라우저 자료만 지웠어요. 요구서 자료는 관리자 로그인 뒤 다시 눌러 주세요.'); };
+      window.addEventListener('message', done);
+      revSend({ rq: 'wipe-year' });
+    };
     $('#doc-close').onclick = closeDoc; $('#doc-hwpx').onclick = downloadHwpx; $('#doc-print').onclick = printDoc;
     $('#doc-modal').addEventListener('click', (e) => { if (e.target.id === 'doc-modal') closeDoc(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#doc-modal').hidden) closeDoc(); });

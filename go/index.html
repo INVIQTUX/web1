@@ -12,7 +12,7 @@
 <script src="data/firebase-config.js?v=3"></script>
 <script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honamgo-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
 <script>/* 글자 크기: 기본은 보통(1배). 행정실 도구 › 글자 크기에서 원할 때만 키워요(2026-12-11 사용자: 자동 확대는 너무 큼) */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'1',z=+v||1;document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
-<link rel="stylesheet" href="css/style.css?v=193">
+<link rel="stylesheet" href="css/style.css?v=196">
 </head>
 <body>
 <div class="app">
@@ -216,7 +216,7 @@
     <div class="stack">
       <div class="card"><h3>적용 지침</h3><div id="guide-info"></div></div>
       <div class="card"><h3>다음 학년도로 넘기기</h3><p class="hint small">확정 조정액을 '전년도 예산액'으로 옮기고 새 학년도 작업을 시작합니다. 지금 작업은 먼저 파일로 저장돼요.</p><button class="btn" id="btn-rollover">다음 학년도 시작</button></div>
-      <div class="card danger-zone"><h3>초기화</h3><p class="hint small">이 브라우저에 저장된 작업을 지우고 호남고 기본값으로 다시 시작합니다.</p><button class="btn danger" id="btn-reset">처음부터 다시</button></div>
+      <div class="card danger-zone"><h3>처음부터 다시</h3><p class="hint small">사전 작업에 올린 자료, 부서·부서장, 예산요구서 줄, 통합교부 연결을 모두 지우고 호남고 기본값으로 다시 시작해요. 선생님 로그인 명단은 그대로 둬요.</p><button class="btn danger" id="btn-reset">모두 지우고 처음부터</button></div>
     </div>
   </div>
 </section>
@@ -300,11 +300,11 @@
 <script src="js/fixedcost.js?v=2"></script>
 <script src="js/reqform.js?v=19"></script>
 <script src="data/check-rules.js?v=5"></script>
-<script src="js/version.js?v=193"></script>
+<script src="js/version.js?v=196"></script>
 <script src="js/combo.js?v=4"></script>
 <script src="js/won.js?v=1"></script>
 <script src="js/adjeq.js?v=2"></script>
-<script src="js/app.js?v=193"></script>
+<script src="js/app.js?v=196"></script>
 <script src="js/req/store.js?v=8"></script>
 <script src="js/gate.js?v=10"></script>
 </body>

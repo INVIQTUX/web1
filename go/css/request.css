@@ -322,6 +322,7 @@ body.rq-sheet .rq-body, body.rq-sheet .rq-body.chat-open { grid-template-columns
 .rq-grid th.c-q { padding-left: 14px; }
 .rq-grid { min-width: 1100px; }
 .tag.need { background: var(--red-soft); color: var(--red); }
+.tag.auto { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
 #av-table .badge { font-style: normal; font-size: 11px; font-weight: 700; background: var(--red); color: #fff; border-radius: 999px; padding: 1px 7px; margin-left: 4px; }
 
 /* ---------- 대화방 안내, 떠 있는 창 옮기기·크기 조절 ---------- */
@@ -1297,4 +1298,13 @@ tr.pg-sub td { font-size: 12px; color: var(--muted, #6e6e73); padding-top: 3px; 
 .done-chk { width: 22px; height: 22px; padding: 0; border-radius: 50%; font-size: 12px; line-height: 20px; text-align: center; color: transparent; }
 .done-chk:not(:disabled):hover { color: #34c759; border-color: #34c759; }
 .done-chk.on { color: #fff; }
-:root { --grp: rgba(14, 124, 134, .06); } /* 호남고: 묶음 칸 색도 초록 계열 */
+:root { --grp: color-mix(in srgb, var(--blue) 6%, transparent); } /* 호남고: 묶음 칸 색도 강조색 */
+
+/* ===== 네 탭 같은 규칙: 요구서 안 탭도 바깥 탭과 같은 알약 모양 ===== */
+.rq-embed .rq-top { background: transparent; border-bottom: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.rq-tabs { border-radius: 12px; }
+.rq-tabs button { border-radius: 9px; color: var(--text-2); }
+.rq-tabs button:hover { color: var(--text); background: transparent; }
+.rq-tabs button.on { background: var(--seg-on); color: var(--blue); font-weight: 650; }
+.rq-title h2 { font-size: 32px; font-weight: 700; letter-spacing: -.025em; }
+.rq-embed .rq-banner { margin: 4px 14px 0; }
