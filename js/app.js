@@ -2406,6 +2406,8 @@
     $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     $('#btn-tools').classList.toggle('on', ['tools', 'settings', 'avail', 'pay'].includes(t));
     $$('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t));
+    // 요구서 안의 창(부서 상세 등)이 열린 채 다른 탭으로 가면 맨 위가 흐린 채 남지 않게 해요
+    { const rqm = t === 'requests' && window.__rqModal === true; document.body.classList.toggle('rq-blur', rqm); document.body.classList.toggle('modal-open', rqm); }
     renders[t]();
     try { sessionStorage.setItem('honam-tab', t); } catch (e) { /* 무시 */ }
     // 주소 끝(#expense 등)을 탭과 맞춰 두면 브라우저 '뒤로 가기'가 이전 탭으로 돌아가요.
