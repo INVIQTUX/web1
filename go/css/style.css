@@ -1274,3 +1274,9 @@ html.gated .gate { background: radial-gradient(1200px 600px at 20% 0%, rgba(15, 
 .rev-tabs button { flex-direction: row; gap: 6px; min-width: 0; }
 .rev-tabs button em { min-height: 0; }
 .rev-tabs button em:empty { display: none; }
+/* 밝은 테마: 올린 칸과 안 올린 칸이 한눈에 갈리게(사용자 12-15 "라이트테마는 잘 안보여") */
+:root:not([data-theme="dark"]) button.hub-head { background: var(--card-2); }
+:root:not([data-theme="dark"]) .hub-slot { border: 1px solid var(--line-2); }
+:root:not([data-theme="dark"]) .hub-slot.s-done { border-color: color-mix(in srgb, var(--green) 70%, transparent); }
+:root:not([data-theme="dark"]) .hub-slot.s-done button.hub-head { background: color-mix(in srgb, var(--green) 22%, #fff); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="dark"]) button.hub-head { background: color-mix(in srgb, var(--blue) 8%, var(--card-2)); } :root:not([data-theme="light"]):not([data-theme="dark"]) .hub-slot { border-color: transparent; } :root:not([data-theme="light"]):not([data-theme="dark"]) .hub-slot.s-done { border-color: color-mix(in srgb, var(--green) 35%, transparent); } :root:not([data-theme="light"]):not([data-theme="dark"]) .hub-slot.s-done button.hub-head { background: color-mix(in srgb, var(--green) 10%, var(--card-2)); } }
