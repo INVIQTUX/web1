@@ -2030,7 +2030,12 @@
     const have = new Set(depts().map((d) => C.key(d.name)));
     const add = [...new Set(expense.map((e) => String(e.dept || '').trim()).filter((n) => n && n.length <= 20 && !have.has(C.key(n)) && !/^(합계|소계|계|부서)$/.test(n)))];
     if (add.length && SITE.auto) {
-      const list = depts().concat(add.map((n, i) => ({ id: 'd' + Date.now().toString(36) + i, name: n, head: '' })));
+      // 업무분장표로 먼저 만든 비슷한 이름의 빈 부서(줄 없음)가 있으면 새로 만들지 않고 에듀파인 이름으로 바꿔요(부서장은 그대로)
+      const list = depts().map((d) => Object.assign({}, d)); const cardNames = new Set(expense.map((e) => C.key(e.dept)));
+      add.forEach((n, i) => {
+        const twin = list.find((d) => d.id !== REV && !isBuilt(d) && !cardNames.has(C.key(d.name)) && !deptRows(d.id).length && C.likeDept(d.name, n) === 'same');
+        if (twin) twin.name = n; else insertDept(list, { id: 'd' + Date.now().toString(36) + i, name: n, head: '' });
+      });
       try { await store.saveConfig(st.year, { depts: list }); st.config = Object.assign({}, st.config, { depts: list }); renderTabs(); queueSync(); toast('작년 예산에 있는 부서 ' + add.length + '개(' + add.slice(0, 3).join('·') + (add.length > 3 ? ' 등' : '') + ')를 만들었어요.'); } catch (e) { fail(e); return; }
     }
     if (!skipAsk) {
@@ -2362,11 +2367,13 @@
     m.hidden = false; tellParent({ rq: 'modal', open: true }); renderSnaps(); setTimeout(() => $('#snap-name').focus(), 50);
   }
   function renderAdmin() {
-    const ds = depts();
+    // '세입' 칸은 세입을 편성 도우미 세입 탭에서만 넣게 된 뒤로 안 써요. 줄이 없으면 관리 화면에서 안 보여요(자료는 그대로)
+    const ds = depts().filter((d) => d.id !== REV || deptRows(REV).length);
     const ap = $('#ad-approval'); if (document.activeElement !== ap) ap.value = (st.config && st.config.approval) || '';
     renderDepts(ds);
     // 업무분장표가 아닌 파일에서 잘못 들어온 부서(예: '…학교장송부', '예산교부', '외부')
     const junk = ds.filter((d) => d.id !== REV && !C.okDept(String(d.name || '').replace(/\s+/g, '')) && d.name !== '새 부서');
+    const tb = $('#ad-twin-dept'); if (tb) { const n = deptTwins().length; tb.hidden = !n; tb.textContent = '같은 부서 ' + n + '쌍 합치기'; }
     const jb = $('#ad-junk-dept'); if (jb) { jb.hidden = !junk.length; jb.textContent = '잘못 들어온 부서 ' + junk.length + '개 정리'; }
     const L = st.allowList;
     $('#ad-count').textContent = L.length + '명';
@@ -2414,6 +2421,31 @@
     const list = depts().slice(); names.forEach((n, i) => { if (!list.some((d) => d.name === n)) list.push({ id: 'd' + Date.now().toString(36) + 'b' + i, name: n, head: '' }); });
     return store.saveConfig(st.year, { depts: list }).catch(fail);
   }
+  /** 같은 부서가 이름만 달라 둘로 나뉜 것: 한쪽이 줄이 없을 때만 합쳐요(줄 있는 쪽 이름을 남기고 부서장은 비어 있으면 가져와요) */
+  function deptTwins() {
+    const ds = depts().filter((d) => d.id !== REV && !isBuilt(d)); const out = []; const used = new Set();
+    ds.forEach((a, i) => ds.slice(i + 1).forEach((b) => {
+      if (used.has(a.id) || used.has(b.id)) return;
+      const how = C.likeDept(a.name, b.name); if (!how) return;
+      const na = deptRows(a.id).length; const nb = deptRows(b.id).length; if (na && nb) return;
+      const keep = na || (!nb && a.head) ? a : b; const drop = keep === a ? b : a;
+      used.add(a.id); used.add(b.id); out.push({ keep, drop, how });
+    }));
+    return out;
+  }
+  async function mergeTwins() {
+    const tw = deptTwins(); if (!tw.length) return;
+    if (!confirm('같은 부서로 보이는 ' + tw.length + '쌍을 합칠까요? 왼쪽 이름을 남기고 오른쪽은 지워요(오른쪽은 요구 줄이 없어요).\n\n' + tw.map((t) => '· ' + t.keep.name + ' ← ' + t.drop.name + (t.drop.head && !t.keep.head ? ' (부서장 ' + t.drop.head + ')' : '') + (t.how === 'maybe' ? '  [이름 비슷]' : '')).join('\n'))) return;
+    const drop = new Map(tw.map((t) => [t.drop.id, t.keep.id]));
+    const list = depts().filter((d) => !drop.has(d.id)).map((d) => { const t = tw.find((x) => x.keep.id === d.id); return t && !d.head && t.drop.head ? Object.assign({}, d, { head: t.drop.head }) : d; });
+    await store.saveConfig(st.year, { depts: list });
+    for (const p of st.allowList) {
+      if (!(p.depts || []).some((x) => drop.has(x))) continue;
+      const nd = [...new Set((p.depts || []).map((x) => drop.get(x) || x))];
+      await store.setAllow(p.email, Object.assign({}, p, { email: undefined, depts: nd }));
+    }
+    toast('부서 ' + tw.length + '쌍을 합쳤어요.');
+  }
   /** 새 부서는 기본 부서(맨 아래) 바로 위에 */
   function insertDept(list, d) { const i = list.findIndex((x) => isBuilt(x)); if (i < 0) list.push(d); else list.splice(i, 0, d); return list; }
   const deptTaken = (name, exceptId) => depts().some((d) => d.id !== exceptId && (d.name === name || C.key(d.name) === C.key(name)));
@@ -2436,9 +2468,10 @@
     const items = (dutyCand && dutyCand.items) || [];
     src.forEach((x) => {
       const name = C.cleanDept(x.name); if (!name) return;
-      const hit = ds.find((d) => C.key(d.name) === C.key(name)) || ds.find((d) => d.id !== REV && C.sameDept(d.name, name));
+      const hit = ds.find((d) => C.key(d.name) === C.key(name)) || ds.find((d) => d.id !== REV && C.likeDept(d.name, name) === 'same') || ds.find((d) => d.id !== REV && !isBuilt(d) && C.likeDept(d.name, name) === 'maybe');
       const notes = [];
       if (name !== x.name) notes.push(/\s/.test(x.name) && name === x.name.replace(/\s+/g, '') ? '띄어쓰기 뺌' : '특수문자 뺌');
+      if (hit && hit.name !== name && C.likeDept(hit.name, name) === 'maybe') notes.push('이름 비슷 · 확인');
       if (hit) notes.push(hit.name === name ? ((hit.head || '') === (x.head || '') ? '이미 같아요' : hit.head ? '부서장 바꿈(' + hit.head + ')' : '부서장 넣기') : "'" + hit.name + "'에 합치기");
       if (!x.ok) notes.push('부장표에 없음');
       const it = { from: x.name, name: hit ? hit.name : name, head: x.head || '', id: hit ? hit.id : null, note: notes.join(' · '), on: x.ok && !(hit && (hit.head || '') === (x.head || '')) && !!(x.head || !hit) };
@@ -3031,6 +3064,7 @@
     const addDept = (kind) => { let nm = kind === '교과' ? '새교과' : '새부서'; for (let i = 2; deptTaken(nm); i++) nm = nm.replace(/\d*$/, '') + i; const id = 'd' + Date.now().toString(36); deptFocus = id; store.saveConfig(st.year, { depts: insertDept(depts().slice(), { id, name: nm, head: '', kind }) }).catch(fail); };
     $('#ad-add-dept').onclick = () => addDept('부서'); $('#ad-add-sub').onclick = () => addDept('교과');
     $('#ad-duty-btn').onclick = () => $('#ad-duty').click();
+    $('#ad-twin-dept').onclick = () => mergeTwins().catch(fail);
     $('#ad-duty-cand').addEventListener('change', (e) => { const c = e.target.closest('[data-dc]'); if (c && dutyCand) { dutyCand.items[+c.dataset.dc].on = c.checked; renderDutyCand(); } });
     $('#ad-duty-cand').addEventListener('click', (e) => { if (e.target.closest('[data-dc-close]')) { dutyCand = null; renderDutyCand(); } else if (e.target.closest('[data-dc-go]')) { e.target.disabled = true; dutyApply().catch(fail); } });
     $('#ad-cat-miss').addEventListener('pointerdown', (e) => { const s = e.target.closest('select[data-cm]'); if (s) fillCatSel(s); });

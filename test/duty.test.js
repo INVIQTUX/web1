@@ -54,3 +54,7 @@ assert.strictEqual(C.cleanDept('안전‧인성인권부'), '안전인성인권�
 assert.strictEqual(C.cleanDept('행정실(인건비)'), '행정실(인건비)');
 assert.strictEqual(C.cleanDept('A·I 에듀테크부'), 'AI에듀테크부');
 console.log('cleanDept: 통과');
+// 비슷한 부서 이름
+[['창의체험활동부', '창의적체험활동부', 'same'], ['1학년', '1학년부', 'same'], ['1학년', '2학년부', ''], ['AI에듀테크부', '에듀테크부', 'same'], ['인성·인권부', '안전인성인권부', 'maybe'],
+  ['국어교육부', '수학교육부', ''], ['교육연구부', '교육과정운영부', ''], ['학생복지부', '학생생활복지부', ''], ['과학기가정보과', '과학기술정보과', '']].forEach(([a, b, w]) => assert.strictEqual(C.likeDept(a, b), w, a + ' ' + b));
+console.log('likeDept: 통과');
