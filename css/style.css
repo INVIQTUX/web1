@@ -808,7 +808,7 @@ tr.defer-sep b { color: #b36b00; margin-right: 4px; }
 .rev-tabs button { border: 0; background: var(--fill); color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 600; padding: 8px 16px 7px; border-radius: 10px 10px 0 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 104px; }
 .rev-tabs button em { font-style: normal; font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; min-height: 14px; opacity: .8; }
 .rev-tabs button.on { background: var(--blue); color: #fff; }
-.rev-card { border-top-left-radius: 0; }
+.rev-card { border-top-left-radius: var(--r); }
 .rev-list-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px 8px; }
 .rev-list-head .btn { margin-left: auto; }
 .rev-txt { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -1239,3 +1239,15 @@ h3 .h-dot.k-own { background: var(--s-own); } h3 .h-dot.k-alloc { background: va
 .stat-ask h3 { margin: 0 0 4px; font-size: 17px; } .stat-ask table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; }
 .stat-ask td, .stat-ask th { padding: 6px 8px; border-bottom: 1px solid var(--line, #eee); text-align: left; } .stat-ask .num { text-align: right; }
 .stat-ask .sa-act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+
+/* ===== 네 탭 같은 규칙(사용자 12-15 "예산요구서 외 나머지 탭도 테마·규칙 통일, 항상") =====
+   강조색은 하나(--blue). 카드 = var(--card) + var(--r) + var(--shadow). 탭 = 회색 바탕 알약(.tabs와 같은 모양). */
+:root, :root[data-theme="dark"] { --req: var(--blue); --req-soft: var(--blue-soft); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --req: var(--blue); --req-soft: var(--blue-soft); } }
+.req-online { border-radius: var(--r); background: var(--card); box-shadow: var(--shadow); }
+.rev-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin: 0 0 12px; background: var(--fill); border-radius: 12px; }
+.rev-tabs button { border-radius: 9px; padding: 7px 14px; background: transparent; color: var(--text-2); }
+.rev-tabs button.on { background: var(--seg-on); color: var(--blue); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.rev-tabs button { flex-direction: row; gap: 6px; min-width: 0; }
+.rev-tabs button em { min-height: 0; }
+.rev-tabs button em:empty { display: none; }
