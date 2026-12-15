@@ -14,7 +14,7 @@
   const CFG_KEY = 'honam-req-fb';
   const OWNER_KEY = 'honam-req-owner';
   const DEFAULT_DEPTS = ['교무기획부', '교육연구부', '학생생활복지부', '미래교육정보부', '창의체험부', '교육지원부', '1학년부', '2학년부', '3학년부', '행정실'];
-  const STATUS = { draft: ['작성 중', ''], submitted: ['제출함', 'warn'], confirmed: ['행정실 확정', 'ok'] };
+  const STATUS = { draft: ['작성 중', ''], submitted: ['부서장 확정', 'warn'], confirmed: ['행정실 마감', 'ok'] };
 
   /* ---------------- 지침·학교 ---------------- */
   const GUIDES = Object.values(window.GUIDES || {}).sort((a, b) => a.year - b.year);
@@ -576,6 +576,20 @@
   const editable = (id) => id !== ME && id !== ALLR && id !== MID && (st.admin || statusOf(id) === 'draft' || midCan(id));
   const rowOpen = (r) => st.admin || statusOf(r.dept) === 'draft' || midCan(r.dept);
   // 줄 내용은 우리 부서 줄이나 내가 맡은 줄만 고쳐요. 담당자 칸은 아직 제출 전인 부서면 누구나 바꿀 수 있어요
+  /* 진행상황(사용자 12-15): 줄마다 담당자 본인이 '완료' → 그 줄 잠김. 부서 확정은 부서장만(부서장이 비어 있으면 부서원 누구나) */
+  const myEmail = () => (st.user ? st.user.email : '');
+  const doneLocked = (r) => !!(r && r.done) && !st.admin;
+  const canDone = (r) => !!(r && r.owner && r.owner === myEmail()) && statusOf(r.dept) === 'draft';
+  const myName = () => (st.allow && st.allow.name) || '';
+  const amHead = (dId) => { if (st.admin) return true; const d = depts().find((x) => x.id === dId); const h = d && String(d.head || '').replace(/\s/g, ''); return h ? !!myName() && h === myName().replace(/\s/g, '') : myDepts().includes(dId); };
+  const doneCount = (rows) => ({ n: rows.length, k: rows.filter((r) => r.done).length });
+  async function setDone(rows, on) {
+    const list = rows.filter((r) => canDone(r) && !!r.done !== on); if (!list.length) { toast(on ? '완료할 내 줄이 없어요.' : '풀 줄이 없어요.'); return; }
+    flushAll(); const at = new Date().toISOString();
+    const patch = on ? { done: true, doneBy: myEmail(), doneAt: at } : { done: false, doneBy: null, doneAt: null };
+    list.forEach((r) => Object.assign(r, patch)); renderView();
+    try { await store.updateRows(st.year, list.map((r) => [r.id, patch])); toast(on ? list.length + '줄을 완료했어요. 다시 누르면 풀려요.' : list.length + '줄 완료를 풀었어요.'); } catch (er) { fail(er); }
+  }
   const rowMine = (r) => st.admin || myDepts().includes(r.dept) || !!(st.user && r.owner === st.user.email);
   // 부서 한도는 교감 조정 화면과 같은 기준(학교 자체 운영비 줄)으로 견줘요
   const limSum = (id) => { const G = gyoShare(); return deptRows(id).filter((r) => !G || ownKind(r) === 'own').reduce((a, r) => a + amtB(r), 0); };
@@ -1177,14 +1191,17 @@
     $('#dv-guide').hidden = st.admin || isRev || isMe;
     const ft = $('#view-dept .rq-foot'); if (ft) { if (!ft.dataset.exp) ft.dataset.exp = ft.innerHTML; const h = isRev ? '세입은 에듀파인 <b>세입예산관리</b> 화면과 같은 모양이에요. 박스 = 에듀파인 탭, 줄 = 원가통계비목·산출내역. <b>에듀파인 목록 올리기</b>로 에듀파인에서 내려받은 목록 파일을 올리면 줄이 작년 값으로 채워져요. 바뀐 <b>단가 × 수량 × 횟수</b>만 고치면 금액이 계산되고(에듀파인처럼 1,000원 미만 올림), <b>에듀파인에 옮기기</b>에서 산출식을 줄 순서대로 복사할 수 있어요. 교특전입금은 교육청 교부계획이 에듀파인에 바로 들어오니 적지 않아도 돼요.' : ft.dataset.exp; if (ft.innerHTML !== h) ft.innerHTML = h; }
     { const sid = isMe ? chatId() : id; const s2 = sid ? statusOf(sid) : s; const pre = isMe && sid ? deptName(sid) + ' ' : '';
-      $('#dv-submit').textContent = pre + (s2 === 'draft' ? '제출하기' : s2 === 'submitted' ? '제출 취소' : '확정됨');
+      $('#dv-submit').textContent = pre + (s2 === 'draft' ? '부서 확정' : s2 === 'submitted' ? '확정 풀기' : '행정실 마감됨');
+      { const hd = sid ? amHead(sid) : false; if (!hd && !st.admin) $('#dv-submit').style.display = 'none'; }
+      { const mr = (isMe ? myRows() : rows).filter((r) => r.owner && r.owner === myEmail() && r.dept !== REV); const dc = doneCount(mr); const mb = $('#dv-done-all');
+        if (mb) { mb.hidden = !mr.length; mb.innerHTML = (dc.k === dc.n && dc.n ? '✓ 내 줄 모두 완료됨' : '✓ 내 줄 모두 완료') + ' <em>' + dc.k + '/' + dc.n + '</em>'; mb.className = 'btn ' + (dc.k === dc.n && dc.n ? '' : 'done-all'); mb.disabled = !mr.some((r) => canDone(r)); mb.title = dc.k === dc.n ? '누르면 내 줄 완료를 모두 풀어요' : '내가 담당인 줄을 모두 완료로 바꿔요(잠겨요)'; } }
       $('#dv-submit').disabled = s2 === 'confirmed' && !st.admin;
       $('#dv-submit').className = 'btn ' + (s2 === 'draft' ? 'primary' : '');
       $('#dv-print').textContent = pre ? pre + '인쇄' : '인쇄'; }
     const note = $('#dv-note');
     note.hidden = s === 'draft';
     if (st.mid && !isMe && midCan(id)) $('#dv-submit').style.display = 'none'; // 제출·제출 취소는 부서가 해요
-    note.innerHTML = s === 'submitted' && st.mid && midCan(id) ? '부서가 제출한 요구서예요. 교감선생님은 행정실이 확정하기 전까지 여기서 바로 고칠 수 있어요. 고친 줄에는 <b>조정</b> 표시가 남아요.' : s === 'submitted' ? '제출했어요. 행정실이 확인 중이에요. 고칠 게 있으면 <b>제출 취소</b>를 누르세요.' + (st.admin ? ' (행정실은 그대로 고칠 수 있어요)' : '') : s === 'confirmed' ? '행정실이 확정해서 잠겼어요. 바꿀 게 있으면 대화방에 남겨 주세요.' : '';
+    note.innerHTML = s === 'submitted' && st.mid && midCan(id) ? '부서가 제출한 요구서예요. 교감선생님은 행정실이 확정하기 전까지 여기서 바로 고칠 수 있어요. 고친 줄에는 <b>조정</b> 표시가 남아요.' : s === 'submitted' ? '부서장이 확정했어요. 행정실이 확인 중이에요. 고칠 게 있으면 부서장이 <b>확정 풀기</b>를 누르세요.' + (st.admin ? ' (행정실은 그대로 고칠 수 있어요)' : '') : s === 'confirmed' ? '행정실이 확정해서 잠겼어요. 바꿀 게 있으면 대화방에 남겨 주세요.' : '';
     { const nn = rows.filter((r) => r.adjNote).length; if (nn) { note.hidden = false; note.innerHTML += (note.innerHTML ? ' ' : '') + '<button class="note-go" data-go-note>의견 ' + nn + '줄</button> 행정실·교감선생님이 남긴 말이 줄 아래 노란 칸에 있어요.'; } }
     // 세부사업 박스(왼쪽 목록은 바로 가기)
     // 내 담당: 부서별로 박스를 만들고(부서 순서 → 박스 순서) 어느 부서 것인지 달아 둬요
@@ -1275,7 +1292,7 @@
     const noteRow = (r) => (r.adjNote ? '<tr class="note-row" data-note="' + r.id + '"><td class="c-no"></td><td colspan="10"><div class="adj-note"><span class="an-k">의견</span><span class="an-t">' + esc(r.adjNote) + '</span><span class="an-by">' + esc(r.adjNoteBy || '') + '</span>' + (noteCan(r) ? '<button class="an-ed" data-act="note">고치기</button>' : '') + '</div></td></tr>' : '');
     const rowHtml = (r, i) => {
       const bad = C.problems(r); const a = amt(r); const diff = a - (+r.prev || 0); const gf = flags[r.id] || { head: true, n: 1 };
-      rowCan = isMe ? rowMine(r) && rowOpen(r) : can; ownCan = isMe ? rowOpen(r) : can; const isRev = r.dept === REV;
+      rowCan = isMe ? rowMine(r) && rowOpen(r) : can; ownCan = isMe ? rowOpen(r) : can; const isRev = r.dept === REV; const dl = doneLocked(r); if (dl) { rowCan = false; ownCan = false; }
       const cell = (c) => {
         const v = val(r, c.k); const dis = rowCan ? '' : ' disabled';
         const revItem = isRev && c.k === 'item';
@@ -1288,11 +1305,11 @@
       };
       const chip = !r.cost ? (r.s || r.item || r.basis ? '<span class="tag need" title="작년 예산과 표준안에서 비목을 찾지 못했어요. 골라 주세요.">확인 필요</span>' : '') : r.cost ? (r.costCheck ? '<span class="tag check" title="' + esc(r.costWhy || '') + '">확인</span>' : r.costAuto !== false ? '<span class="tag auto" title="' + esc(r.costWhy || '') + '">자동</span>' : '') : '';
       const cells = COLS.map(cell); cells.splice(1, 0, '<td class="c-cost' + (gf.crep ? ' rep' : '') + '"' + (gf.crep ? ' title="위 줄과 같은 비목이에요"' : '') + '>' + (isRev ? (C.REV_SUB_TABS.includes(r.s || '') ? '<input data-k="sub" list="dl-subs" value="' + esc(val(r, 'sub') || '') + '" placeholder="세부사업"' + (rowCan ? '' : ' disabled') + '>' : '') : '<div class="pair">' + costSelect(r) + chip + '</div>' + costTip(r)) + '</td>');
-      return '<tr data-id="' + r.id + '"' + (r.delReq ? ' title="' + esc(r.delReq) + ' 선생님이 이 줄을 빼 달라고 했어요"' : '') + ' class="' + (r.need ? 'need' : '') + (r.delReq ? ' del-req' : '') + (gf.head && i ? ' g-start' : '') + (gf.head && gf.n > 1 ? ' g-head' : '') + (gf.hide ? ' g-hide' : '') + (deferred(r) ? ' deferred' : feeOf(r) ? ' fee' : payOf(r) ? ' pay' : '') + (alMark[r.id] || '') + (isMe && !rowCan ? ' row-locked' : '') + '"' + (isMe && !rowCan ? ' title="이 부서는 ' + (statusOf(r.dept) === 'confirmed' ? '확정돼서' : '제출해서') + ' 잠겨 있어요"' : '') + '><td class="c-no">' + (can ? '<span class="grip" data-grip="row" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>' : '') + '<span class="no">' + (i + 1) + '</span></td>' + cells.join('') +
+      return '<tr data-id="' + r.id + '"' + (r.delReq ? ' title="' + esc(r.delReq) + ' 선생님이 이 줄을 빼 달라고 했어요"' : '') + ' class="' + (r.need ? 'need' : '') + (r.delReq ? ' del-req' : '') + (gf.head && i ? ' g-start' : '') + (gf.head && gf.n > 1 ? ' g-head' : '') + (gf.hide ? ' g-hide' : '') + (deferred(r) ? ' deferred' : feeOf(r) ? ' fee' : payOf(r) ? ' pay' : '') + (alMark[r.id] || '') + (isMe && !rowCan ? ' row-locked' : '') + (r.done ? ' row-done' : '') + '"' + (isMe && !rowCan ? ' title="이 부서는 ' + (statusOf(r.dept) === 'confirmed' ? '확정돼서' : '제출해서') + ' 잠겨 있어요"' : '') + '><td class="c-no">' + (can ? '<span class="grip" data-grip="row" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>' : '') + '<span class="no">' + (i + 1) + '</span></td>' + cells.join('') +
         '<td class="c-amt num">' + amtCell(r, a) + '</td>' +
-        '<td class="c-own">' + ownSelect(r) + '</td>' +
+        '<td class="c-own"><div class="own-done">' + ownSelect(r) + (isRev ? '' : '<button class="done-chk' + (r.done ? ' on' : '') + '" data-act="done"' + (canDone(r) ? '' : ' disabled') + ' title="' + (r.done ? '완료' + (r.doneAt ? ' · ' + new Date(r.doneAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + (canDone(r) ? ' — 누르면 풀려요' : '') : canDone(r) ? '다 썼으면 눌러요. 이 줄이 잠겨요' : '이 줄 담당자 본인만 눌러요') + '" aria-label="완료">✓</button>') + '</div></td>' +
         '<td class="c-prev num">' + prevCell(r, a) + '</td>' +
-        '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' + (rowAllocs(r).length ? '(통합교부 연결도 같이)' : '') : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button>' + (!isRev ? '<button class="icon send" data-act="send" title="다른 세부사업·다른 부서로 보내기">⇄</button>' : '') + (r.delReq && !st.admin ? '<button class="icon del-req on" data-act="del" title="빼 달라는 요청을 거둬요">↺</button>' : '<button class="icon" data-act="del" title="' + (!st.admin && keepRow(r) ? '행정실에 이 줄을 빼 달라고 해요(작년 예산·' + AN0() + '에 이어진 줄)' : '이 줄 지우기') + '">×</button>') : '') + '<button class="icon hist" data-act="hist" title="이 줄 수정 이력 (언제·누가·무엇을)">🕘</button>' + (noteCan(r) ? '<button class="icon note' + (r.adjNote ? ' on' : '') + '" data-act="note" title="이 줄에 의견 남기기 (선생님 화면에 보여요)">✎</button>' : '') + '</td></tr>';
+        '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' + (rowAllocs(r).length ? '(통합교부 연결도 같이)' : '') : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button>' + (!isRev && !dl ? '<button class="icon send" data-act="send" title="다른 세부사업·다른 부서로 보내기">⇄</button>' : '') + (dl ? '' : r.delReq && !st.admin ? '<button class="icon del-req on" data-act="del" title="빼 달라는 요청을 거둬요">↺</button>' : '<button class="icon" data-act="del" title="' + (!st.admin && keepRow(r) ? '행정실에 이 줄을 빼 달라고 해요(작년 예산·' + AN0() + '에 이어진 줄)' : '이 줄 지우기') + '">×</button>') : '') + '<button class="icon hist" data-act="hist" title="이 줄 수정 이력 (언제·누가·무엇을)">🕘</button>' + (noteCan(r) ? '<button class="icon note' + (r.adjNote ? ' on' : '') + '" data-act="note" title="이 줄에 의견 남기기 (선생님 화면에 보여요)">✎</button>' : '') + '</td></tr>';
     };
     const foot = '<tr class="grand"><td></td><td colspan="6">이 화면 전체 합계 <b class="grand-narrow">' + fmt(total) + '원</b></td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td class="c-prev num">' + fmt(prev) + diffHtml(total, prev) + '</td><td></td></tr>';
     const boxHead = (b) => { const t = bSum(b); const p0 = bPrev(b); const f = st.fold.has(b.key);
@@ -1333,6 +1350,7 @@
           const ins = $$('input,select,textarea', td);
           if (!ins.length) { if (old.innerHTML !== td.innerHTML) old.innerHTML = td.innerHTML; return; }
           ins.forEach((x) => { const o = $('[data-k="' + x.dataset.k + '"]', old); if (!o) return; o.disabled = x.disabled; if (o.tagName === 'SELECT' && o !== active && ((o.dataset.pref || '') !== (x.dataset.pref || '') || o.innerHTML !== x.innerHTML)) { o.innerHTML = x.innerHTML; o.className = x.className; if (x.dataset.pref) o.dataset.pref = x.dataset.pref; else delete o.dataset.pref; o.value = x.value; return; } if ((o !== active || o.tagName === 'SELECT') && o.value !== x.value) { if (o.tagName === 'SELECT') { o.innerHTML = x.innerHTML; o.className = x.className; } o.value = x.value; } });
+          { const nd = $('.done-chk', td); const od = $('.done-chk', old); if (nd && od && od.outerHTML !== nd.outerHTML) od.replaceWith(nd); }
           const nTag = $('.tag', td); const oTag = $('.tag', old);
           if (oTag && !nTag) oTag.remove(); else if (nTag && !oTag) $('.pair', old).appendChild(nTag); else if (nTag && oTag && oTag.outerHTML !== nTag.outerHTML) oTag.replaceWith(nTag);
         });
@@ -1741,17 +1759,20 @@
 
   async function toggleSubmit() {
     const id = chatId(); if (!id) return; const s = statusOf(id);
+    if (!amHead(id)) { toast('부서 확정은 부서장만 할 수 있어요.'); return; }
     flushAll();
     if (s === 'draft') {
       const rows = deptRows(id);
       if (!rows.length) { toast('요구 내역이 없어요.'); return; }
       const bad = rows.filter((r) => !r.s || !r.item || !r.cost || C.problems(r).length);
       if (bad.length) { bad.forEach((r) => (r.touched = true)); renderView(); toast('빈 칸이 있는 줄이 ' + bad.length + '개 있어요. 빨갛게 표시된 칸을 채워 주세요.'); return; }
+      const notDone = rows.filter((r) => !r.done).length;
+      if (notDone && !confirm('아직 완료 전인 줄이 ' + notDone + '개 있어요.\n그래도 부서 확정할까요? (확정하면 부서 줄이 모두 잠겨요)')) return;
       const noOwn = rows.filter((r) => !r.owner).length;
       if (noOwn && !confirm('담당자가 없는 줄이 ' + noOwn + '개 있어요. 담당자는 나중에 에듀파인 권한을 줄 때 써요.\n그래도 제출할까요? (취소하면 돌아가서 채울 수 있어요)')) return;
-      await store.setStatus(st.year, id, { state: 'submitted' }).then(() => toast('제출했어요.', { label: '제출 취소', fn: () => store.setStatus(st.year, id, { state: 'draft' }).catch(fail) }), fail);
+      await store.setStatus(st.year, id, { state: 'submitted' }).then(() => toast('부서 확정했어요.', { label: '확정 풀기', fn: () => store.setStatus(st.year, id, { state: 'draft' }).catch(fail) }), fail);
     } else if (s === 'submitted' || st.admin) {
-      await store.setStatus(st.year, id, { state: 'draft' }).then(() => toast('다시 고칠 수 있어요.'), fail);
+      await store.setStatus(st.year, id, { state: 'draft' }).then(() => toast('확정을 풀었어요. 다시 고칠 수 있어요.'), fail);
     }
   }
 
@@ -1934,6 +1955,10 @@
       : '<div><b>부서를 안 정한 작년 예산 ' + p.loose + '줄이 있어요.</b></div>' +
         '<div class="actions"><button class="btn small" data-seed="1">부서 고르기</button><button class="btn small ghost" data-seed-hide="' + p.loose + '">닫기</button></div>';
   }
+  const progBar = (k, n) => '<span class="pg"><i style="width:' + (n ? Math.round(k / n * 100) : 0) + '%"></i></span><span class="pg-n">' + k + '/' + n + '</span>';
+  const progCell = (rows, dId) => { const c = doneCount(rows); return '<button class="pg-btn" data-prog="' + dId + '" data-stop="1" title="누르면 담당자별로 펼쳐요">' + progBar(c.k, c.n) + '</button>'; };
+  const progRows = (x) => { if (!x || !st.progOpen || !st.progOpen.has(x.d.id)) return ''; const by = new Map(); x.rows.forEach((r) => { const k = r.owner || ''; if (!by.has(k)) by.set(k, []); by.get(k).push(r); });
+    return [...by.entries()].sort((a, b) => (a[0] ? 0 : 1) - (b[0] ? 0 : 1) || doneCount(a[1]).k / a[1].length - doneCount(b[1]).k / b[1].length).map(([e, rs]) => { const c = doneCount(rs); return '<tr class="pg-sub"><td colspan="3">└ ' + esc(e ? personName(e) || e.split('@')[0] : '담당자 없음') + '</td><td>' + progBar(c.k, c.n) + '</td><td colspan="6"></td></tr>'; }).join(''); };
   function renderAll() {
     renderSeedBar();
     const list = expDepts().map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; });
@@ -1949,15 +1974,15 @@
     const ownL = list.filter((x) => !isPayDept(x.d.id)); const payL = list.filter((x) => isPayDept(x.d.id)); const ordered = ownL.concat(payL);
     const sT = ownL.reduce((a, x) => a + x.t, 0); const sP = ownL.reduce((a, x) => a + x.p, 0);
     const subRow = '<tr class="sub-row"><td colspan="4"><b>소계</b> <small class="muted">인건비 빼고</small></td><td class="num"><b>' + fmt(sT) + '</b></td><td class="num">' + fmt(sP) + '</td><td class="num">' + (sT - sP > 0 ? '+' : '') + fmt(sT - sP) + '</td><td colspan="3"></td></tr>';
-    $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th>담당자</th><th class="num">줄 수</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
+    $('#av-table').innerHTML = '<thead><tr><th>부서</th><th>부서장</th><th>담당자</th><th>줄 완료</th><th class="num">요구액</th><th class="num">작년</th><th class="num">작년보다</th><th>상태</th><th>마지막 수정</th><th></th></tr></thead><tbody>' +
       ordered.concat(depts().filter((d) => false && d.id === REV).map((d) => { const rows = deptRows(d.id); return { d, rows, t: rows.reduce((a, r) => a + amtB(r), 0), p: rows.reduce((a, r) => a + prevB(r), 0), s: statusOf(d.id), people: peopleOf(d.id) }; })).map((x) => {
         const last = x.rows.map((r) => r.updatedAt || '').sort().slice(-1)[0];
         const lastBy = last ? (x.rows.find((r) => r.updatedAt === last) || {}).updatedBy : '';
         const who = lastBy ? (st.allowList.find((a) => a.email === lastBy) || {}).name || lastBy : '';
-        return '<tr data-d="' + x.d.id + '"' + (x.d.id === REV ? ' class="rev-row" title="세입은 위 요구 합계(세출)에 들어가지 않아요"' : '') + '><td>' + (st.admin ? '<span class="dgrip" draggable="true" data-stop title="끌어서 부서 순서 바꾸기. 탭과 검토·총괄도 이 순서를 따라가요">⋮⋮</span>' : '') + '<a href="#' + x.d.id + '" draggable="false"><b>' + esc(x.d.name) + '</b></a>' + (x.d.id === REV ? ' <span class="tag auto">세입</span>' : '') + (st.unread[x.d.id] ? ' <em class="badge" title="안 읽은 대화 ' + st.unread[x.d.id] + '개">💬 ' + st.unread[x.d.id] + '</em>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="who">' + who2(x.people) + '</td><td class="num">' + x.rows.length + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
+        return '<tr data-d="' + x.d.id + '"' + (x.d.id === REV ? ' class="rev-row" title="세입은 위 요구 합계(세출)에 들어가지 않아요"' : '') + '><td>' + (st.admin ? '<span class="dgrip" draggable="true" data-stop title="끌어서 부서 순서 바꾸기. 탭과 검토·총괄도 이 순서를 따라가요">⋮⋮</span>' : '') + '<a href="#' + x.d.id + '" draggable="false"><b>' + esc(x.d.name) + '</b></a>' + (x.d.id === REV ? ' <span class="tag auto">세입</span>' : '') + (st.unread[x.d.id] ? ' <em class="badge" title="안 읽은 대화 ' + st.unread[x.d.id] + '개">💬 ' + st.unread[x.d.id] + '</em>' : '') + '</td><td>' + esc(x.d.head || '') + '</td><td class="who">' + who2(x.people) + '</td><td>' + progCell(x.rows, x.d.id) + '</td><td class="num"><b>' + fmt(x.t) + '</b></td><td class="num">' + fmt(x.p) + '</td><td class="num ' + (x.t - x.p > 0 ? 'up' : x.t - x.p < 0 ? 'down' : '') + '">' + (x.t - x.p > 0 ? '+' : '') + fmt(x.t - x.p) + '</td>' +
           '<td><span class="pill ' + STATUS[x.s][1] + '">' + STATUS[x.s][0] + '</span></td><td class="muted small">' + (last ? esc(who) + ' · ' + new Date(last).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</td>' +
           '<td class="' + (x.s === 'draft' ? 'td-empty' : 'actions') + '">' + (x.s === 'submitted' ? '<button class="btn small primary" data-act="confirm">확정</button><button class="btn small ghost" data-act="draft">돌려보내기</button>' : x.s === 'confirmed' ? '<button class="btn small ghost" data-act="draft">확정 취소</button>' : '') + '</td></tr>';
-      }).map((h, i) => (i === ownL.length && payL.length && ownL.length ? subRow : '') + h).join('') + '</tbody><tfoot><tr><td colspan="4">' + (payL.length ? '총합계' : '합계') + '</td><td class="num"><b>' + fmt(T) + '</b></td><td class="num">' + fmt(P) + '</td><td class="num">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</td><td colspan="3"></td></tr></tfoot>';
+      }).map((h, i) => (i === ownL.length && payL.length && ownL.length ? subRow : '') + h + progRows(ordered[i])).join('') + '</tbody><tfoot><tr><td colspan="4">' + (payL.length ? '총합계' : '합계') + '</td><td class="num"><b>' + fmt(T) + '</b></td><td class="num">' + fmt(P) + '</td><td class="num">' + (T - P > 0 ? '+' : '') + fmt(T - P) + '</td><td colspan="3"></td></tr></tfoot>';
   }
 
   // 편성 도우미 세출 탭에서 부서가 정해진 행을 부서별 요구서의 시작 행으로 넣는다
@@ -2577,7 +2602,7 @@
   }
   function mEdit(id) {
     const r = st.rows.find((x) => x.id === id); if (!r) return;
-    const can = editable(r.dept) && r.dept !== REV; const nc = r.dept !== REV && (st.admin || midCan(r.dept));
+    const can = editable(r.dept) && r.dept !== REV && !doneLocked(r); const nc = r.dept !== REV && (st.admin || midCan(r.dept));
     let sh = $('#m-sheet'); if (sh) sh.remove();
     sh = document.createElement('div'); sh.id = 'm-sheet'; sh.className = 'm-sheet';
     const f = (k, lbl, v, u) => '<label><span>' + lbl + '</span><input id="ms-' + k + '" inputmode="decimal" value="' + esc(v == null || v === '' ? '' : fmt(C.num(v))) + '"' + (can ? '' : ' disabled') + '>' + (u ? '<em>' + esc(u) + '</em>' : '') + '</label>';
@@ -2709,6 +2734,7 @@
       if (act === 'note') { const tr = b.closest('tr'); openNotePop(b, tr.dataset.id || tr.dataset.note); return; }
       if (act === 'del') delRow(b.closest('tr').dataset.id);
       else if (act === 'hist') openRowHist(b, b.closest('tr').dataset.id);
+      else if (act === 'done') { const r = st.rows.find((x) => x.id === b.closest('tr').dataset.id); if (r) setDone([r], !r.done); }
       else if (act === 'send') openSendPop(b, b.closest('tr').dataset.id);
       else if (act === 'send-box') openSendBoxPop(b, key);
       else if (act === 'add-below') { const tr = b.closest('tr'); flush(tr.dataset.id); const src = st.rows.find((x) => x.id === tr.dataset.id) || {}; const same = src.item && src.dept !== REV; addRows([same ? Object.assign({ item: src.item, cost: src.cost || '', costCheck: !!src.costCheck, costWhy: src.costWhy || '' }, src.alloc ? { alloc: src.alloc, allocX: Array.isArray(src.allocX) ? src.allocX : [] } : {}) : {}], same ? 'basis' : 'item', key, tr.dataset.id); }
@@ -2749,6 +2775,7 @@
       e.preventDefault(); if (k === 'y' || e.shiftKey) redoOp(); else undoOp();
     });
     $('#dv-submit').onclick = toggleSubmit;
+    $('#dv-done-all').onclick = () => { const id = st.view; const mr = (id === ME ? myRows() : id === ALLR ? st.rows.filter(live) : deptRows(id)).filter((r) => r.owner && r.owner === myEmail() && r.dept !== REV); const all = mr.length && mr.every((r) => r.done); setDone(mr, !all); };
     $('#dv-save').onclick = saveNow;
     $('#dv-print').onclick = openPrint;
     $('#pv-close').onclick = () => ($('#pv-modal').hidden = true);
@@ -2803,6 +2830,7 @@
       tb.addEventListener('dragend', () => { dragId = null; clear(); }); }
     $('#av-table').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-act]');
+      { const pb = e.target.closest('[data-prog]'); if (pb) { e.preventDefault(); st.progOpen = st.progOpen || new Set(); const k = pb.dataset.prog; if (st.progOpen.has(k)) st.progOpen.delete(k); else st.progOpen.add(k); renderAll(); return; } }
       if (e.target.closest('[data-stop]')) return;
       if (!b) { const tr = e.target.closest('tr[data-d]'); if (tr) { e.preventDefault(); go(tr.dataset.d); } return; }
       const d = b.closest('tr').dataset.d;
