@@ -6,20 +6,20 @@
 <script>/* 휴대폰이면 휴대폰 화면으로(파일 올리기·큰 표 없이 보고 고치는 화면). 'PC 화면으로 보기'를 누르면 그 창에서는 그대로 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('pc')==='1'){try{sessionStorage.setItem('budget-pc','1');}catch(e){}return;}if(q.get('m')==='1'||q.get('embed')==='1'||sessionStorage.getItem('budget-pc')==='1')return;if(!(matchMedia('(max-width: 760px)').matches&&matchMedia('(pointer: coarse)').matches))return;q.set('m','1');location.replace('request.html?'+q.toString()+(/request\.html/.test(location.pathname)?location.hash:''));}catch(e){}})();</script>
 <meta name="color-scheme" content="light dark">
 <title>본예산 편성 도우미</title>
-<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="icon" href="img/favicon-go.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon-go.png">
 <script>/* 테마: 화면이 그려지기 전에 정해서 깜빡임 없이 */(function(){try{var t=localStorage.getItem('honamgo-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();</script>
 <script src="data/firebase-config.js?v=3"></script>
 <script>/* 로그인 확인 전에는 편성 화면을 감춰요 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('demo'))return;var c=window.FIREBASE_CONFIG;if(!(c&&c.apiKey)){c=JSON.parse(localStorage.getItem('honamgo-req-fb')||'null');}if(c&&c.apiKey)document.documentElement.classList.add('gated');}catch(e){}})();</script>
 <script>/* 글자 크기: 기본은 보통(1배). 행정실 도구 › 글자 크기에서 원할 때만 키워요(2026-12-11 사용자: 자동 확대는 너무 큼) */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'1',z=+v||1;document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
-<link rel="stylesheet" href="css/style.css?v=59">
+<link rel="stylesheet" href="css/style.css?v=190">
 </head>
 <body>
 <div class="app">
 <div class="main-col">
 <header class="topbar">
   <a class="brand" href="#progress" id="brand" title="처음 화면(편성 진행)으로">
-    <img class="logo" src="img/favicon.svg" alt="" aria-hidden="true">
+    <img class="logo" src="img/favicon-go.svg" alt="" aria-hidden="true">
     <span class="brand-text"><b id="hdr-school">호남고등학교</b><span>본예산 편성 도우미 <em class="app-ver" data-app-ver></em></span></span>
   </a>
   <select id="year-select" class="year-pick" aria-label="학년도"></select>
@@ -242,7 +242,7 @@
 
 <div class="gate" id="gate">
   <div class="gate-card">
-    <img class="gate-logo" src="img/favicon.svg" alt="" aria-hidden="true">
+    <img class="gate-logo" src="img/favicon-go.svg" alt="" aria-hidden="true">
     <h2>본예산 편성 도우미</h2>
     <p class="muted" id="gate-sub">학교 구글 계정으로 한 번만 로그인하면 편성 도우미와 예산요구서를 모두 쓸 수 있어요.</p>
     <div id="gate-wait" class="gate-wait"><span class="spin" aria-hidden="true"></span><span id="gate-wait-msg">로그인 확인 중…</span></div>
@@ -275,7 +275,7 @@
 </div>
 <div class="modal wiz" id="wiz" hidden>
   <div class="wiz-card" role="dialog" aria-modal="true" aria-labelledby="wiz-title">
-    <div class="wiz-top"><img class="wiz-logo" src="img/favicon.svg" alt="" aria-hidden="true"><div><b id="wiz-title">우리 학교로 시작하기</b><span class="muted small" id="wiz-sub">세 단계면 끝나요. 나중에 언제든 고칠 수 있어요.</span></div><ol class="wiz-dots" id="wiz-dots"><li>학교</li><li>기본 정보</li><li>부서</li></ol><button class="icon-btn" id="wiz-close" aria-label="닫기">×</button></div>
+    <div class="wiz-top"><img class="wiz-logo" src="img/favicon-go.svg" alt="" aria-hidden="true"><div><b id="wiz-title">우리 학교로 시작하기</b><span class="muted small" id="wiz-sub">세 단계면 끝나요. 나중에 언제든 고칠 수 있어요.</span></div><ol class="wiz-dots" id="wiz-dots"><li>학교</li><li>기본 정보</li><li>부서</li></ol><button class="icon-btn" id="wiz-close" aria-label="닫기">×</button></div>
     <div class="wiz-body" id="wiz-body"></div>
     <div class="wiz-foot"><button class="btn ghost" id="wiz-back">이전</button><span class="muted small" id="wiz-msg"></span><button class="btn primary" id="wiz-next">다음</button></div>
   </div>
@@ -286,10 +286,11 @@
 <script src="js/vendor/xlsx-js-style.min.js?v=18"></script><!-- xlsx-js-style 1.2.0 (SheetJS 0.18.5 기반, 서식 지원, Apache-2.0), 인터넷 없이도 동작 -->
 <script src="data/guide-jb-private-2026.js?v=18"></script>
 <script src="data/guide-jb-private-2027.js?v=18"></script>
-<script src="data/school-honamgo.js?v=1"></script>
+<script src="data/school-honamgo.js?v=2"></script>
 <script src="data/schools-jb-private-2027.js?v=1"></script>
 <script src="js/school-profile.js?v=1"></script>
 <script src="js/calc.js?v=19"></script>
+<script src="../js/edustat.js?v=1"></script><!-- 호남중과 같이 쓰는 교육청 현황표 읽기 -->
 <script src="js/schedule.js?v=20"></script>
 <script src="js/docs.js?v=18"></script>
 <script src="js/hwpx-base.js?v=18"></script>
@@ -299,12 +300,12 @@
 <script src="js/fixedcost.js?v=2"></script>
 <script src="js/reqform.js?v=19"></script>
 <script src="data/check-rules.js?v=5"></script>
-<script src="js/version.js?v=188"></script>
+<script src="js/version.js?v=190"></script>
 <script src="js/combo.js?v=4"></script>
 <script src="js/won.js?v=1"></script>
 <script src="js/adjeq.js?v=2"></script>
-<script src="js/app.js?v=93"></script>
+<script src="js/app.js?v=190"></script>
 <script src="js/req/store.js?v=8"></script>
-<script src="js/gate.js?v=9"></script>
+<script src="js/gate.js?v=10"></script>
 </body>
 </html>

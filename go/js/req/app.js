@@ -2303,6 +2303,9 @@
     const ds = depts();
     const ap = $('#ad-approval'); if (document.activeElement !== ap) ap.value = (st.config && st.config.approval) || '';
     $('#ad-depts').innerHTML = ds.map((d) => '<div class="dept-row" data-id="' + d.id + '"><input data-k="name" value="' + esc(d.name) + '" placeholder="부서명"><input data-k="head" value="' + esc(d.head || '') + '" placeholder="' + (d.id === REV ? '세입 담당' : '부서장') + '">' + (d.id === REV ? '<span class="muted small" title="세입 입력 칸이에요. 세출 합계에는 들어가지 않아요">세입 칸</span>' : '<button class="icon" data-act="del-dept" title="부서 삭제">×</button>') + '</div>').join('');
+    // 업무분장표가 아닌 파일에서 잘못 들어온 부서(예: '…학교장송부', '예산교부', '외부')
+    const junk = ds.filter((d) => d.id !== REV && !C.okDept(String(d.name || '').replace(/\s+/g, '')) && d.name !== '새 부서');
+    const jb = $('#ad-junk-dept'); if (jb) { jb.hidden = !junk.length; jb.textContent = '잘못 들어온 부서 ' + junk.length + '개 정리'; }
     const L = st.allowList;
     $('#ad-count').textContent = L.length + '명';
     $('#ad-cat-count').textContent = subCat().length ? '세부사업 ' + subCat().length + '개 · 세부항목 ' + subCat().reduce((a, x) => a + x.items.length, 0) + '개' : '아직 안 올렸어요';
@@ -2349,7 +2352,7 @@
     try {
       const xml = await readHwpxSection(file);
       const list = C.parseDuty(C.hwpxRows(xml));
-      if (!list.length) { toast('업무분장표에서 부서를 찾지 못했어요.'); return; }
+      if (list.length < 3 || !list.some((x) => x.head)) { toast('업무분장표가 아닌 것 같아요. 부서와 부장 이름이 있는 업무분장표 한글 파일(.hwpx)을 올려 주세요.'); tellParent({ rq: 'hub-duty-bad', name: file.name }); return; }
       const cur = depts().slice(); let n = 0; let add = 0;
       list.forEach((x) => {
         const hit = cur.find((d) => C.key(d.name) === C.key(x.name));
@@ -2873,6 +2876,14 @@
     });
     $('#ad-snap').onclick = openSnap; $('#ad-log').onclick = openLog;
     $('#ad-trash').onclick = openTrash; $('#av-trash-note').onclick = (e) => { if (e.target.closest('[data-trash-open]')) openTrash(); };
+    $('#ad-junk-dept').onclick = () => {
+      const junk = depts().filter((d) => d.id !== REV && !C.okDept(String(d.name || '').replace(/\s+/g, '')) && d.name !== '새 부서');
+      const keep = junk.filter((d) => deptRows(d.id).length); const del = junk.filter((d) => !deptRows(d.id).length);
+      if (!del.length) { toast('요구 줄이 있는 부서뿐이라 지우지 않았어요. 줄을 다른 부서로 옮긴 뒤 다시 눌러 주세요.'); return; }
+      if (!confirm('이 부서 ' + del.length + '개를 지울까요?\n\n' + del.map((d) => '· ' + d.name).join('\n') + (keep.length ? '\n\n(요구 줄이 있는 ' + keep.length + '개는 남겨요)' : ''))) return;
+      const ids = new Set(del.map((d) => d.id));
+      store.saveConfig(st.year, { depts: depts().filter((d) => !ids.has(d.id)) }).then(() => toast('부서 ' + del.length + '개를 지웠어요.')).catch(fail);
+    };
     $('#ad-add-dept').onclick = () => store.saveConfig(st.year, { depts: depts().concat([{ id: 'd' + Date.now().toString(36), name: '새 부서', head: '' }]) }).catch(fail);
     $('#ad-cat-miss').addEventListener('pointerdown', (e) => { const s = e.target.closest('select[data-cm]'); if (s) fillCatSel(s); });
     $('#ad-cat-miss').addEventListener('focusin', (e) => { const s = e.target.closest('select[data-cm]'); if (s) fillCatSel(s); });

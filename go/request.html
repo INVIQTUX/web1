@@ -7,15 +7,15 @@
 <meta name="color-scheme" content="light dark">
 <script>try { var t = localStorage.getItem('honamgo-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
 <title>예산요구서 · 호남고 본예산</title>
-<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="icon" href="img/favicon-go.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon-go.png">
 <script>/* 글자 크기: 기본은 보통(1배). 행정실 도구 › 글자 크기에서 원할 때만 키워요(2026-12-11 사용자: 자동 확대는 너무 큼) */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'1',z=+v||1;document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
-<link rel="stylesheet" href="css/style.css?v=57">
-<link rel="stylesheet" href="css/request.css?v=186">
+<link rel="stylesheet" href="css/style.css?v=190">
+<link rel="stylesheet" href="css/request.css?v=190">
 </head>
 <body class="rq-page">
 <header class="rq-top">
-  <a class="rq-brand" href="request.html" title="처음 화면으로"><img class="logo" src="img/favicon.svg" alt="" aria-hidden="true"><span><b>예산요구서</b><small id="rq-school">호남고등학교</small><em class="app-ver" data-app-ver></em></span></a>
+  <a class="rq-brand" href="request.html" title="처음 화면으로"><img class="logo" src="img/favicon-go.svg" alt="" aria-hidden="true"><span><b>예산요구서</b><small id="rq-school">호남고등학교</small><em class="app-ver" data-app-ver></em></span></a>
   <select id="rq-year" class="year-pick" aria-label="학년도"></select>
   <nav class="rq-tabs" id="rq-tabs" aria-label="부서"></nav>
   <div class="rq-me">
@@ -29,7 +29,7 @@
 <!-- 로그인 -->
 <section class="rq-center" id="rq-login" hidden>
   <div class="card rq-login">
-    <img class="logo big" src="img/favicon.svg" alt="" aria-hidden="true">
+    <img class="logo big" src="img/favicon-go.svg" alt="" aria-hidden="true">
     <h2>예산요구서 로그인</h2>
     <p class="muted">학교 구글 계정(@ai.jbedu.kr)으로 들어오세요. 행정실이 등록한 선생님만 들어올 수 있어요.</p>
     <button class="btn primary wide" id="rq-google"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#fff" opacity=".85" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/></svg>구글 계정으로 로그인</button>
@@ -136,7 +136,7 @@
     <div class="rq-bar"><div class="rq-title"><h2>관리</h2></div><div class="actions"><button class="btn small" id="ad-snap" title="지금 상태를 이름 붙여 저장하거나 그 시점으로 되돌려요">복원점</button><button class="btn small" id="ad-log" title="누가 언제 무엇을 바꿨는지 학교 전체를 시간순으로 봐요">변경 이력</button><button class="btn small" id="ad-trash" title="지운 줄과 선생님이 빼 달라는 줄을 보고 되살리거나 빼요">휴지통</button></div></div>
     <div class="rq-admin">
       <div class="card">
-        <div class="card-head"><h3>부서와 부서장</h3><div class="actions"><input type="file" id="ad-duty" accept=".hwpx" hidden><button class="btn small" id="ad-add-dept">+ 부서</button></div></div>
+        <div class="card-head"><h3>부서와 부서장</h3><div class="actions"><input type="file" id="ad-duty" accept=".hwpx" hidden><button class="btn small danger" id="ad-junk-dept" hidden>잘못 들어온 부서 정리</button><button class="btn small" id="ad-add-dept">+ 부서</button></div></div>
         <div id="ad-depts" class="rq-depts"></div>
         <div class="rq-field"><label>결재란 기본값</label><input id="ad-approval" placeholder="담당, 부장, 교감, 교장"></div>
       </div>
@@ -221,14 +221,14 @@
 
 <script src="data/guide-jb-private-2026.js?v=16"></script>
 <script src="data/guide-jb-private-2027.js?v=16"></script>
-<script src="data/school-honamgo.js?v=1"></script>
+<script src="data/school-honamgo.js?v=2"></script>
 <script src="js/school-profile.js?v=1"></script>
 <script src="data/firebase-config.js?v=3"></script>
 <script src="js/req/core.js?v=20"></script>
 <script src="js/req/stdformula.js?v=1"></script>
 <script src="js/req/store.js?v=8"></script>
 <script src="js/req/snaps.js?v=1"></script>
-<script src="js/version.js?v=188"></script>
+<script src="js/version.js?v=190"></script>
 <script src="js/combo.js?v=4"></script>
 <script src="data/check-rules.js?v=5"></script>
 <script src="js/won.js?v=1"></script>
