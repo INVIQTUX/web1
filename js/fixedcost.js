@@ -142,7 +142,7 @@
     if (n >= 10 || /대행|유지보수|비데|정수기|렌탈|임대|경비|청소용역/.test(k)) return { price: up(raw / 12), qty: 1, qtyU: U, cnt: 12, cntU: '월' };
     return { price: up(raw), qty: 1, qtyU: '식', cnt: 1, cntU: '회' };
   }
-  const core = (v) => sp(v).replace(/\([^)]*\)/g, '').replace(/^호남중(학교)?/, '').replace(/^제/, '');
+  const core = (v) => sp(v).replace(/\([^)]*\)/g, '').replace(/^호남[중고](등학교|학교)?/, '').replace(/^제/, '');
   /** 이름 앞 네 글자가 서로 들어 있으면 같은 것으로 봐요(어림 맞추기라 화면에서 사람이 확인해요) */
   function sameName(a, b) { a = core(a); b = core(b); return a.length >= 4 && b.length >= 4 && (a.indexOf(b.slice(0, 4)) >= 0 || b.indexOf(a.slice(0, 4)) >= 0); }
   /** d: { prev:{lines,from}, cur:{lines}|null, contracts:[]|null, opt, off:{key:bool}, manual:{key:amount}, extra:[{g,name,amount}] }

@@ -1,7 +1,9 @@
 <!doctype html>
+<!-- 이 파일은 tools/make-go.py가 ../check.html에서 만들어요. 여기서 고치지 말고 ../check.html를 고치세요 -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<script src="../js/site.js?v=199"></script><!-- 학교별 설정(호남중/호남고) -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
@@ -32,18 +34,18 @@
 <div id="msg">불러오는 중…</div>
 <div class="sum" id="sum"></div>
 <ul id="list"></ul>
-<script src="data/firebase-config.js?v=3"></script>
-<script src="js/calc.js?v=1"></script>
-<script src="js/req/core.js?v=15"></script>
-<script src="js/audit.js?v=1"></script>
+<script src="data/firebase-config.js?v=199"></script>
+<script src="../js/calc.js?v=199"></script>
+<script src="../js/req/core.js?v=199"></script>
+<script src="../js/audit.js?v=199"></script>
 <script type="module">
   const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
   const $ = (q) => document.querySelector(q);
   const f = (n) => (n == null ? '—' : Math.round(n).toLocaleString('ko-KR') + '원');
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  let cfg = window.FIREBASE_CONFIG; try { const s = localStorage.getItem('honamgo-req-fb'); if (!cfg && s) cfg = JSON.parse(s); } catch (e) { /* 무시 */ }
+  let cfg = window.FIREBASE_CONFIG; try { const s = localStorage.getItem(SITE.k('req-fb')); if (!cfg && s) cfg = JSON.parse(s); } catch (e) { /* 무시 */ }
   const ysel = $('#y'); [2027, 2028, 2026].forEach((y) => ysel.add(new Option(y + '학년도', y)));
-  try { const a = JSON.parse(localStorage.getItem('honamgo-budget-v1')); if (a && a.year) ysel.value = a.year; } catch (e) { /* 무시 */ }
+  try { const a = JSON.parse(localStorage.getItem(SITE.k('budget-v1'))); if (a && a.year) ysel.value = a.year; } catch (e) { /* 무시 */ }
   const [app, A, F] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
   const fa = app.initializeApp(cfg); const auth = A.getAuth(fa); await auth.authStateReady(); const fs = F.getFirestore(fa);
   async function check() {
@@ -55,8 +57,8 @@
       const rows = (await F.getDocs(F.collection(fs, 'years', y, 'rows'))).docs.map((d) => Object.assign({ id: d.id }, d.data()));
       const status = {}; (await F.getDocs(F.collection(fs, 'years', y, 'status'))).docs.forEach((d) => (status[d.id] = d.data()));
       let local = null; let ownSnap = null;
-      try { local = JSON.parse(localStorage.getItem('honamgo-budget-v1')); } catch (e) { local = null; }
-      try { ownSnap = JSON.parse(localStorage.getItem('honamgo-own-rev')); } catch (e) { ownSnap = null; }
+      try { local = JSON.parse(localStorage.getItem(SITE.k('budget-v1'))); } catch (e) { local = null; }
+      try { ownSnap = JSON.parse(localStorage.getItem(SITE.k('own-rev'))); } catch (e) { ownSnap = null; }
       const r = window.Audit.run({ cfg: c, rows, status, local, ownSnap, year: +y }, { C: window.ReqCore, K: window.Calc });
       const n = r.nums; const bad = r.checks.filter((x) => x.lv === 'bad').length; const warn = r.checks.filter((x) => x.lv === 'warn').length;
       $('#msg').innerHTML = '<b>' + (bad ? '✗ 맞지 않는 곳 ' + bad + '개' : '✓ 모두 맞아요') + '</b>' + (warn ? ' · 살펴볼 곳 ' + warn + '개' : '') + ' <small>(' + new Date().toLocaleTimeString('ko-KR') + ' 기준, 줄 ' + rows.filter((x) => !x.deleted && x.dept !== 'rev').length + '개)</small>';

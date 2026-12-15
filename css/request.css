@@ -1301,3 +1301,13 @@ tr.pg-sub td { font-size: 12px; color: var(--muted, #6e6e73); padding-top: 3px; 
 /* 강조색 하나로(사용자 12-15): 묶음 바탕도 파랑 기운 */
 :root, :root[data-theme="dark"] { --grp: color-mix(in srgb, var(--blue) 6%, transparent); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --grp: color-mix(in srgb, var(--blue) 9%, transparent); } }
+.tag.auto { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+
+/* ===== 네 탭 같은 규칙: 요구서 안 탭도 바깥 탭과 같은 알약 모양(호남중·호남고 같이) ===== */
+.rq-embed .rq-top { background: transparent; border-bottom: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.rq-tabs { border-radius: 12px; }
+.rq-tabs button { border-radius: 9px; color: var(--text-2); }
+.rq-tabs button:hover { color: var(--text); background: transparent; }
+.rq-tabs button.on { background: var(--seg-on); color: var(--blue); font-weight: 650; }
+.rq-title h2 { font-size: 32px; font-weight: 700; letter-spacing: -.025em; }
+.rq-embed .rq-banner { margin: 4px 14px 0; }
