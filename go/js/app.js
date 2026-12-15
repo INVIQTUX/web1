@@ -936,19 +936,19 @@
     prev: { title: '① 사업관리카드(전체) › [현액일괄조회] 파일', kinds: ['card', 'prev'], img: ['menu-card.png', 'card-all.png', 'card-popup.png'],
       steps: ['에듀파인 맨 위 메뉴 ' + E('사업관리') + '를 누르고, ' + E('사업관리카드') + ' 아래 ' + E('사업관리카드(전체)') + '를 눌러요(사진 1).',
         '표 오른쪽 위 ' + E('[현액일괄조회]') + ' 단추를 눌러요(사진 2의 빨간 네모). 작은 창이 열려요.',
-        '작은 창에서 회계연도 ' + E('2026') + ', 조회구분 ' + E('부서별') + '을 고르고 ' + E('담당자') + '에 체크해요(사진 3).',
+        '작은 창에서 회계연도 ' + E('{P}') + '(작년), 조회구분 ' + E('부서별') + '을 고르고 ' + E('담당자') + '에 체크해요(사진 3).',
         '작은 창 오른쪽 위 ' + E('[조회]') + '를 누르고, 표가 나오면 ' + E('[파일]') + '을 눌러 내려받아요.',
         '받은 파일을 아래 칸에 끌어다 놓아요.'] },
     cat: { title: '② 세부항목코드관리 › [파일]', kinds: ['cat'], img: ['menu-item.png', 'item-code.png'],
       steps: ['에듀파인 맨 위 메뉴 ' + E('사업관리') + '를 누르고, ' + E('기준정보') + ' 아래 ' + E('세부항목코드관리') + '를 눌러요(사진 1).',
-        '회계연도를 ' + E('2027') + '로 고르고, 오른쪽 위 ' + E('[조회]') + '를 눌러요.',
+        '화면 위 회계연도 칸에서 ' + E('{Y}') + '(올해 편성할 해)를 고르고, 오른쪽 위 ' + E('[조회]') + '를 눌러요.',
         '표 오른쪽 위 ' + E('[파일]') + '을 눌러 내려받아요(사진 2의 빨간 네모).',
         '받은 파일을 아래 칸에 끌어다 놓아요.'] },
     duty: { title: '③ 업무분장표 한글 파일', kinds: ['duty'], acc: '.hwpx',
-      steps: ['교무실에서 ' + E('2027 업무분장표') + ' 한글 파일(.hwpx)을 받아요.', '받은 파일을 아래 칸에 끌어다 놓아요.'] },
+      steps: ['교무실에서 ' + E('{Y}학년도 업무분장표') + ' 한글 파일(.hwpx)을 받아요. 새 학년도 것이 아직 없으면 지금 업무분장표를 올려도 돼요.', '받은 파일을 아래 칸에 끌어다 놓아요.'] },
     upload: { title: '④ 세출예산관리 › [본예산업로드 서식다운] 파일', kinds: ['form'], acc: '.xls,.xlsx', img: ['menu-yesan.png', 'upload-form.png'],
       steps: ['에듀파인 맨 위 메뉴 ' + E('예산관리') + '를 누르고, ' + E('예산편성') + ' 아래 ' + E('세출예산관리') + '를 눌러요(사진 1).',
-        '회계연도 ' + E('2027') + ', 예산구분 ' + E('본예산') + '인지 봐요.',
+        '화면 위 회계연도 칸이 ' + E('{Y}') + '(올해 편성할 해), 예산구분이 ' + E('본예산') + '인지 봐요. 아니면 바꾸고 [조회]를 눌러요.',
         '위쪽 초록 단추 ' + E('[본예산업로드 서식다운]') + '을 눌러 내려받아요(사진 2의 빨간 네모).',
         '받은 파일(budget.xls)을 아래 칸에 끌어다 놓아요.',
         '선생님들 입력이 끝나면 이 칸의 ' + E('[에듀파인에 올릴 파일 받기]') + '를 눌러 받은 파일을, 같은 화면 ' + E('[예산업로드]') + '(사진 2의 파란 네모)로 올려요.'] }
@@ -1013,7 +1013,7 @@
   function openHubPop(id) {
     const h = HUB_HOW[id]; if (!h) return; popSlot = id; popFile = null;
     $('#hp-title').textContent = h.title;
-    $('#hp-steps').innerHTML = h.steps.map((t) => '<li>' + t + '</li>').join('');
+    $('#hp-steps').innerHTML = h.steps.map((t) => '<li>' + t.replace(/\{Y\}/g, state.year).replace(/\{P\}/g, state.year - 1) + '</li>').join('');
     $('#hp-file').accept = h.acc || '.xlsx,.xls';
     const sh = $('#hp-shot'); sh.hidden = !h.img; sh.innerHTML = (h.img || []).map((f, i) => '<figure class="' + (/^menu-/.test(f) ? 'menu' : 'scr') + '"><figcaption>사진 ' + (i + 1) + '</figcaption><img src="img/edufine/' + f + '" alt="에듀파인 화면 ' + (i + 1) + '"></figure>').join('');
     $('#hp-msg').innerHTML = ''; $('#hub-pop').hidden = false; document.body.classList.add('modal-open');
@@ -1040,7 +1040,7 @@
   /** 칸 하나: 제목 줄(누르면 접고 펼침) · 상태 · 단추. 다 올린 칸은 처음엔 접혀 있어요 */
   function hubSlot(o) {
     const open = hubOpen.has(o.id) || (!hubShut.has(o.id) && o.state !== 'done');
-    return '<div class="hub-slot s-' + o.state + (open ? '' : ' shut') + '" id="hub-' + o.id + '"><button type="button" class="hub-head" aria-expanded="' + open + '"><i class="hub-n">' + (o.state === 'done' ? ICON.check : o.n) + '</i><b>' + o.title + '</b>' +
+    return '<div class="hub-slot s-' + o.state + (open ? '' : ' shut') + '" id="hub-' + o.id + '"><button type="button" class="hub-head" aria-expanded="' + open + '"><i class="hub-n">' + (o.state === 'done' ? ICON.check : o.n) + '</i><b>' + o.title + '</b>' + (o.yr ? '<em class="hub-yr" title="에듀파인 회계연도를 이 해로 골라 받은 파일">' + o.yr + '학년도</em>' : '') +
       (o.state === 'done' ? '<span class="hub-st">' + o.status + '</span>' : '<span class="pill' + (o.need === '필수' ? ' warn' : '') + '">' + o.need + '</span>') + '<i class="fold-chev" aria-hidden="true"></i></button>' +
       '<div class="hub-acts">' + (o.acts || '') + '</div></div>';
   }
@@ -1052,16 +1052,16 @@
     const ok = (t) => '<span class="hub-ok">' + ICON.check + '올림</span>' + (t ? ' · ' + t : '');
     const slots = [];
     const seeded = state.expense.some((e) => e.src === 'prev');
-    slots.push({ id: 'prev', n: 1, title: HUB_HOW.prev.title.slice(2), need: '필수', state: pb ? 'done' : 'todo', status: pb ? ok(pb.items.length + '줄') : '',
+    slots.push({ id: 'prev', n: 1, yr: state.year - 1, title: HUB_HOW.prev.title.slice(2), need: '필수', state: pb ? 'done' : 'todo', status: pb ? ok(pb.items.length + '줄') : '',
       acts: up('prev', pb ? '다시 올리기' : '파일 올리기', !pb) + (pb && !seeded ? '<button class="btn small primary" data-prev="make">요구서에 넣기</button>' : '') });
     const hc = hubInfo.cat; const hh = hubInfo.heads || state.depts; const catOk = !!(hc && hc.s);
-    slots.push({ id: 'cat', n: 2, title: HUB_HOW.cat.title.slice(2), need: '권장', state: catOk ? 'done' : 'todo', status: catOk ? ok('세부항목 ' + hc.i + '개') : '',
+    slots.push({ id: 'cat', n: 2, yr: state.year, title: HUB_HOW.cat.title.slice(2), need: '권장', state: catOk ? 'done' : 'todo', status: catOk ? ok('세부항목 ' + hc.i + '개') : '',
       acts: up('cat', catOk ? '다시 올리기' : '파일 올리기', !catOk) });
     const heads = hh.filter((d) => d.head).length;
-    slots.push({ id: 'duty', n: 3, title: HUB_HOW.duty.title.slice(2), need: '필수', state: heads ? 'done' : 'todo', status: heads ? ok('부서장 ' + heads + '명') : '',
+    slots.push({ id: 'duty', n: 3, yr: state.year, title: HUB_HOW.duty.title.slice(2), need: '필수', state: heads ? 'done' : 'todo', status: heads ? ok('부서장 ' + heads + '명') : '',
       acts: up('duty', heads ? '다시 올리기' : '파일 올리기', !heads) + look('admin', '부서장 직접 적기') });
     const ef = state.eduForm; const nUp = eduUploadRows().length;
-    slots.push({ id: 'upload', n: 4, title: HUB_HOW.upload.title.slice(2), need: '권장', state: ef ? 'done' : 'todo', status: ef ? ok('') : '',
+    slots.push({ id: 'upload', n: 4, yr: state.year, title: HUB_HOW.upload.title.slice(2), need: '권장', state: ef ? 'done' : 'todo', status: ef ? ok('') : '',
       acts: up('upload', ef ? '다시 올리기' : '파일 올리기', !ef) + (ef ? '<button class="btn small primary" data-prev="edu-make"' + (nUp ? '' : ' disabled') + '>에듀파인에 올릴 파일 받기</button>' : '') });
     el.innerHTML = slots.map(hubSlot).join('');
     // 사전 작업: 남은 칸 수(필수·권장만)를 편성 진행 탭에 숫자로, 다 끝나면 납작하게
