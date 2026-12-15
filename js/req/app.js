@@ -1305,7 +1305,8 @@
       const top = near.map(known); const people = deptPeople(isMe ? r.dept : id).filter((x) => !near.includes(x.e)); const others = everyone.filter((x) => !near.includes(x.e) && !people.some((y) => y.e === x.e));
       const has = !r.owner || near.includes(r.owner) || people.some((x) => x.e === r.owner) || others.some((x) => x.e === r.owner);
       const opt = (x) => '<option value="' + esc(x.e) + '"' + (x.e === r.owner ? ' selected' : '') + '>' + esc(x.n || x.e.split('@')[0]) + '</option>';
-      return '<select data-k="owner" data-combo="1" class="own' + (r.owner ? '' : ' empty') + (cls ? ' ' + cls : '') + '"' + (ownCan ? '' : ' disabled') + (!r.owner && top.length ? ' data-pref="' + esc(top[0].e) + '"' : '') + ' title="이 줄을 맡은 사람(에듀파인 사업담당 권한 기준). 이름을 치면 전 교직원 중에서 찾아요">' + (top.length && !r.owner ? '' : '<option value="">담당자 없음</option>') + (top.length ? '<optgroup label="바로 위·이 박스">' + top.map(opt).join('') + '</optgroup>' : '') + (top.length && !r.owner ? '<option value="" selected>담당자 없음</option>' : '') + (people.length ? (top.length ? '<optgroup label="우리 부서">' + people.map(opt).join('') + '</optgroup>' : people.map(opt).join('')) : '') + (others.length ? '<optgroup label="다른 부서">' + others.map(opt).join('') + '</optgroup>' : '') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
+      const guess = r.ownerSrc === 'duty' && r.ownerAuto && (r.owner || r.ownerName) === r.ownerAuto;
+      return '<select data-k="owner" data-combo="1" class="own' + (r.owner || r.ownerName ? '' : ' empty') + (guess ? ' own-guess' : '') + (cls ? ' ' + cls : '') + '"' + (ownCan ? '' : ' disabled') + (!r.owner && top.length ? ' data-pref="' + esc(top[0].e) + '"' : '') + ' title="' + (guess ? '업무분장표로 찾은 담당자예요. 맞는지 봐 주세요. ' : '') + '이 줄을 맡은 사람(에듀파인 사업담당 권한 기준). 이름을 치면 전 교직원 중에서 찾아요">' + (!r.owner && r.ownerName ? '<option value="" selected>' + esc(r.ownerName) + ' · 이메일 기다림</option>' : top.length && !r.owner ? '' : '<option value="">담당자 없음</option>') + (top.length ? '<optgroup label="바로 위·이 박스">' + top.map(opt).join('') + '</optgroup>' : '') + (top.length && !r.owner ? '<option value="" selected>담당자 없음</option>' : '') + (people.length ? (top.length ? '<optgroup label="우리 부서">' + people.map(opt).join('') + '</optgroup>' : people.map(opt).join('')) : '') + (others.length ? '<optgroup label="다른 부서">' + others.map(opt).join('') + '</optgroup>' : '') + (has ? '' : '<option value="' + esc(r.owner) + '" selected>' + esc(personName(r.owner)) + '</option>') + '</select>'; };
     const colsRow = '<tr class="box-cols"><th class="c-no" title="⋮⋮ 손잡이를 끌거나 Alt+↑↓로 순서를 바꿔요"><button class="g-all" data-fold-all title="소계가 있는 세부항목을 모두 접거나 모두 펴요" aria-label="모두 접기·펴기">▸▾</button></th>' + COLS.map((c, ci) => (ci === 1 ? '<th class="c-cost" title="' + (isRev ? '수익자부담금·보조금및지원금은 어느 세부사업에 쓰는 돈인지 적어요' : '회계 분류예요. 저절로 골라지니 보통은 그대로 두면 돼요') + '">' + (isRev ? '세부사업' : '원가통계비목') + '</th>' : '') + '<th class="' + c.cls + '" title="' + esc(isRev && c.k === 'item' ? '에듀파인 세입예산관리의 원가통계비목 이름 그대로 (예: 이자수입)' : c.t || '') + '">' + (c.unit ? '<span class="qh">' + c.h + '</span><span class="uh">단위</span>' : isRev && c.k === 'item' ? '원가통계비목' : c.h) + '</th>').join('') + '<th class="c-amt" title="' + '단가×수량×횟수, 1,000원 미만은 올려요. 저절로 계산돼요' + '">요구금액</th><th class="c-own" title="이 줄을 맡은 사람. 박스 머리에서 사업담당을 고르면 한꺼번에 채워져요">담당자</th><th class="c-prev" title="작년 금액과 올해 요구금액의 차이. 칸에 마우스를 올리면 작년 산출식이 보여요">작년<span class="dh">증감</span></th><th class="c-x"></th></tr>';
     // 칸 폭은 colgroup으로(첫 줄이 세부사업 책갈피라 칸이 합쳐져 있어서)
     const head = '<colgroup><col class="c-no">' + COLS.map((c, ci) => (ci === 1 ? '<col class="c-cost">' : '') + '<col class="' + c.cls + '">').join('') + '<col class="c-amt"><col class="c-own"><col class="c-prev"><col class="c-x"></colgroup><thead>' + colsRow.replace(' class="box-cols"', '') + '</thead>';
@@ -2121,6 +2122,7 @@
     if (!p.n && !newDept) return;
     try { localStorage.setItem(K, sig); } catch (e) { /* 괜찮아요 */ }
     await seedFromAdmin(true, true);
+    try { await fillOwners(); } catch (e) { /* 담당자는 관리 화면 단추로 다시 채울 수 있어요 */ }
   }
   /** 호남고 자료 처음부터: 요구서 줄·부서·부서장·통합교부·세부사업 목록을 지워요. 로그인 허용 명단은 그대로. 지우기 직전 상태는 복원점으로 */
   async function wipeYear() {
@@ -2518,6 +2520,39 @@
       } catch (er) { fail(er); }
     };
   }
+  /** 담당자 자동 채우기(사용자 12-15): 빈 담당자 줄만. ① 작년 사업관리카드 담당자 ② 업무분장표에서 업무가 가장 맞는 사람(같은 부서) ③ 부서장.
+   *  명단(로그인·이메일 기다림)에 없는 사람(퇴직 등)은 건너뛰어요. 이메일이 아직 없는 사람은 이름만 붙여 두고, 이메일을 넣으면 연결돼요.
+   *  ownerAuto·ownerSrc: 자동으로 넣은 값과 어디서 찾았는지(사람이 바꾸면 owner가 달라져 표시가 사라져요) */
+  const nameKey = (n) => String(n || '').replace(/\s+/g, '');
+  function personOf(name) {
+    const n = nameKey(name); if (!n) return null;
+    const a = st.allowList.find((x) => nameKey(x.name) === n); if (a) return { email: a.email, name: n };
+    const r = roster().find((x) => x.name === n); return r ? { email: '', name: n } : null;
+  }
+  async function fillOwners() {
+    const ex = ((adminState() || {}).expense) || []; const exById = {}; ex.forEach((e) => { if (e.id) exById[e.id] = e; });
+    const bySub = {}; ex.forEach((e) => { if (!e.owner) return; const k = C.key(e.dept) + '|' + C.key(e.s) + '|' + C.key(e.item); (bySub[k] = bySub[k] || {})[nameKey(e.owner)] = ((bySub[k] || {})[nameKey(e.owner)] || 0) + 1; });
+    const nm = nameMap(); const idOfName = {}; Object.entries(nm).forEach(([k, v]) => { (idOfName[v] = idOfName[v] || []).push(k); });
+    const idx = (st.config && st.config.dutyIdx) || [];
+    const n = { prev: 0, duty: 0, head: 0, none: 0, gone: 0 }; const changes = [];
+    st.rows.filter((r) => live(r) && r.dept !== REV && !r.owner && !r.ownerName).forEach((r) => {
+      let p = null; let src = '';
+      const e = r.srcId && exById[r.srcId];
+      let prevName = e && e.owner;
+      if (!prevName) { const keys = idOfName[r.dept] || []; for (const k of keys) { const m = bySub[k + '|' + C.key(r.s) + '|' + C.key(r.item)]; if (m) { prevName = Object.entries(m).sort((a, b) => b[1] - a[1])[0][0]; break; } } }
+      if (prevName) { p = personOf(prevName); if (p) src = 'prev'; else n.gone++; }
+      if (!p && idx.length) { const g = C.dutyGuess(r, idx, deptName(r.dept)); if (g) { p = personOf(g.name); if (p) src = 'duty'; } }
+      if (!p) { const d = depts().find((x) => x.id === r.dept); p = d && personOf(d.head); if (p) src = 'head'; }
+      if (!p) { n.none++; return; }
+      n[src]++;
+      changes.push([r.id, p.email ? { owner: p.email, ownerAuto: p.email, ownerSrc: src } : { ownerName: p.name, ownerAuto: p.name, ownerSrc: src }]);
+    });
+    if (!changes.length) { toast('채울 빈 담당자 줄이 없어요.' + (n.none ? ' (찾지 못한 줄 ' + n.none + '개)' : '')); return; }
+    for (let i = 0; i < changes.length; i += 200) await store.updateRows(st.year, changes.slice(i, i + 200));
+    changes.forEach(([id, p]) => { const y = st.rows.find((q) => q.id === id); if (y) Object.assign(y, p); });
+    toast('담당자 ' + changes.length + '줄을 채웠어요: 작년 ' + n.prev + ' · 업무분장표 추정 ' + n.duty + ' · 부서장 ' + n.head + (n.none ? ' · 못 찾음 ' + n.none : '') + (n.gone ? ' (작년 담당자가 명단에 없어 건너뛴 줄 ' + n.gone + ')' : '') + '.');
+    renderView();
+  }
   /** 새 부서는 기본 부서(맨 아래) 바로 위에 */
   function insertDept(list, d) { const i = list.findIndex((x) => isBuilt(x)); if (i < 0) list.push(d); else list.splice(i, 0, d); return list; }
   const deptTaken = (name, exceptId) => depts().some((d) => d.id !== exceptId && (d.name === name || C.key(d.name) === C.key(name)));
@@ -2599,6 +2634,9 @@
       const xml = await readHwpxSection(file);
       const list = C.parseDuty(C.hwpxRows(xml));
       if ((list.length < 3 || !list.some((x) => x.head)) && !list.some((x) => x.name === '행정실' && x.head)) { toast('업무분장표가 아닌 것 같아요. 부서와 부장 이름이 있는 업무분장표 한글 파일(.hwpx)을 올려 주세요.'); tellParent({ rq: 'hub-duty-bad', name: file.name }); return; }
+      // 사람별 업무 글은 담당자 찾기에 써요(이름은 파이어베이스 설정 문서에만)
+      const idx = []; list.forEach((d) => (d.people || []).forEach((p) => { if (p.name && p.work) idx.push({ n: p.name, d: d.name, w: String(p.work).slice(0, 400) }); }));
+      if (idx.length) { const keep = ((st.config && st.config.dutyIdx) || []).filter((x) => !idx.some((y) => y.n === x.n && y.d === x.d)); await store.saveConfig(st.year, { dutyIdx: keep.concat(idx) }); }
       dutyToCand(list, file.name);
       if (st.view !== 'admin') go('admin'); else renderAdmin();
       tellParent({ rq: 'hub-duty-cand', n: dutyCand.items.length });
@@ -3141,6 +3179,7 @@
     const addDept = (kind) => { let nm = kind === '교과' ? '새교과' : '새부서'; for (let i = 2; deptTaken(nm); i++) nm = nm.replace(/\d*$/, '') + i; const id = 'd' + Date.now().toString(36); deptFocus = id; store.saveConfig(st.year, { depts: insertDept(depts().slice(), { id, name: nm, head: '', kind }) }).catch(fail); };
     $('#ad-add-dept').onclick = () => addDept('부서'); $('#ad-add-sub').onclick = () => addDept('교과');
     $('#ad-duty-btn').onclick = () => $('#ad-duty').click();
+    $('#ad-fill-own').onclick = (e) => { e.currentTarget.disabled = true; const b = e.currentTarget; fillOwners().catch(fail).finally(() => { b.disabled = false; }); };
     $('#ad-twin-dept').onclick = (e) => openTwins(e.currentTarget);
     $('#ad-duty-cand').addEventListener('change', (e) => { const c = e.target.closest('[data-dc]'); if (c && dutyCand) { dutyCand.items[+c.dataset.dc].on = c.checked; renderDutyCand(); } });
     $('#ad-duty-cand').addEventListener('click', (e) => { if (e.target.closest('[data-dc-close]')) { dutyCand = null; renderDutyCand(); } else if (e.target.closest('[data-dc-go]')) { e.target.disabled = true; dutyApply().catch(fail); } });
@@ -3159,7 +3198,8 @@
         if (e.target.dataset.k === 'pemail') {
           const em = e.target.value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { toast('이메일 모양이 아니에요.'); return; }
           const cur = allowOf(em);
-          store.setAllow(em, Object.assign(cur, { name: cur.name || p.name, depts: [...new Set((cur.depts || []).concat(p.depts))] })).then(() => saveRoster(list.filter((x) => x !== p))).then(() => toast(p.name + ' 선생님을 로그인 명단에 넣었어요.'), fail);
+          const mine = st.rows.filter((r) => live(r) && !r.owner && nameKey(r.ownerName) === p.name).map((r) => [r.id, Object.assign({ owner: em, ownerName: '' }, r.ownerAuto === r.ownerName ? { ownerAuto: em } : {})]);
+          store.setAllow(em, Object.assign(cur, { name: cur.name || p.name, depts: [...new Set((cur.depts || []).concat(p.depts))] })).then(() => saveRoster(list.filter((x) => x !== p))).then(() => (mine.length ? store.updateRows(st.year, mine) : null)).then(() => toast(p.name + ' 선생님을 로그인 명단에 넣었어요.' + (mine.length ? ' 맡은 줄 ' + mine.length + '개도 연결했어요.' : '')), fail);
         }
         return;
       }

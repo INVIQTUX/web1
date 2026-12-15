@@ -196,6 +196,19 @@
     if (Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x))) return 'maybe';
     return '';
   }
+  /** 업무분장표 사람별 업무 글에서 이 줄(세부사업·세부항목·산출내역)과 가장 맞는 사람 찾기.
+   *  글자 두 개씩 묶어(bigram) 겹치는 수로 재요. 흔한 말(교육·운영·학교…)은 빼요. 같은 부서 사람만, 1등이 하나이고 2개 이상 겹칠 때만 */
+  const DUTY_STOP = new Set(['교육', '운영', '학교', '지원', '사업', '관리', '활동', '구입', '업무', '학생', '교사', '계획', '행사', '기타', '경비', '물품', '일반', '수용', '운영비', '교직', '직원', '부서', '담당', '추진', '실시', '협의', '비용']);
+  const bigrams = (t) => { const out = new Set(); String(t || '').split(/[^가-힣A-Za-z0-9]+/).forEach((w) => { for (let i = 0; i + 1 < w.length; i++) { const g = w.slice(i, i + 2); if (/[가-힣]{2}/.test(g) && !DUTY_STOP.has(g)) out.add(g); } }); return out; };
+  function dutyGuess(row, idx, deptName) {
+    const want = bigrams([row.s, row.item, row.basis].join(' ')); if (!want.size) return null;
+    const pool = (idx || []).filter((p) => p.w && (!deptName || key(p.d) === key(deptName) || likeDept(p.d, deptName) === 'same'));
+    const sc = new Map();
+    pool.forEach((p) => { const have = bigrams(p.w); let n = 0; want.forEach((g) => { if (have.has(g)) n++; }); if (n > (sc.get(p.n) || 0)) sc.set(p.n, n); });
+    const top = [...sc.entries()].sort((a, b) => b[1] - a[1]);
+    if (!top.length || top[0][1] < 2 || (top[1] && top[1][1] === top[0][1])) return null;
+    return { name: top[0][0], score: top[0][1] };
+  }
   /** 부서 이름 규칙: 한글·영문·숫자만(띄어쓰기·특수문자 뺌). 기본 부서 두 개는 그대로 */
   const BUILTIN_DEPTS = ['행정실', '행정실(인건비)'];
   const cleanDept = (s) => { const t = String(s || '').trim(); return BUILTIN_DEPTS.includes(t) ? t : t.replace(/[^가-힣A-Za-z0-9]/g, ''); };
@@ -236,7 +249,7 @@
       if (/부장|실장|팀장/.test(tag) && !cur.head) cur.head = name;
       if (/부장|실장/.test(role) && !cur.head) cur.head = name;
       if (!cur.head && /부장|실장/.test(rest.join(' ').slice(0, 40)) && ni <= 1) cur.head = name;
-      cur.people.push({ role: role.replace(/\s+/g, ''), name });
+      cur.people.push({ role: role.replace(/\s+/g, ''), name, work: rest.filter((t, i) => i !== ni).join(' ').replace(/\s+/g, ' ').trim() });
     }
     // 업무분장표가 아닌 표(지침의 일정표 등)에서 '…송부', '예산교부', '외부' 같은 글자가 부서로 잡히지 않게: 부서 이름은 짧은 한글, 사람 이름은 2~4글자
     const okName = (n) => /^[가-힣]{2,4}$/.test(n);
@@ -525,7 +538,7 @@
     return c.apiKey && c.projectId ? c : null;
   }
 
-  const api = { nameSim, parseSubCatalog, fmt, key, num, calc, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, dutyOfficial, sameDept, okDept, cleanDept, BUILTIN_DEPTS, likeDept, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
+  const api = { nameSim, parseSubCatalog, fmt, key, num, calc, amount, formula, problems, splitFormula, suggestCost, subList, parseDuty, dutyOfficial, sameDept, okDept, cleanDept, BUILTIN_DEPTS, likeDept, dutyGuess, hwpxRows, parseRoster, rules, parseConfig, toHangul, prevCost, QTY_UNITS, CNT_UNITS, EDU_UNITS, unitOk, payKind, PAY_KINDS, REV_TABS, REV_SUB_TABS, eduFormula, parseEduRevenue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReqCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
