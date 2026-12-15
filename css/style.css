@@ -1251,3 +1251,7 @@ h3 .h-dot.k-own { background: var(--s-own); } h3 .h-dot.k-alloc { background: va
 .rev-tabs button { flex-direction: row; gap: 6px; min-width: 0; }
 .rev-tabs button em { min-height: 0; }
 .rev-tabs button em:empty { display: none; }
+/* 사전 작업: 꼭 지킬 받기 조건(사용자 12-15 "확실히 명시") */
+.hub-must { margin: 2px 14px 12px; font-size: 12.5px; color: var(--text-2); }
+.hub-must b, .hp-must b { color: var(--orange); margin-right: 4px; }
+.hp-must { margin: 0 0 10px; padding: 9px 12px; border-radius: 10px; background: color-mix(in srgb, var(--orange) 12%, transparent); font-size: 13.5px; }

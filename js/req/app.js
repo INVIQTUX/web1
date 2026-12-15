@@ -2415,7 +2415,7 @@
     try {
       const xml = await readHwpxSection(file);
       const list = C.parseDuty(C.hwpxRows(xml));
-      if (list.length < 3 || !list.some((x) => x.head)) { toast('업무분장표가 아닌 것 같아요. 부서와 부장 이름이 있는 업무분장표 한글 파일(.hwpx)을 올려 주세요.'); tellParent({ rq: 'hub-duty-bad', name: file.name }); return; }
+      if ((list.length < 3 || !list.some((x) => x.head)) && !list.some((x) => x.name === '행정실' && x.head)) { toast('업무분장표가 아닌 것 같아요. 부서와 부장 이름이 있는 업무분장표 한글 파일(.hwpx)을 올려 주세요.'); tellParent({ rq: 'hub-duty-bad', name: file.name }); return; }
       const cur = depts().slice(); let n = 0; let add = 0;
       list.forEach((x) => {
         const hit = cur.find((d) => C.key(d.name) === C.key(x.name));
