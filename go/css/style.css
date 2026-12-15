@@ -123,7 +123,7 @@ svg { width: 1em; height: 1em; flex: none; }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; color: inherit; border-radius: 12px; padding: 2px 6px 2px 0; flex: none; }
 .brand:hover { text-decoration: none; }
 .brand:hover .logo { transform: scale(1.06); }
-.logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 17px; background: linear-gradient(145deg, #0a84ff 0%, #5e5ce6 60%, #bf5af2 100%); box-shadow: 0 4px 12px rgba(10, 132, 255, .3); flex: none; transition: transform .15s; }
+.logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 17px; background: linear-gradient(145deg, #30d158 0%, #1fa95b 60%, #0b7a5a 100%); box-shadow: 0 4px 12px rgba(10, 132, 255, .3); flex: none; transition: transform .15s; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
 .brand-text b { font-size: 14.5px; font-weight: 700; white-space: nowrap; }
 .brand-text span { font-size: 11.5px; color: var(--text-2); white-space: nowrap; }
@@ -1231,3 +1231,28 @@ h3 .h-dot.k-own { background: var(--s-own); } h3 .h-dot.k-alloc { background: va
 .rev-sum .rs-go span { font-weight: 600; color: var(--red); }
 
 .hub-yr { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--blue, #3182f6); background: var(--blue-soft, #eaf2ff); border-radius: 999px; padding: 2px 8px; margin-left: 6px; white-space: nowrap; }
+
+/* ===== 호남고 색: 초록 로고에 맞춘 강조색, 편성 상태 띠는 테마를 따라가요 ===== */
+:root { --blue: #0f8a5f; --blue-2: #13a06e; --blue-soft: rgba(15, 138, 95, .1); --req: #0e7c86; --req-soft: rgba(14, 124, 134, .1);
+  --hero-bg: linear-gradient(120deg, #e9f8ef 0%, #dcf3e6 55%, #d3efe4 100%); --hero-text: #0f2e22; --hero-sub: rgba(15, 46, 34, .66); --hero-chip: rgba(15, 138, 95, .12); --hero-ring-in: #f4fbf7; --hero-eyebrow: #0f8a5f; --hero-shadow: 0 6px 22px rgba(15, 90, 60, .1); }
+:root[data-theme="dark"] { --blue: #34c789; --blue-2: #4fd49a; --blue-soft: rgba(52, 199, 137, .16); --req: #3cc3cf; --req-soft: rgba(60, 195, 207, .14);
+  --hero-bg: radial-gradient(120% 220% at 100% 0%, #0d5a3e 0%, rgba(13, 90, 62, 0) 55%), radial-gradient(90% 200% at 0% 100%, #0b6b5a 0%, rgba(11, 107, 90, 0) 60%), #07100c; --hero-text: #f5f5f7; --hero-sub: rgba(245, 245, 247, .7); --hero-chip: rgba(255, 255, 255, .12); --hero-ring-in: #0a1611; --hero-eyebrow: #7ee2b0; --hero-shadow: 0 10px 30px rgba(0, 40, 20, .3); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --blue: #34c789; --blue-2: #4fd49a; --blue-soft: rgba(52, 199, 137, .16); --req: #3cc3cf; --req-soft: rgba(60, 195, 207, .14);
+    --hero-bg: radial-gradient(120% 220% at 100% 0%, #0d5a3e 0%, rgba(13, 90, 62, 0) 55%), radial-gradient(90% 200% at 0% 100%, #0b6b5a 0%, rgba(11, 107, 90, 0) 60%), #07100c; --hero-text: #f5f5f7; --hero-sub: rgba(245, 245, 247, .7); --hero-chip: rgba(255, 255, 255, .12); --hero-ring-in: #0a1611; --hero-eyebrow: #7ee2b0; --hero-shadow: 0 10px 30px rgba(0, 40, 20, .3); }
+}
+.hero { background: var(--hero-bg); color: var(--hero-text); box-shadow: var(--hero-shadow); }
+.hero h1, .hero p b, .hero .stat b, .ring b { color: var(--hero-text); }
+.hero p, .hero .stat span { color: var(--hero-sub); }
+.hero .stat b small { color: var(--hero-sub); }
+.eyebrow { color: var(--hero-eyebrow); }
+.hero .next-link, .hero .pill { background: var(--hero-chip); color: var(--hero-text); }
+.hero .next-link:hover { background: var(--blue-soft); }
+.ring { background: conic-gradient(var(--blue) 0deg, var(--blue-2) var(--deg), var(--hero-chip) 0); }
+.ring > div { background: var(--hero-ring-in); }
+.tl-line i { background: linear-gradient(90deg, var(--blue), #0e7c86); }
+.tl-bubble span.minus { color: var(--blue-2); }
+html.gated .gate { background: radial-gradient(1200px 600px at 20% 0%, rgba(15, 138, 95, .2), transparent 60%), radial-gradient(900px 600px at 100% 100%, rgba(14, 124, 134, .16), transparent 60%), var(--bg); }
+.link { color: var(--blue); }
+:root[data-theme="dark"] { --blue: #2fbf7f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --blue: #2fbf7f; } }
