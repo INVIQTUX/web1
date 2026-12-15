@@ -302,7 +302,7 @@
       "    function dropsKept() { return request.resource.data.get('deleted', false) == true && resource.data.get('deleted', false) != true && keptRow(); }",
       '    // 줄 완료: 그 줄 담당자 본인만 켜고 꺼요. 완료된 줄은 완료를 풀기 전까지 다른 칸을 못 고쳐요(행정실은 예외)',
       "    function doneKeys() { return request.resource.data.diff(resource.data).affectedKeys().hasAny(['done', 'doneBy', 'doneAt']); }",
-      "    function doneOk() { return (!doneKeys() || resource.data.get('owner', '') == email()) && (resource.data.get('done', false) != true || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneBy', 'doneAt', 'updatedBy', 'updatedAt'])); }",
+      "    function doneOk() { return (!doneKeys() || resource.data.get('owner', '') == email() || get(allowDoc()).data.get('boss', false) == true) && (resource.data.get('done', false) != true || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneBy', 'doneAt', 'updatedBy', 'updatedAt'])); }",
       '    function stamped() { return request.resource.data.updatedBy == email() && request.resource.data.updatedAt == request.time; }',
       '',
       '    match /allow/{e} {',

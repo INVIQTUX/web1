@@ -1297,3 +1297,4 @@ tr.pg-sub td { font-size: 12px; color: var(--muted, #6e6e73); padding-top: 3px; 
 .done-chk { width: 22px; height: 22px; padding: 0; border-radius: 50%; font-size: 12px; line-height: 20px; text-align: center; color: transparent; }
 .done-chk:not(:disabled):hover { color: #34c759; border-color: #34c759; }
 .done-chk.on { color: #fff; }
+.done-chk.on.proxy { background: #fff; color: #34c759; border: 2px solid #34c759; line-height: 18px; }
