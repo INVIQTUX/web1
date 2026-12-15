@@ -50,6 +50,8 @@
   const roundUnit = () => (st.config && st.config.roundUnit) || 1000;
   // 세입도 1,000원 미만 올림(에듀파인 세입 요구액도 그렇게 계산돼요: 1,234,200원*1교= → 1,235,000)
   const amt = (r) => C.amount(r, roundUnit());
+  /** 예산은 천원 단위: 작년 금액도 같은 단위로 올림(끝전 때문에 ▲260 같은 증감이 생기지 않게) */
+  const unitUp = (v) => { const u = roundUnit(); return !v || u <= 1 ? v : Math.ceil(v / u - 1e-9) * u; };
   /* 목적사업비(추경 예정) 줄: 행정실이 재원 구분 파일을 올리면 config.defer에 세부사업|세부항목 열쇠가 와요. 합계에서는 빼고 줄은 흐리게 남겨요 */
   const dKey = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().replace(/^\d+\.\s*/, '').replace(/[\s․·•ㆍ_]/g, '').replace(/^\[[^\]]*\]/, '');
   let deferSet = null; let deferSig = '';
@@ -782,7 +784,7 @@
       route(); renderTabs();
     }, fail));
     if (st.admin) {
-      unsubs.push(store.watchRows(y, null, (rows) => { st.rows = rows; if (!st.ready) tellParent({ rq: 'ready' }); st.ready = true; renderView(); if (st.admin) renderTabs(); queueSync(); queueAutoAlloc(); queueAutoSeed(); if (gotoQueued) { const m = gotoQueued; gotoQueued = null; window.postMessage(m, location.origin); } if (seedQueued) { const f = seedQueued; seedQueued = null; f(); } }, fail));
+      unsubs.push(store.watchRows(y, null, (rows) => { st.rows = rows; if (!st.ready) tellParent({ rq: 'ready' }); st.ready = true; renderView(); if (st.admin) renderTabs(); queueSync(); queueAutoAlloc(); queueAutoSeed(); queueAutoTidy(); if (gotoQueued) { const m = gotoQueued; gotoQueued = null; window.postMessage(m, location.origin); } if (seedQueued) { const f = seedQueued; seedQueued = null; f(); } }, fail));
       unsubs.push(store.watchStatus(y, (s) => { st.status = s; renderView(); renderTabs(); queueSync(); }, fail));
       unsubs.push(store.watchRequests((list) => { st.requests = list.filter((r) => !st.allowList.some((a) => a.email === r.email)); st.reqErr = false; renderTabs(); if (st.view === 'admin') renderAdmin(); }, () => { st.reqErr = true; if (st.view === 'admin') renderAdmin(); }));
       unsubs.push(store.watchAllow((list) => { st.allowList = list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'ko')); publishPeople(); if (st.view === 'admin') renderAdmin(); else renderView(); }));
@@ -1333,7 +1335,7 @@
     const noteCan = (r) => r.dept !== REV && (st.admin || midCan(r.dept));
     const noteRow = (r) => (r.adjNote ? '<tr class="note-row" data-note="' + r.id + '"><td class="c-no"></td><td colspan="10"><div class="adj-note"><span class="an-k">의견</span><span class="an-t">' + esc(r.adjNote) + '</span><span class="an-by">' + esc(r.adjNoteBy || '') + '</span>' + (noteCan(r) ? '<button class="an-ed" data-act="note">고치기</button>' : '') + '</div></td></tr>' : '');
     const rowHtml = (r, i) => {
-      const bad = C.problems(r); const a = amt(r); const diff = a - (+r.prev || 0); const gf = flags[r.id] || { head: true, n: 1 };
+      const bad = C.problems(r); const a = amt(r); const diff = a - unitUp(+r.prev || 0); const gf = flags[r.id] || { head: true, n: 1 };
       rowCan = isMe ? rowMine(r) && rowOpen(r) : can; ownCan = isMe ? rowOpen(r) : can; const isRev = r.dept === REV; const dl = doneLocked(r); if (dl) { rowCan = false; ownCan = false; }
       const cell = (c) => {
         const v = val(r, c.k); const dis = rowCan ? '' : ' disabled';
@@ -1436,7 +1438,7 @@
   function tipFor(tr, show) {
     if (!show && tipTr !== tr) return;
     const r0 = st.rows.find((x) => x.id === tr.dataset.id); if (!r0) return hideTip();
-    const r = merged(r0); const p = +r.prev || 0; const a = amt(r);
+    const r = merged(r0); const p = unitUp(+r.prev || 0); const a = amt(r);
     if (!p && !r.prevF && !r.adjBy && !a) return hideTip();
     let t = $('#prev-tip'); if (!t) { t = document.createElement('div'); t.id = 'prev-tip'; t.className = 'prev-tip'; t.setAttribute('role', 'tooltip'); document.body.appendChild(t); }
     const d = a - p;
@@ -2062,7 +2064,8 @@
     const fromPrev = (e) => {
       const has3 = C.num(e.price) != null;
       const sp = has3 ? { price: C.num(e.price), qty: C.num(e.qty), qtyU: e.qtyU || '', cnt: C.num(e.cnt), cntU: e.cntU || '' } : C.splitFormula(e.reqF);
-      const o = Object.assign({ s: e.s || '', item: e.item || '', basis: e.basis || '', prev: +e.prev || 0, prevF: e.reqF || '' }, sp || { price: null, qty: null, cnt: 1 });
+      const o = Object.assign({ s: e.s || '', item: e.item || '', basis: e.basis || '', prev: unitUp(+e.prev || 0), prevF: e.reqF || '' }, sp || { price: null, qty: null, cnt: 1 });
+      if (C.num(o.price) != null && (C.num(o.qty) == null ? 1 : C.num(o.qty)) === 1 && (C.num(o.cnt) == null ? 1 : C.num(o.cnt)) === 1) o.price = unitUp(C.num(o.price));
       if (e.alloc) o.alloc = e.alloc;
       if (!o.qtyU) o.qtyU = '식'; if (!o.cntU) o.cntU = '회'; if (o.qty == null && sp) o.qty = 1; if (o.cnt == null) o.cnt = 1;
       if (e.owner) { const ps = deptPeople(byName[C.key(e.dept)]); const hit = ps.find((x) => x.n && x.n.replace(/\s/g, '') === String(e.owner).replace(/\s/g, '')); if (hit) o.owner = hit.e; }
@@ -2122,7 +2125,24 @@
     if (!p.n && !newDept) return;
     try { localStorage.setItem(K, sig); } catch (e) { /* 괜찮아요 */ }
     await seedFromAdmin(true, true);
-    try { await fillOwners(); } catch (e) { /* 담당자는 관리 화면 단추로 다시 채울 수 있어요 */ }
+    try { await autoOwners(true); } catch (e) { /* 담당자는 관리 화면 단추로 다시 채울 수 있어요 */ }
+  }
+  /** SITE.auto 학교만: 관리자가 열면(브라우저마다 학년도에 한 번) 작년에서 온 끝전 줄을 천원 단위로 맞추고 빈 담당자를 채워요 */
+  let autoTidyT = null;
+  function queueAutoTidy() { if (!SITE.auto || !st.admin || !st.ready) return; clearTimeout(autoTidyT); autoTidyT = setTimeout(autoTidy, 1500); }
+  async function autoTidy() {
+    const K = SITE.k('autotidy-') + st.year; if (localStorage.getItem(K) === '1' || !st.admin) return;
+    try { localStorage.setItem(K, '1'); } catch (e) { /* 괜찮아요 */ }
+    const fix = [];
+    st.rows.filter((r) => live(r) && r.srcId && statusOf(r.dept) === 'draft').forEach((r) => {
+      const p = +r.prev || 0; const patch = {};
+      if (p && unitUp(p) !== p) patch.prev = unitUp(p);
+      const pr = C.num(r.price);
+      if (pr != null && pr === p && unitUp(pr) !== pr && (C.num(r.qty) == null ? 1 : C.num(r.qty)) === 1 && (C.num(r.cnt) == null ? 1 : C.num(r.cnt)) === 1) patch.price = unitUp(pr);
+      if (Object.keys(patch).length) fix.push([r.id, patch]);
+    });
+    if (fix.length) { await store.updateRows(st.year, fix); fix.forEach(([id, p]) => Object.assign(st.rows.find((q) => q.id === id) || {}, p)); }
+    if (st.rows.some((r) => live(r) && r.dept !== REV && !r.owner && !r.ownerName && !r.ownerSrc)) await autoOwners(true);
   }
   /** 호남고 자료 처음부터: 요구서 줄·부서·부서장·통합교부·세부사업 목록을 지워요. 로그인 허용 명단은 그대로. 지우기 직전 상태는 복원점으로 */
   async function wipeYear() {
@@ -2529,13 +2549,13 @@
     const a = st.allowList.find((x) => nameKey(x.name) === n); if (a) return { email: a.email, name: n };
     const r = roster().find((x) => x.name === n); return r ? { email: '', name: n } : null;
   }
-  async function fillOwners() {
+  async function autoOwners(quiet) {
     const ex = ((adminState() || {}).expense) || []; const exById = {}; ex.forEach((e) => { if (e.id) exById[e.id] = e; });
     const bySub = {}; ex.forEach((e) => { if (!e.owner) return; const k = C.key(e.dept) + '|' + C.key(e.s) + '|' + C.key(e.item); (bySub[k] = bySub[k] || {})[nameKey(e.owner)] = ((bySub[k] || {})[nameKey(e.owner)] || 0) + 1; });
     const nm = nameMap(); const idOfName = {}; Object.entries(nm).forEach(([k, v]) => { (idOfName[v] = idOfName[v] || []).push(k); });
     const idx = (st.config && st.config.dutyIdx) || [];
     const n = { prev: 0, duty: 0, head: 0, none: 0, gone: 0 }; const changes = [];
-    st.rows.filter((r) => live(r) && r.dept !== REV && !r.owner && !r.ownerName).forEach((r) => {
+    st.rows.filter((r) => live(r) && r.dept !== REV && !r.owner && !r.ownerName && !(quiet && r.ownerSrc)).forEach((r) => {
       let p = null; let src = '';
       const e = r.srcId && exById[r.srcId];
       let prevName = e && e.owner;
@@ -2547,7 +2567,7 @@
       n[src]++;
       changes.push([r.id, p.email ? { owner: p.email, ownerAuto: p.email, ownerSrc: src } : { ownerName: p.name, ownerAuto: p.name, ownerSrc: src }]);
     });
-    if (!changes.length) { toast('채울 빈 담당자 줄이 없어요.' + (n.none ? ' (찾지 못한 줄 ' + n.none + '개)' : '')); return; }
+    if (!changes.length) { if (!quiet) toast('채울 빈 담당자 줄이 없어요.' + (n.none ? ' (찾지 못한 줄 ' + n.none + '개)' : '')); return; }
     for (let i = 0; i < changes.length; i += 200) await store.updateRows(st.year, changes.slice(i, i + 200));
     changes.forEach(([id, p]) => { const y = st.rows.find((q) => q.id === id); if (y) Object.assign(y, p); });
     toast('담당자 ' + changes.length + '줄을 채웠어요: 작년 ' + n.prev + ' · 업무분장표 추정 ' + n.duty + ' · 부서장 ' + n.head + (n.none ? ' · 못 찾음 ' + n.none : '') + (n.gone ? ' (작년 담당자가 명단에 없어 건너뛴 줄 ' + n.gone + ')' : '') + '.');
@@ -3179,7 +3199,7 @@
     const addDept = (kind) => { let nm = kind === '교과' ? '새교과' : '새부서'; for (let i = 2; deptTaken(nm); i++) nm = nm.replace(/\d*$/, '') + i; const id = 'd' + Date.now().toString(36); deptFocus = id; store.saveConfig(st.year, { depts: insertDept(depts().slice(), { id, name: nm, head: '', kind }) }).catch(fail); };
     $('#ad-add-dept').onclick = () => addDept('부서'); $('#ad-add-sub').onclick = () => addDept('교과');
     $('#ad-duty-btn').onclick = () => $('#ad-duty').click();
-    $('#ad-fill-own').onclick = (e) => { e.currentTarget.disabled = true; const b = e.currentTarget; fillOwners().catch(fail).finally(() => { b.disabled = false; }); };
+    $('#ad-fill-own').onclick = (e) => { e.currentTarget.disabled = true; const b = e.currentTarget; autoOwners().catch(fail).finally(() => { b.disabled = false; }); };
     $('#ad-twin-dept').onclick = (e) => openTwins(e.currentTarget);
     $('#ad-duty-cand').addEventListener('change', (e) => { const c = e.target.closest('[data-dc]'); if (c && dutyCand) { dutyCand.items[+c.dataset.dc].on = c.checked; renderDutyCand(); } });
     $('#ad-duty-cand').addEventListener('click', (e) => { if (e.target.closest('[data-dc-close]')) { dutyCand = null; renderDutyCand(); } else if (e.target.closest('[data-dc-go]')) { e.target.disabled = true; dutyApply().catch(fail); } });
