@@ -2,7 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<script src="js/site.js?v=223"></script><!-- 학교별 설정(호남중/호남고) -->
+<script src="js/site.js?v=224"></script>
+<script src="js/fb-sdk.js?v=224"></script><!-- 학교별 설정(호남중/호남고) -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
@@ -33,19 +34,18 @@
 <div id="msg">불러오는 중…</div>
 <div class="sum" id="sum"></div>
 <ul id="list"></ul>
-<script src="data/firebase-config.js?v=223"></script>
-<script src="js/calc.js?v=223"></script>
-<script src="js/req/core.js?v=223"></script>
-<script src="js/audit.js?v=223"></script>
+<script src="data/firebase-config.js?v=224"></script>
+<script src="js/calc.js?v=224"></script>
+<script src="js/req/core.js?v=224"></script>
+<script src="js/audit.js?v=224"></script>
 <script type="module">
-  const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
   const $ = (q) => document.querySelector(q);
   const f = (n) => (n == null ? '—' : Math.round(n).toLocaleString('ko-KR') + '원');
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let cfg = window.FIREBASE_CONFIG; try { const s = localStorage.getItem(SITE.k('req-fb')); if (!cfg && s) cfg = JSON.parse(s); } catch (e) { /* 무시 */ }
   const ysel = $('#y'); [2027, 2028, 2026].forEach((y) => ysel.add(new Option(y + '학년도', y)));
   try { const a = JSON.parse(localStorage.getItem(SITE.k('budget-v1'))); if (a && a.year) ysel.value = a.year; } catch (e) { /* 무시 */ }
-  const [app, A, F] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
+  const [app, A, F] = await window.loadFirebase();
   const fa = app.initializeApp(cfg); const auth = A.getAuth(fa); await auth.authStateReady(); const fs = F.getFirestore(fa);
   async function check() {
     if (!auth.currentUser) { $('#msg').textContent = '로그인돼 있지 않아요. 편성 도우미(예산요구서)에서 행정실 계정으로 먼저 로그인한 뒤 이 화면을 새로 고쳐 주세요.'; return; }
