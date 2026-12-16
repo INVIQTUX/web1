@@ -65,7 +65,8 @@
     return {
       mode: 'firebase',
       async init() {
-        const [app, a, f] = await window.loadFirebase();
+        const B = 'https://www.gstatic.com/firebasejs/13.4.0/';
+        const [app, a, f] = await (window.loadFirebase ? window.loadFirebase() : Promise.all([import(B + 'firebase-app.js'), import(B + 'firebase-auth.js'), import(B + 'firebase-firestore.js')]));
         A = a; F = f;
         const fa = app.initializeApp(cfg);
         auth = A.getAuth(fa); auth.languageCode = 'ko';
