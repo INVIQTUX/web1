@@ -4,7 +4,6 @@
  *  두 어댑터는 같은 메서드를 가진다. */
 (function () {
   'use strict';
-  const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
   // 로그인 링크에 붙는 값을 뺀 주소
   const cleanUrl = () => { const u = new URL(location.href); ['mode', 'oobCode', 'apiKey', 'lang', 'continueUrl', 'tenantId'].forEach((k) => u.searchParams.delete(k)); return u; };
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -66,7 +65,7 @@
     return {
       mode: 'firebase',
       async init() {
-        const [app, a, f] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
+        const [app, a, f] = await window.loadFirebase();
         A = a; F = f;
         const fa = app.initializeApp(cfg);
         auth = A.getAuth(fa); auth.languageCode = 'ko';

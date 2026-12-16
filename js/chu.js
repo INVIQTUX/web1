@@ -1,7 +1,6 @@
 /* 추경 도우미 화면: 선생님 한 분씩 옆에 앉아 줄마다 쓸 돈(집행예정액)을 같이 고치면 추경액이 바로 계산돼요.
  * 로그인·서버는 본예산 편성 도우미와 같아요(파이어베이스). 자료는 supp/{학년도} 문서와 그 아래 lines에 저장해요(행정실만).
  * 계산은 js/chu-core.js */
-const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const C = window.ChuCore;
 const $ = (q, el) => (el || document).querySelector(q);
 const $$ = (q, el) => Array.from((el || document).querySelectorAll(q));
@@ -62,7 +61,7 @@ if (!cfg) {
   showGate('연결 설정이 없어요', '파이어베이스 연결 설정이 없어요. 먼저 본예산 편성 도우미 › 예산요구서 › 관리에서 연결해 주세요.', '');
 } else {
   // window.CHU_FAKE: 화면을 점검할 때만 넣는 가짜 서버(평소에는 없음)
-  const mods = window.CHU_FAKE || await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
+  const mods = window.CHU_FAKE || await window.loadFirebase();
   A = mods[1]; F = mods[2];
   const fa = mods[0].initializeApp(cfg);
   auth = A.getAuth(fa); fs = F.getFirestore(fa);
