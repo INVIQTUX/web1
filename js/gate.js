@@ -42,7 +42,7 @@
     store = window.ReqStore.createFirebase(cfg, emu ? { emulator: { auth: emu.split(',')[0], firestore: emu.split(',')[1] } } : null);
     try { await store.init(); } catch (e) {
       clearTimeout(slow); part(null); $('#gate-offline').hidden = false;
-      msg('로그인 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'); return;
+      msg('로그인 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요. (' + String((e && (e.code || e.message)) || e).slice(0, 120) + ')'); if (window.diagShow) window.diagShow('로그인 준비 파일을 불러오지 못했어요.'); return;
     }
     try { if (await store.completeLink()) msg(''); } catch (e) { msg('로그인 링크가 만료됐거나 잘못됐어요. 다시 받아 주세요.'); }
     store.onAuth(async (u) => {
@@ -63,7 +63,7 @@
     });
   }
 
-  $('#gate-google').onclick = () => store && store.signInGoogle().catch((e) => msg(/popup|cancel/i.test(e.code || '') ? '로그인 창이 닫혔어요. 다시 눌러 주세요.' : /unauthorized|disallowed|admin|policy|access/i.test((e.code || '') + (e.message || '')) ? '학교 계정에서 외부 로그인을 막아 두었어요. 아래 "로그인 링크 받기"를 써 주세요.' : '로그인하지 못했어요: ' + (e.code || e.message)));
+  $('#gate-google').onclick = () => store && (store ? store.signInGoogle() : Promise.reject({ code: 'not-ready' })).catch((e) => msg(/not-ready/.test(e.code || '') ? '아직 준비 중이에요. 잠시 뒤 다시 눌러 주세요.' : /network-request-failed|internal-error|timeout/i.test(e.code || '') ? '구글 로그인 서버에 연결하지 못했어요(학교 보안 장비가 막은 것 같아요). 아래 "로그인 링크 받기"로 메일 링크를 받아 들어와 주세요.' : /popup|cancel/i.test(e.code || '') ? '로그인 창이 닫혔어요. 다시 눌러 주세요.' : /unauthorized|disallowed|admin|policy|access/i.test((e.code || '') + (e.message || '')) ? '학교 계정에서 외부 로그인을 막아 두었어요. 아래 "로그인 링크 받기"를 써 주세요.' : '로그인하지 못했어요: ' + (e.code || e.message)));
   $('#gate-link').onsubmit = (e) => {
     e.preventDefault(); const em = $('#gate-email').value.trim().toLowerCase();
     store.sendLink(em).then(() => msg(em + ' 로 로그인 링크를 보냈어요. 메일의 링크를 이 컴퓨터에서 눌러 주세요. 안 보이면 스팸함도 확인해 주세요.'), (er) => msg('링크를 보내지 못했어요: ' + (er.code || er.message)));
@@ -150,5 +150,6 @@
   };
   if ($('#tab-requests').classList.contains('active')) window.ReqEmbed.show();
 
+  window.__appOk = true;
   startGate();
 })();

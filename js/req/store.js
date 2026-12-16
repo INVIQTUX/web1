@@ -74,7 +74,14 @@
         if (emu) { A.connectAuthEmulator(auth, 'http://' + emu.auth, { disableWarnings: true }); const [h, p] = emu.firestore.split(':'); F.connectFirestoreEmulator(fs, h, +p); }
       },
       onAuth(cb) { return A.onAuthStateChanged(auth, (u) => { user = u; cb(u ? { email: me(), name: u.displayName || '' } : null); }); },
-      async signInGoogle() { const p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); await A.signInWithPopup(auth, p); },
+      async signInGoogle() {
+        const p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+        try { await A.signInWithPopup(auth, p); } catch (e) {
+          // 팝업이 막힌 PC: 같은 창에서 구글 로그인으로 넘어갔다 돌아와요
+          if (/popup-blocked|operation-not-supported|web-storage-unsupported/.test(e.code || '')) { await A.signInWithRedirect(auth, p); return; }
+          throw e;
+        }
+      },
       async sendLink(email) {
         const url = cleanUrl(); url.hash = '';
         await A.sendSignInLinkToEmail(auth, email, { url: url.toString(), handleCodeInApp: true });
