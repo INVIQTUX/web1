@@ -2955,7 +2955,7 @@
     $('#rq-tabs').addEventListener('click', (e) => { if (e.target.closest('[data-trash-tab]')) { flushAll(); openTrash(); return; } const b = e.target.closest('button[data-v]'); if (!b) return; flushAll();
       if (b.dataset.who) { st.who = b.dataset.who === 'me' && st.user ? [st.user.email] : []; st.focusIds = null; if (st.view === ALLR) { renderView(); return; } } // 전체 보기 = 모든 줄, 내 것만 보기 = 내 이름표
       go(b.dataset.v); });
-    $('#rq-google').onclick = () => store.signInGoogle().catch((e) => { $('#rq-login-msg').textContent = /popup|cancel/i.test(e.code || '') ? '로그인 창이 닫혔어요. 다시 눌러 주세요.' : /unauthorized|disallowed|admin|policy|access/i.test((e.code || '') + (e.message || '')) ? '학교 계정에서 외부 로그인을 막아 두었어요. 아래 "로그인 링크 받기"를 써 주세요.' : '로그인하지 못했어요: ' + (e.code || e.message); });
+    $('#rq-google').onclick = () => store.signInGoogle().catch((e) => { $('#rq-login-msg').textContent = /network-request-failed|internal-error|timeout/i.test(e.code || '') ? '구글 로그인 서버에 연결하지 못했어요(학교 보안 장비가 막은 것 같아요). 아래 "로그인 링크 받기"로 메일 링크를 받아 들어와 주세요.' : /popup|cancel/i.test(e.code || '') ? '로그인 창이 닫혔어요. 다시 눌러 주세요.' : /unauthorized|disallowed|admin|policy|access/i.test((e.code || '') + (e.message || '')) ? '학교 계정에서 외부 로그인을 막아 두었어요. 아래 "로그인 링크 받기"를 써 주세요.' : '로그인하지 못했어요: ' + (e.code || e.message); });
     $('#rq-link-form').onsubmit = (e) => { e.preventDefault(); const em = $('#rq-link-email').value.trim().toLowerCase(); store.sendLink(em).then(() => ($('#rq-login-msg').innerHTML = '<b>' + esc(em) + '</b>로 로그인 링크를 보냈어요. 메일의 링크를 이 컴퓨터에서 눌러 주세요. 안 보이면 스팸함도 확인해 주세요.'), (er) => ($('#rq-login-msg').textContent = '링크를 보내지 못했어요: ' + (er.code || er.message))); };
     $('#rq-out').onclick = () => { flushAll(); store.signOut(); };
     $('#rq-denied-out').onclick = () => store.signOut();
@@ -3340,5 +3340,6 @@
   const _route = route;
   route = function () { _route(); if (!watchUnread._on && st.config) { watchUnread._on = true; watchUnread(); } }; // eslint-disable-line no-func-assign
 
+  window.__appOk = true;
   start();
 })();
