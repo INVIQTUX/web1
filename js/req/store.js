@@ -46,7 +46,7 @@
       watchStatus(y, cb) { return watch(() => cb(Object.assign({}, yr(y).status))); },
       async setStatus(y, dept, data) { yr(y).status[dept] = Object.assign({}, yr(y).status[dept], data, { by: me.email, at: now() }); commit(); },
       watchChat(y, dept, cb) { return watch(() => cb(yr(y).chat.filter((m) => m.dept === dept))); },
-      async sendChat(y, dept, text, name) { yr(y).chat.push({ id: uid(), dept, text, by: me.email, name: name || me.name, at: now() }); commit(); },
+      async sendChat(y, dept, text, name, ex) { yr(y).chat.push(Object.assign({ id: uid(), dept, text, by: me.email, name: name || me.name, at: now() }, ex || {})); commit(); },
       // 수정 이력(지우거나 고치지 않고 쌓기만)
       async addLog(y, o) { const L = (yr(y).log = yr(y).log || []); L.push(Object.assign({}, o, { id: uid(), by: me.email, at: now() })); if (L.length > 3000) L.splice(0, L.length - 3000); commit(); },
       watchLog(y, cb, err, n) { return watch(() => cb((yr(y).log || []).slice(-(n || 500)).reverse())); },
@@ -149,7 +149,7 @@
         const q = F.query(F.collection(fs, 'years', String(y), 'chat'), F.where('dept', '==', dept));
         return F.onSnapshot(q, (s) => cb(snapList(s).sort((a, b) => String(a.at).localeCompare(String(b.at)))), err);
       },
-      async sendChat(y, dept, text, name) { await F.addDoc(F.collection(fs, 'years', String(y), 'chat'), { dept, text, by: me(), name: name || '', at: F.serverTimestamp() }); },
+      async sendChat(y, dept, text, name, ex) { await F.addDoc(F.collection(fs, 'years', String(y), 'chat'), Object.assign({}, ex || {}, { dept, text, by: me(), name: name || '', at: F.serverTimestamp() })); },
       async addLog(y, o) { await F.addDoc(F.collection(fs, 'years', String(y), 'log'), Object.assign({}, o, { by: me(), at: F.serverTimestamp() })); },
       watchLog(y, cb, err, n) { return F.onSnapshot(F.query(F.collection(fs, 'years', String(y), 'log'), F.orderBy('at', 'desc'), F.limit(n || 500)), (s) => cb(snapList(s)), err); },
       async rowLog(y, id) { const s = await F.getDocs(F.query(F.collection(fs, 'years', String(y), 'log'), F.where('ids', 'array-contains', id))); return snapList(s).sort((a, b) => String(b.at).localeCompare(String(a.at))); }

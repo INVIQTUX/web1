@@ -6,6 +6,7 @@
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
   /** 모든 작은 창(팝업) 공통 위치: 누른 것 아래(자리 없으면 위), 화면 밖으로 안 나가고, 화면보다 길면 안에서 스크롤 */
   function placePop(pop, anchor, align) {
+    if (pop.id !== 'unit-pop' && !pop.querySelector(':scope > .pop-x')) pop.insertAdjacentHTML('afterbegin', '<button type="button" class="icon pop-x" data-pop-x title="닫기 (Esc)">×</button>');
     const r = anchor.getBoundingClientRect(); const W = window.innerWidth; const H = window.innerHeight; const m = 8;
     pop.style.maxWidth = (W - m * 2) + 'px'; pop.style.maxHeight = ''; pop.style.overflowY = '';
     const w = pop.offsetWidth; let h = pop.offsetHeight;
@@ -44,7 +45,7 @@
     config: null, rows: [], status: {}, chat: [], allowList: [], requests: [], reqErr: false,
     view: null, // 부서 id | 'all' | 'admin' | 'me'(내 담당)
     meOpen: new Set(), autoMe: !/^#\w/.test(location.hash),
-    gfold: new Set(), subFilter: '', pending: {}, wantFocus: null, unread: {}, fold: new Set(), mine: false
+    gfold: new Set(), subFilter: '', pending: {}, wantFocus: null, unread: {}, chatAll: {}, chatReply: null, fold: new Set(), mine: false
   };
   let guide = guideOf(st.year);
   let subs = C.subList(guide);
@@ -556,7 +557,9 @@
   function catOut(e) { if (!e.target.closest || !e.target.closest('#cat-pop')) closeCatPop(); }
   // 작은 창은 모두 Esc·바깥 누르기·× 로 닫혀요
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#cat-pop')) closeCatPop(); });
-  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#cat-pop [data-pop-x]')) closeCatPop(); }, true);
+  // 작은 창의 오른쪽 위 ×: 어느 창이든 같은 단추로 닫혀요
+  document.addEventListener('click', (e) => { const x = e.target.closest && e.target.closest('[data-pop-x]'); if (!x) return; const p = x.parentElement; e.stopPropagation();
+    if (p.id === 'cat-pop') closeCatPop(); else if (p.id === 'note-pop' && p._close) p._close(); else p.remove(); }, true);
   const popX = '<button class="icon pop-x" data-pop-x title="닫기 (Esc)">×</button>';
   function closeCatPop() { const p = $('#cat-pop'); if (p) p.remove(); document.removeEventListener('mousedown', catOut, true); }
   // 학교 규칙(사용자 12-14): 산출내역에 강사비 → 운영수당, 비품구입비 → 비품구입비, 협의회 + 통합교부 → 목적사업업무추진비. 무조건 이 비목
@@ -871,6 +874,15 @@
     renderView();
   }
   function go(v) { location.hash = v; }
+  /** 줄 하나로 이동해 잠깐 빛나게(대화방의 의견 글에서) */
+  function gotoRow(id) {
+    const r = st.rows.find((x) => x.id === id && live(x)); if (!r) { toast('지워진 줄이에요.'); return; }
+    st.focusIds = null;
+    const show = () => { const tr = $('#dv-grid tr[data-id="' + CSS.escape(id) + '"]'); if (!tr) return false; tr.scrollIntoView({ block: 'center', behavior: 'smooth' }); tr.classList.remove('row-flash'); void tr.offsetWidth; tr.classList.add('row-flash'); return true; };
+    if (st.view === r.dept || st.view === ALLR || st.view === ME) { st.fold.delete && [...st.fold].forEach((k) => { if (String(k).includes(r.s || '')) st.fold.delete(k); }); renderView(); if (show()) return; }
+    if (st.view !== r.dept) go(r.dept);
+    let n = 0; const t = setInterval(() => { if (show() || ++n > 20) clearInterval(t); }, 150);
+  }
   /** 행정실: 에듀파인 세출예산관리처럼 세입예산 · 세출예산 · 조정대상을 위쪽에 늘 보여요(편성 도우미가 계산한 값) */
   /** 편성 도우미가 계산해 둔 세입·세출·조정대상 계산식(같은 브라우저). 올해 것이 아니면 null */
   function ownRevRaw() { let o = null; try { o = JSON.parse(localStorage.getItem(OWNREV_KEY)); } catch (e) { o = null; } return o && +o.y === st.year && o.rt != null && o.et != null ? o : null; }
@@ -1763,7 +1775,20 @@
   }
 
   /** 의견 처리됨: 의견을 남긴 뒤 그 줄이 다시 고쳐졌으면(15초 넘게 뒤) */
-  const noteDone = (r) => { const u = +new Date(r.updatedAt || 0); return !!(r.adjNote && r.adjNoteAt && u && u - +r.adjNoteAt > 15000); };
+  const noteDone = (r) => { const u = +new Date(r.updatedAt || 0); return !!(r.adjNote && r.adjNoteAt && ((u && u - +r.adjNoteAt > 15000) || noteReplies(r).length)); };
+  /** 의견 = 부서 대화방 글 하나: 의견 글(kind note)과 그 답(kind reply)은 rowId로 그 줄에 이어져요 */
+  const chatOf = (d) => (st.chatAll && st.chatAll[d]) || (chatId() === d ? st.chat : []) || [];
+  const noteReplies = (r) => chatOf(r.dept).filter((m) => m.rowId === r.id && m.kind === 'reply' && (!r.adjNoteAt || +new Date(m.at || Date.now()) >= +r.adjNoteAt - 1000));
+  const whenS = (t) => (t ? new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+  /** 대화방에 답이 오면 표의 💬 색만 바로 바꿔요(주황 → 회색) */
+  function refreshBubs() {
+    $$('.note-bub:not(.add)').forEach((b) => { const tr = b.closest('tr[data-id]'); const r = tr && st.rows.find((x) => x.id === tr.dataset.id); if (!r) return;
+      const d = noteDone(r); b.classList.toggle('done', d); b.title = (d ? '처리된 의견' : '아직 답이 없는 의견') + ' · 눌러서 보기'; });
+  }
+  function sendNoteChat(r, text, kind, replyTo) {
+    const ex = { rowId: r.id, kind: kind }; if (replyTo) ex.replyTo = replyTo;
+    return store.sendChat(st.year, r.dept, text, myName() || (st.mid ? '교감선생님' : '행정실'), ex);
+  }
   /** 담당자 옆 작은 말풍선: 답 없는 의견 주황, 처리된 의견 회색 */
   const noteBub = (r) => (r.adjNote ? '<button type="button" class="note-bub' + (noteDone(r) ? ' done' : '') + '" data-act="note-see" title="' + (noteDone(r) ? '처리된 의견' : '아직 답이 없는 의견') + ' · 눌러서 보기">💬</button>'
     : r.dept !== REV && (st.admin || midCan(r.dept)) ? '<button type="button" class="note-bub add" data-act="note-see" title="이 줄에 의견 남기기 (선생님 화면에 보여요)">💬</button>' : '');
@@ -1774,9 +1799,11 @@
     let pop = $('#note-pop'); if (pop) pop.remove();
     pop = document.createElement('div'); pop.id = 'note-pop'; pop.className = 'note-pop see'; pop.setAttribute('role', 'dialog');
     document.body.appendChild(pop);
-    const when = r0.adjNoteAt ? new Date(+r0.adjNoteAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-    const where = esc([r0.s, r0.item, r0.basis].filter(Boolean).join(' › '));
+    const when = whenS(r0.adjNoteAt ? +r0.adjNoteAt : 0);
     const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); document.removeEventListener('keydown', key, true); };
+    pop._close = close; pop._dept = r0.dept;
+    // 대화방을 아직 안 보고 있는 부서(관리자 등)도 답을 보이게
+    if (!(st.chatAll && st.chatAll[r0.dept]) && chatId() !== r0.dept && !chatUnsubs['n:' + r0.dept]) chatUnsubs['n:' + r0.dept] = store.watchChat(st.year, r0.dept, (msgs) => { st.chatAll[r0.dept] = msgs; const np = $('#note-pop'); if (np && np._refresh) np._refresh(); }, () => {});
     const out = (e) => { if (!pop.contains(e.target) && !btn.contains(e.target)) close(); };
     const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     const save = (t) => {
@@ -1784,17 +1811,25 @@
       if (t === (r0.adjNote || '')) return;
       const after = t ? { adjNote: t, adjNoteBy: (st.allow && st.allow.name) || (st.mid ? '교감선생님' : '행정실'), adjNoteAt: Date.now() } : { adjNote: '', adjNoteBy: '', adjNoteAt: null };
       pushHist({ label: t ? '의견 남김' : '의견 지움', rows: [[id, { adjNote: r0.adjNote || '', adjNoteBy: r0.adjNoteBy || '', adjNoteAt: r0.adjNoteAt || null }, after]] });
-      store.updateRow(st.year, id, after).then(() => { saving(false); toast(t ? '의견을 남겼어요.' : '의견을 지웠어요.', { label: '되돌리기', fn: undoOp }); }, fail);
+      store.updateRow(st.year, id, after).then(() => { saving(false); toast(t ? '의견을 남겼어요. 부서 대화방에도 올라가요.' : '의견을 지웠어요.', { label: '되돌리기', fn: undoOp }); if (t) sendNoteChat(r0, t, 'note').catch(() => {}); }, fail);
     };
+    const reply = (t) => { t = String(t || '').trim(); if (!t) return; const n = (chatOf(r0.dept).filter((m) => m.rowId === id && m.kind === 'note').slice(-1)[0] || {}).id;
+      sendNoteChat(r0, t, 'reply', n).then(() => toast('답을 남겼어요. 부서 대화방에도 올라가요.'), fail); };
+    const repHtml = () => { const rs = noteReplies(r0); return rs.length ? '<div class="ns-rep">' + rs.map((m) => '<div><p class="ns-t">' + esc(m.text) + '</p><p class="ns-m">↳ ' + esc(m.name || m.by || '') + (m.at ? ' · ' + whenS(m.at) : '') + '</p></div>').join('') + '</div>' : ''; };
+    const canReply = r0.dept !== REV && (st.admin || myDepts().includes(r0.dept));
     const view = () => {
+      const keep = $('.ns-r textarea', pop); const draft = keep ? keep.value : '';
       pop.innerHTML = '<div class="ns-h"><b>의견</b><span class="ns-st' + (noteDone(r0) ? ' done' : '') + '">' + (noteDone(r0) ? '처리됨' : '답 기다림') + '</span></div>' +
         '<p class="ns-t">' + esc(r0.adjNote) + '</p>' +
-        '<p class="ns-m">' + esc(r0.adjNoteBy || '') + (when ? ' · ' + when : '') + '</p><p class="ns-m">' + where + '</p>' +
-        '<div class="np-b">' + (can ? '<button class="btn ghost" data-np="del">지우기</button>' : '') + '<button class="btn" data-np="no">닫기</button>' + (can ? '<button class="btn primary" data-np="ed">고치기</button>' : '') + '</div>';
+        '<p class="ns-m">' + esc(r0.adjNoteBy || '') + (when ? ' · ' + when : '') + '</p>' + repHtml() +
+        (canReply ? '<div class="ns-r"><textarea rows="1" maxlength="1000" placeholder="답 쓰기 (부서 대화방에도 올라가요)"></textarea><button class="btn small" data-np="rep">답하기</button></div>' : '') +
+        (can ? '<div class="np-b"><button class="btn ghost" data-np="del">지우기</button><button class="btn primary" data-np="ed">고치기</button></div>' : '');
+      const ta = $('.ns-r textarea', pop); if (ta) { ta.value = draft; autoGrow(ta); ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); reply(ta.value); ta.value = ''; } }); }
       placePop(pop, btn, 'left');
     };
+    pop._refresh = () => { if (!$('.ns-h b', pop) || $('.ns-h b', pop).textContent !== '의견') return; view(); };
     const editor = () => {
-      pop.innerHTML = '<div class="ns-h"><b>' + (r0.adjNote ? '의견 고치기' : '의견 남기기') + '</b><small class="muted">선생님 화면에 담당자 옆 💬로 보여요</small></div><p class="ns-m">' + where + '</p>' +
+      pop.innerHTML = '<div class="ns-h"><b>' + (r0.adjNote ? '의견 고치기' : '의견 남기기') + '</b><small class="muted">담당자 옆 💬와 부서 대화방에 보여요</small></div>' +
         '<textarea rows="3" maxlength="300" placeholder="예) 작년 실적이 적어 30만 원으로 줄였어요"></textarea>' +
         '<div class="np-b"><small class="muted np-k">Ctrl+Enter 남기기</small><button class="btn" data-np="' + (r0.adjNote ? 'back' : 'no') + '">취소</button><button class="btn primary" data-np="ok">남기기</button></div>';
       const ta = $('textarea', pop); ta.value = r0.adjNote || ''; autoGrow(ta); placePop(pop, btn, 'left');
@@ -1804,6 +1839,7 @@
     };
     pop.addEventListener('click', (e) => { const b = e.target.closest('[data-np]'); if (!b) return; const k = b.dataset.np;
       if (k === 'ed') editor(); else if (k === 'back') view(); else if (k === 'ok') save($('textarea', pop).value);
+      else if (k === 'rep') { const ta = $('.ns-r textarea', pop); reply(ta.value); ta.value = ''; }
       else if (k === 'del') { if (confirm('이 의견을 지울까요?')) save(''); } else close(); });
     if (r0.adjNote && !edit) view(); else if (can) editor(); else { close(); return; }
     setTimeout(() => { document.addEventListener('mousedown', out, true); document.addEventListener('keydown', key, true); });
@@ -1892,12 +1928,13 @@
   function watchChat() {
     if (chatUnsub) { chatUnsub(); chatUnsub = null; }
     const id = chatId(); renderChatDept(); if (!id || id === 'all' || id === 'admin' || id === 'me' || id === MID) return;
-    chatUnsub = store.watchChat(st.year, id, (msgs) => { st.chat = msgs; renderChat(); }, fail);
+    chatUnsub = store.watchChat(st.year, id, (msgs) => { st.chat = msgs; renderChat(); refreshBubs(); }, fail);
   }
   function watchUnread() {
     Object.values(chatUnsubs).forEach((f) => f());
     myDepts().forEach((d) => {
       chatUnsubs[d] = store.watchChat(st.year, d, (msgs) => {
+        st.chatAll[d] = msgs; const np = $('#note-pop'); if (np && np._dept === d && np._refresh) np._refresh(); refreshBubs();
         const seen = localStorage.getItem(seenKey(d)) || '';
         st.unread[d] = chatId() === d && chatOpen() ? 0 : msgs.filter((m) => String(m.at) > seen && m.by !== st.user.email).length;
         renderTabs(); renderChatBadge(); tellUnread();
@@ -1911,7 +1948,8 @@
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     box.innerHTML = st.chat.length ? st.chat.map((m) => {
       const t = m.at ? new Date(m.at) : null;
-      return '<div class="msg' + (m.by === me ? ' me' : '') + '"><span class="who">' + esc(m.name || m.by) + (t ? ' · ' + t.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</span><p>' + esc(m.text) + '</p></div>';
+      return '<div class="msg' + (m.by === me ? ' me' : '') + (m.rowId ? ' m-note' : '') + '"><span class="who">' + esc(m.name || m.by) + (t ? ' · ' + t.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + '</span>' + chatRowTag(m) + '<p>' + esc(m.text) + '</p>' +
+        (m.kind === 'note' && st.rows.some((r) => r.id === m.rowId) ? '<button type="button" class="m-rep" data-chat-rep="' + esc(m.id) + '">답하기</button>' : '') + '</div>';
     }).join('') : '<p class="muted small rq-chat-empty">부서원끼리 의견을 나누는 곳이에요. 어떤 사업에 얼마를 쓸지 먼저 맞춰 보세요.</p>';
     if (atBottom || !box.dataset.init) { box.scrollTop = box.scrollHeight; box.dataset.init = 1; }
     const last = st.chat.slice(-1)[0];
@@ -1922,10 +1960,21 @@
   // 편성 도우미의 '예산요구서' 메뉴에도 안 읽은 대화 수를 보여 줘요
   function tellUnread() { tellParent({ rq: 'unread', n: Object.values(st.unread).reduce((a, n) => a + (n || 0), 0) }); }
   function renderChatBadge() { const n = st.unread[chatId()] || 0; const b = $('#dv-chat-badge'); b.hidden = !n || chatOpen(); b.textContent = n; }
+  /** 의견에서 온 글: 그 줄 이름(누르면 그 줄로) */
+  function chatRowTag(m) {
+    if (!m.rowId) return ''; const r = st.rows.find((x) => x.id === m.rowId);
+    const nm = r ? [r.item, r.basis].filter(Boolean).join(' › ') : '지워진 줄';
+    return '<button type="button" class="m-row-go" data-chat-row="' + esc(m.rowId) + '"' + (r ? '' : ' disabled') + '>' + (m.kind === 'reply' ? '↳ 의견에 답 · ' : '💬 의견 · ') + esc(nm) + '</button>';
+  }
+  function renderChatReply() {
+    const el = $('#dv-reply'); if (!el) return; const m = st.chatReply;
+    el.hidden = !m; if (m) el.innerHTML = '<span>↳ 의견에 답하는 중: ' + esc(String(m.text).slice(0, 40)) + '</span><button type="button" class="icon" data-chat-rep-x title="답 취소">×</button>';
+  }
   function sendChat() {
     const ta = $('#dv-text'); const t = ta.value.trim(); if (!t) return;
-    ta.value = '';
-    store.sendChat(st.year, chatId(), t, (st.allow && st.allow.name) || st.user.name || '').catch((e) => { ta.value = t; fail(e); });
+    ta.value = ''; const rp = st.chatReply; st.chatReply = null; renderChatReply();
+    const ex = rp ? { rowId: rp.rowId, kind: 'reply', replyTo: rp.id } : null;
+    store.sendChat(st.year, chatId(), t, (st.allow && st.allow.name) || st.user.name || '', ex).catch((e) => { ta.value = t; fail(e); });
   }
   /** 대화방 제목: 전체 보기에서 부서가 여럿이면 고르는 칸 */
   function renderChatDept() {
@@ -3183,6 +3232,12 @@
     $('#dv-chat-dept').onmousedown = (e) => e.stopPropagation();
     $('#dv-chat-close').onclick = () => { clearTimeout(introT); introT = null; minimizeChat(); };
     $('#dv-send').onsubmit = (e) => { e.preventDefault(); sendChat(); };
+    // 대화방 속 의견 글: 줄 이름을 누르면 그 줄로, '답하기'는 그 의견에 답(의견 창에도 붙어요)
+    $('#dv-msgs').addEventListener('click', (e) => {
+      const g = e.target.closest('[data-chat-row]'); if (g) { gotoRow(g.dataset.chatRow); return; }
+      const rb = e.target.closest('[data-chat-rep]'); if (rb) { const m = st.chat.find((x) => x.id === rb.dataset.chatRep); if (m) { st.chatReply = m; renderChatReply(); $('#dv-text').focus(); } }
+    });
+    $('#dv-reply').addEventListener('click', (e) => { if (e.target.closest('[data-chat-rep-x]')) { st.chatReply = null; renderChatReply(); } });
     $('#dv-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); } });
 
     const closeSheet = () => { flushAll(); go('all'); };
