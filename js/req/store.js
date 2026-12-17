@@ -33,6 +33,9 @@
       watchRequests(cb) { return watch(() => cb(Object.entries(db.requests || {}).map(([email, v]) => Object.assign({ email }, v)))); },
       async removeRequest(email) { if (db.requests) delete db.requests[email]; commit(); },
       async removeAllow(email) { if (db.allow) delete db.allow[email]; commit(); },
+      watchAliases(cb) { return watch(() => cb(Object.entries(db.alias || {}).map(([email, v]) => Object.assign({ email }, v)))); },
+      async setAlias(email, v) { db.alias = db.alias || {}; db.alias[email] = v; commit(); },
+      async removeAlias(email) { if (db.alias) delete db.alias[email]; commit(); },
       watchConfig(y, cb) { return watch(() => cb(yr(y).config)); },
       async saveConfig(y, data) { yr(y).config = Object.assign({}, yr(y).config, data); commit(); },
       watchRows(y, dept, cb) { return watch(() => cb(Object.entries(yr(y).rows).map(([id, r]) => Object.assign({ id }, r)).filter((r) => !dept || r.dept === dept))); },
@@ -67,10 +70,11 @@
     const me = () => alias || raw();
     async function resolveMe() {
       alias = ''; const r = raw(); const m = r.match(/^(.+)@(g|ai)\.jbedu\.kr$/); const alt = m ? m[1] + (m[2] === 'g' ? '@ai.jbedu.kr' : '@g.jbedu.kr') : '';
-      if (!r || !alt) return;
+      if (!r) return;
       const has = async (e) => { try { return (await F.getDoc(F.doc(fs, 'allow', e))).exists(); } catch (e2) { return null; } };
       if (await has(r)) return;
-      if (await has(alt)) alias = alt;
+      try { const a = await F.getDoc(F.doc(fs, 'alias', r)); if (a.exists() && a.data().to) { alias = String(a.data().to).toLowerCase(); return; } } catch (e) { /* 옛 규칙 */ }
+      if (alt && await has(alt)) alias = alt;
     }
     return {
       mode: 'firebase',
@@ -118,6 +122,10 @@
       watchRequests(cb, err) { return F.onSnapshot(F.collection(fs, 'requests'), (s) => cb(s.docs.map((d) => Object.assign({ email: d.id }, d.data()))), err); },
       async removeRequest(email) { await F.deleteDoc(F.doc(fs, 'requests', email)); },
       async removeAllow(email) { await F.deleteDoc(F.doc(fs, 'allow', email)); },
+      // 다른 로그인 주소 → 명단의 그 사람(합친 옛 명단 줄은 prev로 보관)
+      watchAliases(cb) { return F.onSnapshot(F.collection(fs, 'alias'), (s) => cb(s.docs.map((d) => Object.assign({ email: d.id }, d.data()))), () => cb([])); },
+      async setAlias(email, v) { await F.setDoc(F.doc(fs, 'alias', email), v); },
+      async removeAlias(email) { await F.deleteDoc(F.doc(fs, 'alias', email)); },
       watchConfig(y, cb, err) { return F.onSnapshot(F.doc(fs, 'years', String(y)), (d) => cb(d.exists() ? d.data() : null), err); },
       async saveConfig(y, data) { await F.setDoc(F.doc(fs, 'years', String(y)), data, { merge: true }); },
       watchRows(y, dept, cb, err) {

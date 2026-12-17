@@ -812,6 +812,7 @@
       unsubs.push(store.watchStatus(y, (s) => { st.status = s; renderView(); renderTabs(); queueSync(); }, fail));
       unsubs.push(store.watchRequests((list) => { st.requests = list.filter((r) => !st.allowList.some((a) => a.email === r.email)); st.reqErr = false; renderTabs(); if (st.view === 'admin') renderAdmin(); }, () => { st.reqErr = true; if (st.view === 'admin') renderAdmin(); }));
       if (store.watchLogins) unsubs.push(store.watchLogins((list) => { st.logins = list; renderLogins(); }));
+      if (store.watchAliases) unsubs.push(store.watchAliases((list) => { st.aliases = list; st.rows = normOwners(st.rows || []); if (st.view === 'admin') renderAdmin(); }));
       unsubs.push(store.watchAllow((list) => { st.allowList = list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'ko')); publishPeople(); if (st.view === 'admin') renderAdmin(); else renderView(); }));
     } else {
       // 선생님: 모든 줄을 받아 봐요(새 보안 규칙). 규칙이 아직 옛것이면 자기 부서·내 줄만 받아요
@@ -879,8 +880,43 @@
   const altMail = (e) => { const m = String(e || '').toLowerCase().match(/^(.+)@(g|ai)\.jbedu\.kr$/); return m ? m[1] + (m[2] === 'g' ? '@ai.jbedu.kr' : '@g.jbedu.kr') : ''; };
   function normOwners(rows) {
     const L = st.allowList || []; if (!L.length) return rows; const has = (e) => L.some((a) => a.email === e);
-    rows.forEach((r) => { const o = String(r.owner || '').toLowerCase(); const a = altMail(o); if (a && !has(o) && has(a)) r.owner = a; });
+    const al = st.aliases || [];
+    rows.forEach((r) => { const o = String(r.owner || '').toLowerCase(); if (!o || has(o)) return; const x = al.find((q) => q.email === o); if (x && x.to) { r.owner = x.to; return; } const a = altMail(o); if (a && has(a)) r.owner = a; });
     return rows;
+  }
+  /** 명단의 다른 로그인 주소(alias) */
+  const akaOf = (e) => (st.aliases || []).filter((a) => a.to === e).map((a) => a.email);
+  /** 같은 사람으로 보이는 명단 줄: 이름이 같거나, g/ai.jbedu.kr의 @ 앞이 같아요 */
+  function dupGroups() {
+    const L = st.allowList || []; const out = []; const used = new Set();
+    const nm = (p) => String(p.name || '').replace(/\s/g, '');
+    L.forEach((p) => { if (used.has(p.email)) return; const g = L.filter((q) => q !== p && !used.has(q.email) && ((nm(p) && nm(q) === nm(p)) || altMail(q.email) === p.email)); if (!g.length) return; const all = [p].concat(g); all.forEach((x) => used.add(x.email)); out.push(all); });
+    return out;
+  }
+  const ownedBy = (e) => st.rows.filter((r) => live(r) && (r.owner === e || r.doneBy === e)).length;
+  function renderDups() {
+    const el = $('#ad-dups'); if (!el) return; const G = dupGroups(); el.hidden = !G.length; if (!G.length) { el.innerHTML = ''; return; }
+    const isAi = (e) => (/@ai\.jbedu\.kr$/.test(e) ? 1 : 0);
+    el.innerHTML = '<b>같은 사람으로 보이는 명단 ' + G.length + '건</b><span class="muted small"> 한 줄로 합치면 어느 주소로 들어와도 한 사람이에요. 담당·완료는 남는 주소로 옮기고, 빠지는 줄은 기록으로 남겨요.</span>' +
+      G.map((g, i) => { const keep = g.slice().sort((a, b) => ownedBy(b.email) - ownedBy(a.email) || isAi(b.email) - isAi(a.email))[0].email;
+        return '<div class="rq-dup" data-g="' + i + '"><b>' + esc(g[0].name || '(이름 없음)') + '</b><span class="small muted">남길 주소</span><select data-k="keep">' + g.map((p) => '<option value="' + esc(p.email) + '"' + (p.email === keep ? ' selected' : '') + '>' + esc(p.email) + ' · 담당 ' + ownedBy(p.email) + '줄</option>').join('') + '</select><button class="btn small primary" data-act="merge">합치기</button></div>'; }).join('');
+  }
+  async function mergePeople(keep, others) {
+    const K = st.allowList.find((x) => x.email === keep) || {}; const Os = st.allowList.filter((x) => others.includes(x.email));
+    const nk = Object.assign({}, K); delete nk.email;
+    nk.depts = [...new Set([].concat(K.depts || [], ...Os.map((o) => o.depts || [])))];
+    ['admin', 'mid', 'boss'].forEach((k) => { if (K[k] || Os.some((o) => o[k])) nk[k] = true; });
+    if (!nk.name) nk.name = (Os.find((o) => o.name) || {}).name || '';
+    await store.setAllow(keep, nk);
+    const at = new Date().toISOString();
+    for (const o of Os) { const prev = Object.assign({}, o); delete prev.email; await store.setAlias(o.email, { to: keep, prev, by: myEmail(), at }); }
+    for (const a of (st.aliases || []).filter((x) => others.includes(x.to))) { const v = Object.assign({}, a, { to: keep }); delete v.email; await store.setAlias(a.email, v); }
+    const low = (v) => String(v || '').toLowerCase();
+    const list = st.rows.filter((r) => others.includes(low(r.owner)) || others.includes(low(r.doneBy))).map((r) => { const p = {}; if (others.includes(low(r.owner))) p.owner = keep; if (others.includes(low(r.doneBy))) p.doneBy = keep; return [r.id, p]; });
+    if (list.length) await store.updateRows(st.year, list);
+    for (const o of Os) await store.removeAllow(o.email);
+    if (store.addLog) store.addLog(st.year, { name: askName(), label: '명단 합치기: ' + String(nk.name || keep).slice(0, 30), kind: 'people', how: 'merge', ids: list.slice(0, 300).map((x) => x[0]), depts: [], rows: [] }).catch(() => {});
+    return list.length;
   }
   /** 관리 › 명단 아래 '로그인 기록': 누가 어느 주소로 들어왔는지 */
   function renderLogins() {
@@ -2545,11 +2581,12 @@
       '<b>승인 대기 ' + R.length + '명</b><span class="muted small"> 명단에 없는 계정이 로그인을 시도했어요. 학교 선생님이 맞으면 부서를 골라 승인하세요.</span>' +
       R.map((r) => '<div class="rq-req" data-e="' + esc(r.email) + '"><b>' + esc(r.name || '(이름 없음)') + '</b><span class="muted small">' + esc(r.email) + '</span><select data-k="dept"><option value="">부서 없이</option>' + ds.map((d) => '<option value="' + d.id + '">' + esc(d.name) + '</option>').join('') + '</select><button class="btn small primary" data-act="ok">승인</button><button class="btn small ghost" data-act="no">거절</button></div>').join('');
     $('#ad-allow').innerHTML = '<thead><tr><th>이름</th><th>이메일</th>' + ds.map((d) => '<th class="c" title="' + esc(d.name) + '">' + esc(d.name.replace(/부$/, '').replace(/^(\d)학년$/, '$1학년')) + '</th>').join('') + '<th class="c" title="교감선생님처럼 부서별 한도를 나누고 요구서를 고치는 사람">조정</th><th class="c" title="담당자가 아니어도 줄 완료를 눌러요(교장·교감·실장)">완료 대신</th><th class="c">관리</th><th></th></tr></thead><tbody>' +
-      L.map((p) => '<tr data-e="' + esc(p.email) + '"><td><input data-k="name" value="' + esc(p.name || '') + '"></td><td class="muted small">' + esc(p.email) + '</td>' +
+      L.map((p) => '<tr data-e="' + esc(p.email) + '"><td><input data-k="name" value="' + esc(p.name || '') + '"></td><td class="muted small">' + esc(p.email) + akaOf(p.email).map((a) => '<div class="aka">또는 ' + esc(a) + '</div>').join('') + '<button type="button" class="link-btn aka-add" data-act="aka" title="이 사람이 다른 주소로도 들어와요">+ 다른 주소</button></td>' +
         ds.map((d) => '<td class="c"><input type="checkbox" data-dept="' + d.id + '"' + ((p.depts || []).includes(d.id) ? ' checked' : '') + '></td>').join('') +
         '<td class="c"><input type="checkbox" data-k="mid"' + (p.mid ? ' checked' : '') + '></td>' +
         '<td class="c"><input type="checkbox" data-k="boss"' + (p.boss || p.admin ? ' checked' : '') + (p.admin ? ' disabled title="관리자는 늘 돼요"' : '') + '></td>' +
         '<td class="c"><input type="checkbox" data-k="admin"' + (p.admin ? ' checked' : '') + (p.email === st.user.email ? ' disabled' : '') + '></td><td>' + (p.email === st.user.email ? '' : '<button class="icon" data-act="del" title="명단에서 빼기">×</button>') + '</td></tr>').join('') + '</tbody>';
+    renderDups();
     const R0 = roster();
     if (R0.length) $('#ad-allow tbody').insertAdjacentHTML('beforeend', R0.map((p, i) => '<tr class="pend" data-pend="' + i + '"><td>' + esc(p.name) + '</td><td><input data-k="pemail" placeholder="이메일 적으면 로그인 돼요"></td>' +
       ds.map((d) => '<td class="c"><input type="checkbox" data-pdept="' + d.id + '"' + ((p.depts || []).includes(d.id) ? ' checked' : '') + '></td>').join('') + '<td></td><td></td><td></td><td><button class="icon" data-act="pdel" title="명단에서 빼기">×</button></td></tr>').join(''));
@@ -3370,8 +3407,18 @@
     });
     $('#ad-allow').addEventListener('click', (e) => {
       if (e.target.dataset.act === 'pdel') { const i = +e.target.closest('tr').dataset.pend; const p = roster()[i]; saveRoster(roster().filter((x, j) => j !== i)).then(() => toast(p.name + ' 을(를) 뺐어요.'), fail); return; }
+      if (e.target.dataset.act === 'aka') { const em = e.target.closest('tr').dataset.e; const a = String(prompt((allowOf(em).name || em) + ' 선생님이 함께 쓰는 다른 로그인 주소를 적어 주세요.') || '').trim().toLowerCase(); if (!a) return;
+        if (!/^[^@\s]+@[^@\s]+$/.test(a)) { toast('주소 모양이 아니에요.'); return; }
+        if (st.allowList.some((x) => x.email === a)) { toast('그 주소는 명단에 따로 있어요. 위 [합치기]로 한 줄로 합쳐 주세요.'); return; }
+        store.setAlias(a, { to: em, by: myEmail(), at: new Date().toISOString() }).then(() => toast(a + ' 로 들어와도 같은 사람이에요.'), fail); return; }
       if (e.target.dataset.act !== 'del') return; const em = e.target.closest('tr').dataset.e; const v = allowOf(em);
       store.removeAllow(em).then(() => toast(em + ' 을(를) 명단에서 뺐어요.', { label: '되돌리기', fn: () => store.setAllow(em, v) }), fail);
+    });
+    $('#ad-dups').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act="merge"]'); if (!b) return; const g = dupGroups()[+b.closest('.rq-dup').dataset.g]; if (!g) return;
+      const keep = $('select', b.closest('.rq-dup')).value; const others = g.map((p) => p.email).filter((x) => x !== keep);
+      if (!confirm((g[0].name || keep) + ' 선생님을 한 줄로 합칠까요?\n\n남는 주소: ' + keep + '\n같이 쓰는 주소: ' + others.join(', ') + '\n\n부서·권한은 합치고, 담당·완료 표시는 남는 주소로 옮겨요. 어느 주소로 들어와도 같은 사람이에요.')) return;
+      b.disabled = true; mergePeople(keep, others).then((n) => toast('합쳤어요. 담당·완료 ' + n + '줄을 옮겼어요.'), (er) => { b.disabled = false; fail(er); });
     });
     $('#ad-requests').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-act]'); if (!b) return; const row = b.closest('.rq-req'); const em = row.dataset.e;
