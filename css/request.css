@@ -1350,3 +1350,13 @@ tr.pg-sub td { font-size: 12px; color: var(--muted, #6e6e73); padding-top: 3px; 
 .rq-grid select.own.own-guess { box-shadow: inset 0 0 0 1px var(--orange); }
 /* 점검 화면에서 줄을 눌러 온 칩: 지우면 같은 글자 검색으로 바뀌어요 */
 .dv-find .chip.focus { box-shadow: inset 0 0 0 1.5px var(--orange); background: color-mix(in srgb, var(--orange) 14%, transparent); }
+/* 의견: 담당자 옆 말풍선(답 기다림 주황, 처리됨 회색) → 누르면 팝업 */
+.note-bub { border: 0; background: color-mix(in srgb, var(--orange) 22%, transparent); box-shadow: inset 0 0 0 1.5px var(--orange); border-radius: 999px; font-size: 12px; line-height: 1; padding: 3px 6px; cursor: pointer; flex: none; margin-left: 4px; }
+.note-bub.done { background: color-mix(in srgb, var(--muted, #888) 16%, transparent); box-shadow: inset 0 0 0 1px var(--line); filter: grayscale(1); opacity: .75; }
+.note-bub:hover { filter: none; opacity: 1; }
+.note-pop.see { width: 300px; }
+.note-pop.see .ns-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.note-pop.see .ns-st { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); }
+.note-pop.see .ns-st.done { background: color-mix(in srgb, var(--muted, #888) 16%, transparent); color: var(--muted); }
+.note-pop.see .ns-t { margin: 0 0 6px; font-size: 14px; white-space: pre-wrap; }
+.note-pop.see p { margin: 0 0 4px; }
