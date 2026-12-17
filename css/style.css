@@ -1279,3 +1279,7 @@ h3 .h-dot.k-own { background: var(--s-own); } h3 .h-dot.k-alloc { background: va
 .bz-need { flex-basis: 100%; }
 .set-need a { color: var(--orange); font-weight: 600; }
 #school-form .field.flash { outline: 2px solid var(--orange); outline-offset: 4px; border-radius: 8px; transition: outline-color .3s; }
+
+/* 표 공통 기준(12-17): 낱말 단위 줄바꿈, 좁은 창이면 표만 가로 스크롤 */
+table.grid td, table.grid th { word-break: keep-all; overflow-wrap: break-word; }
+.table-wrap { overflow-x: auto; }
