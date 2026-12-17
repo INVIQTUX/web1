@@ -1267,7 +1267,7 @@
     note.hidden = s === 'draft';
     if (st.mid && !isMe && midCan(id)) $('#dv-submit').style.display = 'none'; // 제출·제출 취소는 부서가 해요
     note.innerHTML = s === 'submitted' && st.mid && midCan(id) ? '부서가 제출한 요구서예요. 교감선생님은 행정실이 확정하기 전까지 여기서 바로 고칠 수 있어요. 고친 줄에는 <b>조정</b> 표시가 남아요.' : s === 'submitted' ? '부서장이 확정했어요. 행정실이 확인 중이에요. 고칠 게 있으면 부서장이 <b>확정 풀기</b>를 누르세요.' + (st.admin ? ' (행정실은 그대로 고칠 수 있어요)' : '') : s === 'confirmed' ? '행정실이 확정해서 잠겼어요. 바꿀 게 있으면 대화방에 남겨 주세요.' : '';
-    { const nn = rows.filter((r) => r.adjNote).length; if (nn) { note.hidden = false; note.innerHTML += (note.innerHTML ? ' ' : '') + '<button class="note-go" data-go-note>의견 ' + nn + '줄</button> 행정실·교감선생님이 남긴 말이 줄 아래 노란 칸에 있어요.'; } }
+    { const nn = rows.filter((r) => r.adjNote).length; if (nn) { note.hidden = false; note.innerHTML += (note.innerHTML ? ' ' : '') + '<button class="note-go" data-go-note>의견 ' + nn + '줄</button> 행정실·교감선생님이 남긴 말은 담당자 옆 💬를 누르면 보여요.'; } }
     // 세부사업 박스(왼쪽 목록은 바로 가기)
     // 내 담당: 부서별로 박스를 만들고(부서 순서 → 박스 순서) 어느 부서 것인지 달아 둬요
     const boxes = isMe ? depts().concat([{ id: '', name: '' }]).flatMap((dd) => { const rs = rows.filter((r) => (dd.id ? r.dept === dd.id : !depts().some((x) => x.id === r.dept))); return rs.length ? boxesOf(rs).map((b) => Object.assign(b, { raw: b.key, key: (dd.id || '-') + '|' + b.key, dept: dd.id, deptName: dd.id ? dd.name : '(부서 없음)' })) : []; }) : boxesOf(rows);
@@ -1355,7 +1355,7 @@
       return '<tr class="item-sum' + dz.cls + (alSum[rs[0].id] || '') + '" data-g="' + rs[0].id + '"><td class="c-no"><button class="g-arrow" aria-expanded="true" title="이 세부항목의 줄을 접고 소계만 봐요" aria-label="접기">▾</button></td><td colspan="6" class="lbl">' + notes + '<span>' + esc(rs[0].item) + '</span> 소계 <em>' + rs.length + '줄</em>' + dz.note + '</td><td class="c-amt num"><b class="sub"><i class="sig">Σ</i>' + fmt(t) + '</b></td><td></td><td class="c-prev num">' + (p0 ? fmt(p0) + diffHtml(t, p0) : '') + '</td><td></td></tr>'; };
     /** 조정 의견: 행정실·교감선생님이 줄에 남긴 말(줄 바로 아래 한 줄로 보여요) */
     const noteCan = (r) => r.dept !== REV && (st.admin || midCan(r.dept));
-    const noteRow = (r) => (r.adjNote ? '<tr class="note-row" data-note="' + r.id + '"><td class="c-no"></td><td colspan="10"><div class="adj-note"><span class="an-k">의견</span><span class="an-t">' + esc(r.adjNote) + '</span><span class="an-by">' + esc(r.adjNoteBy || '') + '</span>' + (noteCan(r) ? '<button class="an-ed" data-act="note">고치기</button>' : '') + '</div></td></tr>' : '');
+    const noteRow = () => ''; // 의견은 줄 사이 띠 대신 담당자 옆 말풍선 → 누르면 팝업(사용자 12-17)
     const rowHtml = (r, i) => {
       const bad = C.problems(r); const a = amt(r); const diff = a - unitUp(+r.prev || 0); const gf = flags[r.id] || { head: true, n: 1 };
       rowCan = isMe ? rowMine(r) && rowOpen(r) : can; ownCan = isMe ? rowOpen(r) : can; const isRev = r.dept === REV; const dl = doneLocked(r); if (dl) { rowCan = false; ownCan = false; }
@@ -1373,7 +1373,7 @@
       const cells = COLS.map(cell); cells.splice(1, 0, '<td class="c-cost' + (gf.crep ? ' rep' : '') + '"' + (gf.crep ? ' title="위 줄과 같은 비목이에요"' : '') + '>' + (isRev ? (C.REV_SUB_TABS.includes(r.s || '') ? '<input data-k="sub" list="dl-subs" value="' + esc(val(r, 'sub') || '') + '" placeholder="세부사업"' + (rowCan ? '' : ' disabled') + '>' : '') : '<div class="pair">' + costSelect(r) + chip + '</div>' + costTip(r)) + '</td>');
       return '<tr data-id="' + r.id + '"' + (r.delReq ? ' title="' + esc(r.delReq) + ' 선생님이 이 줄을 빼 달라고 했어요"' : '') + ' class="' + (r.need ? 'need' : '') + (r.delReq ? ' del-req' : '') + (gf.head && i ? ' g-start' : '') + (gf.head && gf.n > 1 ? ' g-head' : '') + (gf.hide ? ' g-hide' : '') + (deferred(r) ? ' deferred' : feeOf(r) ? ' fee' : payOf(r) ? ' pay' : '') + (alMark[r.id] || '') + (isMe && !rowCan ? ' row-locked' : '') + (r.done ? ' row-done' : '') + '"' + (isMe && !rowCan ? ' title="이 부서는 ' + (statusOf(r.dept) === 'confirmed' ? '확정돼서' : '제출해서') + ' 잠겨 있어요"' : '') + '><td class="c-no">' + (can ? '<span class="grip" data-grip="row" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>' : '') + '<span class="no">' + (i + 1) + '</span></td>' + cells.join('') +
         '<td class="c-amt num">' + amtCell(r, a) + '</td>' +
-        '<td class="c-own"><div class="own-done">' + ownSelect(r) + (isRev ? '' : '<button class="done-chk' + (r.done ? ' on' : '') + (r.done && r.doneBy && r.doneBy !== r.owner ? ' proxy' : '') + '" data-act="done"' + (canDone(r) ? '' : ' disabled') + ' title="' + (r.done ? '완료 · ' + esc(personName(r.doneBy) || r.doneBy || '') + (r.doneBy && r.doneBy !== r.owner ? '(담당자 대신)' : '') + (r.doneAt ? ' · ' + new Date(r.doneAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + (canDone(r) ? ' — 누르면 풀려요' : '') : canDone(r) ? '다 썼으면 눌러요. 이 줄이 잠겨요' : '이 줄 담당자 본인만 눌러요') + '" aria-label="완료">✓</button>') + '</div></td>' +
+        '<td class="c-own"><div class="own-done">' + ownSelect(r) + noteBub(r) + (isRev ? '' : '<button class="done-chk' + (r.done ? ' on' : '') + (r.done && r.doneBy && r.doneBy !== r.owner ? ' proxy' : '') + '" data-act="done"' + (canDone(r) ? '' : ' disabled') + ' title="' + (r.done ? '완료 · ' + esc(personName(r.doneBy) || r.doneBy || '') + (r.doneBy && r.doneBy !== r.owner ? '(담당자 대신)' : '') + (r.doneAt ? ' · ' + new Date(r.doneAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + (canDone(r) ? ' — 누르면 풀려요' : '') : canDone(r) ? '다 썼으면 눌러요. 이 줄이 잠겨요' : '이 줄 담당자 본인만 눌러요') + '" aria-label="완료">✓</button>') + '</div></td>' +
         '<td class="c-prev num">' + prevCell(r, a) + '</td>' +
         '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' + (rowAllocs(r).length ? '(통합교부 연결도 같이)' : '') : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button>' + (!isRev && !dl ? '<button class="icon send" data-act="send" title="다른 세부사업·다른 부서로 보내기">⇄</button>' : '') + (dl ? '' : r.delReq && !st.admin ? '<button class="icon del-req on" data-act="del" title="빼 달라는 요청을 거둬요">↺</button>' : '<button class="icon" data-act="del" title="' + (!st.admin && keepRow(r) ? '행정실에 이 줄을 빼 달라고 해요(작년 예산·' + AN0() + '에 이어진 줄)' : '이 줄 지우기') + '">×</button>') : '') + '<button class="icon hist" data-act="hist" title="이 줄 수정 이력 (언제·누가·무엇을)">🕘</button>' + (noteCan(r) ? '<button class="icon note' + (r.adjNote ? ' on' : '') + '" data-act="note" title="이 줄에 의견 남기기 (선생님 화면에 보여요)">✎</button>' : '') + '</td></tr>';
     };
@@ -1748,12 +1748,37 @@
     try { const ids = await store.addRows(st.year, [r]); pushHist({ label: '세부사업 추가', rows: ids.map((x) => [x, { deleted: true }, { deleted: false }]) }); st.fold.delete(key); st.wantFocus = { box: key }; renderView(); saving(false); } catch (e) { fail(e); }
   }
 
+  /** 의견 처리됨: 의견을 남긴 뒤 그 줄이 다시 고쳐졌으면(15초 넘게 뒤) */
+  const noteDone = (r) => { const u = +new Date(r.updatedAt || 0); return !!(r.adjNote && r.adjNoteAt && u && u - +r.adjNoteAt > 15000); };
+  /** 담당자 옆 작은 말풍선: 답 없는 의견 주황, 처리된 의견 회색 */
+  const noteBub = (r) => (r.adjNote ? '<button type="button" class="note-bub' + (noteDone(r) ? ' done' : '') + '" data-act="note-see" title="' + (noteDone(r) ? '처리된 의견' : '아직 답이 없는 의견') + ' · 눌러서 보기">💬</button>' : '');
+  /** 의견 보기 팝업: 내용·쓴 사람·고치기 */
+  function openNoteSee(btn, id) {
+    const r = st.rows.find((x) => x.id === id); if (!r) return;
+    let pop = $('#note-pop'); if (pop) pop.remove();
+    pop = document.createElement('div'); pop.id = 'note-pop'; pop.className = 'note-pop see';
+    const when = r.adjNoteAt ? new Date(+r.adjNoteAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    const can = r.dept !== REV && (st.admin || midCan(r.dept));
+    pop.innerHTML = '<div class="ns-h"><b>의견</b><span class="ns-st' + (noteDone(r) ? ' done' : '') + '">' + (noteDone(r) ? '처리됨' : '답 기다림') + '</span></div>' +
+      '<p class="ns-t">' + esc(r.adjNote) + '</p><p class="muted small">' + esc(r.adjNoteBy || '') + (when ? ' · ' + when : '') + '</p>' +
+      '<p class="muted small">' + esc([r.s, r.item, r.basis].filter(Boolean).join(' › ')) + '</p>' +
+      '<div class="np-b"><button class="btn" data-np="no">닫기</button>' + (can ? '<button class="btn primary" data-np="ed">고치기</button>' : '') + '</div>';
+    document.body.appendChild(pop);
+    const rc = btn.getBoundingClientRect(); const w = pop.offsetWidth;
+    pop.style.left = Math.max(8, Math.min(rc.left, window.innerWidth - w - 8)) + 'px';
+    pop.style.top = (rc.bottom + 6 + pop.offsetHeight < window.innerHeight ? rc.bottom + 6 : Math.max(8, rc.top - pop.offsetHeight - 6)) + 'px';
+    const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); document.removeEventListener('keydown', escK, true); };
+    const out = (e) => { if (!pop.contains(e.target)) close(); };
+    const escK = (e) => { if (e.key === 'Escape') close(); };
+    setTimeout(() => { document.addEventListener('mousedown', out, true); document.addEventListener('keydown', escK, true); }, 0);
+    pop.addEventListener('click', (e) => { const b = e.target.closest('[data-np]'); if (!b) return; close(); if (b.dataset.np === 'ed') openNotePop(btn, id); });
+  }
   /** 조정 의견 칸: 짧게 적고 Enter. 비우고 Enter면 지워요 */
   function openNotePop(btn, id) {
     const r0 = st.rows.find((x) => x.id === id); if (!r0) return;
     let pop = $('#note-pop'); if (pop) pop.remove();
     pop = document.createElement('div'); pop.id = 'note-pop'; pop.className = 'note-pop';
-    pop.innerHTML = '<label>의견 <small>선생님 화면에 이 줄 아래로 보여요</small></label><input maxlength="120" placeholder="예) 작년 실적이 적어 30만 원으로 줄였어요">' + '<div class="np-b">' + (r0.adjNote ? '<button class="btn" data-np="del">지우기</button>' : '') + '<button class="btn" data-np="no">취소</button><button class="btn primary" data-np="ok">남기기</button></div>';
+    pop.innerHTML = '<label>의견 <small>선생님 화면에 담당자 옆 💬로 보여요</small></label><input maxlength="120" placeholder="예) 작년 실적이 적어 30만 원으로 줄였어요">' + '<div class="np-b">' + (r0.adjNote ? '<button class="btn" data-np="del">지우기</button>' : '') + '<button class="btn" data-np="no">취소</button><button class="btn primary" data-np="ok">남기기</button></div>';
     document.body.appendChild(pop);
     const inp = $('input', pop); inp.value = r0.adjNote || '';
     const rc = btn.getBoundingClientRect(); const w = pop.offsetWidth;
@@ -3059,6 +3084,7 @@
         inp.addEventListener('input', (ev) => ev.stopPropagation()); inp.addEventListener('change', (ev) => { ev.stopPropagation(); }); inp.addEventListener('blur', save);
         b.replaceWith(inp); inp.focus(); inp.select(); return;
       }
+      if (act === 'note-see') { const tr = b.closest('tr'); openNoteSee(b, tr.dataset.id); return; }
       if (act === 'note') { const tr = b.closest('tr'); openNotePop(b, tr.dataset.id || tr.dataset.note); return; }
       if (act === 'del') delRow(b.closest('tr').dataset.id);
       else if (act === 'hist') openRowHist(b, b.closest('tr').dataset.id);
@@ -3082,7 +3108,7 @@
     grid.addEventListener('focusin', (e) => { const tr = tipCell(e); if (tr) tipFor(tr, true); else hideTip(); });
     grid.addEventListener('focusout', () => hideTip());
     window.addEventListener('scroll', hideTip, true);
-    $('#dv-note').addEventListener('click', (e) => { if (!e.target.closest('[data-go-note]')) return; const tr = $('tr.note-row', grid); if (tr) { tr.scrollIntoView({ behavior: 'smooth', block: 'center' }); tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash'); } });
+    $('#dv-note').addEventListener('click', (e) => { if (!e.target.closest('[data-go-note]')) return; const nb = $('.note-bub:not(.done)', grid) || $('.note-bub', grid); const tr = nb && nb.closest('tr'); if (tr) { tr.scrollIntoView({ behavior: 'smooth', block: 'center' }); tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash'); } });
     $('#dv-subs').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-sub]'); if (!b || e.currentTarget.dataset.dragged) return;
       const k = b.dataset.sub; if (st.fold.has(k)) { st.fold.delete(k); renderView(); }
