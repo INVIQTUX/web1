@@ -808,9 +808,10 @@
       route(); renderTabs();
     }, fail));
     if (st.admin) {
-      unsubs.push(store.watchRows(y, null, (rows) => { st.rows = rows; if (!st.ready) tellParent({ rq: 'ready' }); st.ready = true; renderView(); if (st.admin) renderTabs(); queueSync(); queueAutoAlloc(); queueAutoSeed(); queueAutoTidy(); if (gotoQueued) { const m = gotoQueued; gotoQueued = null; window.postMessage(m, location.origin); } if (seedQueued) { const f = seedQueued; seedQueued = null; f(); } }, fail));
+      unsubs.push(store.watchRows(y, null, (rows) => { st.rows = normOwners(rows); if (!st.ready) tellParent({ rq: 'ready' }); st.ready = true; renderView(); if (st.admin) renderTabs(); queueSync(); queueAutoAlloc(); queueAutoSeed(); queueAutoTidy(); if (gotoQueued) { const m = gotoQueued; gotoQueued = null; window.postMessage(m, location.origin); } if (seedQueued) { const f = seedQueued; seedQueued = null; f(); } }, fail));
       unsubs.push(store.watchStatus(y, (s) => { st.status = s; renderView(); renderTabs(); queueSync(); }, fail));
       unsubs.push(store.watchRequests((list) => { st.requests = list.filter((r) => !st.allowList.some((a) => a.email === r.email)); st.reqErr = false; renderTabs(); if (st.view === 'admin') renderAdmin(); }, () => { st.reqErr = true; if (st.view === 'admin') renderAdmin(); }));
+      if (store.watchLogins) unsubs.push(store.watchLogins((list) => { st.logins = list; renderLogins(); }));
       unsubs.push(store.watchAllow((list) => { st.allowList = list.sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'ko')); publishPeople(); if (st.view === 'admin') renderAdmin(); else renderView(); }));
     } else {
       // 선생님: 모든 줄을 받아 봐요(새 보안 규칙). 규칙이 아직 옛것이면 자기 부서·내 줄만 받아요
@@ -823,7 +824,7 @@
       const rowsBy = {}; let extra = []; const stSub = new Set(st.allow.depts || []);
       const mix = () => { const m = new Map(); [].concat(...Object.values(rowsBy), extra).forEach((r) => m.set(r.id, r)); st.rows = [...m.values()]; };
       (st.allow.depts || []).forEach((d) => {
-        unsubs.push(store.watchRows(y, d, (rows) => { rowsBy[d] = rows; mix(); renderView(); }, fail));
+        unsubs.push(store.watchRows(y, d, (rows) => { rowsBy[d] = normOwners(rows); mix(); renderView(); }, fail));
         unsubs.push(store.watchStatus(y, (s) => { Object.assign(st.status, s); renderView(); renderTabs(); }, fail, d));
       });
       // 내가 담당자인 줄은 다른 부서 것도 받아요. (보안 규칙을 아직 새로 안 붙였으면 조용히 넘어가요)
@@ -833,7 +834,7 @@
         afterMine();
       }, () => {}));
       };
-      unsubs.push(store.watchRows(y, null, (rows) => { st.allRead = true; st.rows = rows; afterMine(); }, () => { if (fell) return; fell = true; st.allRead = false; perDept(); }));
+      unsubs.push(store.watchRows(y, null, (rows) => { st.allRead = true; st.rows = normOwners(rows); afterMine(); }, () => { if (fell) return; fell = true; st.allRead = false; perDept(); }));
       unsubs.push(store.watchStatus(y, (s) => { Object.assign(st.status, s); renderView(); renderTabs(); }, () => {}));
     }
   }
@@ -874,6 +875,20 @@
     renderView();
   }
   function go(v) { location.hash = v; }
+  /** 옛 도메인(g.jbedu.kr)·새 도메인(ai.jbedu.kr)은 @ 앞이 같으면 같은 사람: 명단에 있는 주소로 맞춰 보여요(저장 자료는 그대로) */
+  const altMail = (e) => { const m = String(e || '').toLowerCase().match(/^(.+)@(g|ai)\.jbedu\.kr$/); return m ? m[1] + (m[2] === 'g' ? '@ai.jbedu.kr' : '@g.jbedu.kr') : ''; };
+  function normOwners(rows) {
+    const L = st.allowList || []; if (!L.length) return rows; const has = (e) => L.some((a) => a.email === e);
+    rows.forEach((r) => { const o = String(r.owner || '').toLowerCase(); const a = altMail(o); if (a && !has(o) && has(a)) r.owner = a; });
+    return rows;
+  }
+  /** 관리 › 명단 아래 '로그인 기록': 누가 어느 주소로 들어왔는지 */
+  function renderLogins() {
+    const t = $('#ad-logins'); if (!t) return; const L = (st.logins || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const nm = (e) => { const a = (st.allowList || []).find((x) => x.email === e); return a ? a.name || '' : ''; };
+    $('#ad-logins-n').textContent = L.length ? L.length + '명 · 다른 주소로 들어온 사람 ' + L.filter((x) => x.via && x.via !== x.email).length + '명' : '';
+    t.innerHTML = '<thead><tr><th>이름</th><th>명단 주소</th><th>들어온 주소</th><th>마지막 로그인</th></tr></thead><tbody>' + (L.length ? L.map((x) => '<tr><td>' + esc(nm(x.email) || x.name || '') + '</td><td>' + esc(x.email) + '</td><td' + (x.via && x.via !== x.email ? ' class="lg-alt"' : '') + '>' + esc(x.via || x.email) + '</td><td>' + esc(x.at ? whenS(x.at) : '') + '</td></tr>').join('') : '<tr><td colspan="4" class="muted">아직 기록이 없어요. 보안 규칙을 새로 붙여 넣은 뒤부터 쌓여요.</td></tr>') + '</tbody>';
+  }
   /** 줄 하나로 이동해 잠깐 빛나게(대화방의 의견 글에서) */
   function gotoRow(id) {
     const r = st.rows.find((x) => x.id === id && live(x)); if (!r) { toast('지워진 줄이에요.'); return; }

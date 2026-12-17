@@ -61,7 +61,17 @@
     const emu = opt && opt.emulator;
     const ts = (v) => (v && v.toDate ? v.toDate().toISOString() : v || '');
     const snapList = (snap) => snap.docs.map((d) => { const o = d.data(); o.id = d.id; if (o.updatedAt) o.updatedAt = ts(o.updatedAt); if (o.at) o.at = ts(o.at); return o; });
-    const me = () => (user && user.email ? user.email.toLowerCase() : '');
+    const raw = () => (user && user.email ? user.email.toLowerCase() : '');
+    // 옛 도메인 g.jbedu.kr과 새 도메인 ai.jbedu.kr은 @ 앞이 같으면 같은 사람: 명단에 있는 쪽 주소로 일해요(보안 규칙 email()과 같은 기준)
+    let alias = '';
+    const me = () => alias || raw();
+    async function resolveMe() {
+      alias = ''; const r = raw(); const m = r.match(/^(.+)@(g|ai)\.jbedu\.kr$/); const alt = m ? m[1] + (m[2] === 'g' ? '@ai.jbedu.kr' : '@g.jbedu.kr') : '';
+      if (!r || !alt) return;
+      const has = async (e) => { try { return (await F.getDoc(F.doc(fs, 'allow', e))).exists(); } catch (e2) { return null; } };
+      if (await has(r)) return;
+      if (await has(alt)) alias = alt;
+    }
     return {
       mode: 'firebase',
       async init() {
@@ -73,7 +83,10 @@
         fs = F.getFirestore(fa);
         if (emu) { A.connectAuthEmulator(auth, 'http://' + emu.auth, { disableWarnings: true }); const [h, p] = emu.firestore.split(':'); F.connectFirestoreEmulator(fs, h, +p); }
       },
-      onAuth(cb) { return A.onAuthStateChanged(auth, (u) => { user = u; cb(u ? { email: me(), name: u.displayName || '' } : null); }); },
+      onAuth(cb) { return A.onAuthStateChanged(auth, async (u) => { user = u; if (u) await resolveMe();
+        if (u) F.setDoc(F.doc(fs, 'logins', me()), { via: raw(), name: String(u.displayName || '').slice(0, 40), at: F.serverTimestamp() }).catch(() => {}); // 누가 어느 주소로 들어왔는지(관리 화면)
+        cb(u ? { email: me(), via: raw(), name: u.displayName || '' } : null); }); },
+      watchLogins(cb, err) { return F.onSnapshot(F.collection(fs, 'logins'), (s) => cb(s.docs.map((d) => { const o = d.data(); return { email: d.id, via: o.via || '', name: o.name || '', at: ts(o.at) }; })), err || (() => cb([]))); },
       async signInGoogle() {
         const p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
         try { await A.signInWithPopup(auth, p); } catch (e) {

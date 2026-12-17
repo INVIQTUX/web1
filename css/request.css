@@ -1414,3 +1414,6 @@ table.rq-sum.bz-t { min-width: 640px; }
 .note-pop.see .ns-r { display: flex; gap: 6px; align-items: flex-end; }
 .note-pop.see .ns-r textarea { min-height: 36px; padding: 7px 10px; }
 .rq-reply[hidden] { display: none; }
+.rq-logins { margin-top: var(--sp-3, 12px); }
+.rq-logins summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+#ad-logins td.lg-alt { color: var(--orange); font-weight: 600; }
