@@ -1360,3 +1360,9 @@ tr.pg-sub td { font-size: 12px; color: var(--muted, #6e6e73); padding-top: 3px; 
 .note-pop.see .ns-st.done { background: color-mix(in srgb, var(--muted, #888) 16%, transparent); color: var(--muted); }
 .note-pop.see .ns-t { margin: 0 0 6px; font-size: 14px; white-space: pre-wrap; }
 .note-pop.see p { margin: 0 0 4px; }
+/* 의견 없는 줄: 마우스를 올렸을 때만 흐린 💬(누르면 의견 쓰기) */
+.rq-grid .own-done { position: relative; }
+.note-bub.add { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); visibility: hidden; background: transparent; box-shadow: inset 0 0 0 1px var(--line); filter: grayscale(1); opacity: .5; }
+.rq-grid tr:hover .note-bub.add, .note-bub.add:focus-visible { visibility: visible; }
+.note-bub.add:hover { opacity: 1; filter: none; }
+.note-pop.see input { margin: 4px 0 8px; }
