@@ -1380,3 +1380,18 @@ tr.pg-sub td { font-size: 12px; color: var(--muted, #6e6e73); padding-top: 3px; 
 .note-pop.see .np-k { margin-right: auto; }
 .ms-note textarea { width: 100%; box-sizing: border-box; border-radius: 11px; border: 1px solid var(--line-2, #d1d1d6); padding: 10px; font: inherit; font-size: 15px; line-height: 1.5; resize: vertical; background: var(--card, #fff); color: var(--text); }
 .ms-nv { overflow-wrap: anywhere; white-space: pre-wrap; }
+
+/* 표 공통 기준(12-17): 칸이 좁아져도 한 글자씩 세로로 꺾이지 않게.
+   ① 글은 낱말 단위로 줄바꿈(말줄임 없음) ② 칸마다 최소 폭 ③ 그보다 좁은 창이면 표만 가로 스크롤 */
+.rq-grid td, .rq-grid th, .rq-grid textarea, table.grid td, table.grid th { word-break: keep-all; overflow-wrap: break-word; }
+.rq-grid { min-width: 1230px; }
+/* 표가 화면보다 넓으면(창 1600px 아래) 표 상자 안에서 가로·세로 스크롤, 머리글은 상자 위에 붙음 */
+@media (max-width: 1600px) {
+  .rq-table-wrap, body.rq-sheet .rq-table-wrap { overflow: auto; max-height: calc(100vh - 150px); }
+  .rq-sheet.card { overflow: visible; }
+  .rq-grid th, body.rq-sheet .rq-grid th { top: 0; }
+}
+.card:has(> table.rq-sum) { overflow-x: auto; }
+table.rq-sum { min-width: 760px; }
+table.rq-sum.bz-t { min-width: 640px; }
+.mx-wrap { overflow-x: auto; }
