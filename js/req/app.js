@@ -883,6 +883,16 @@
   /** '학교 정보·숫자' 화면으로 바로 가는 단추(편성 도우미 안이면 그 화면을 열고, 따로 열었으면 새 창) */
   const setLink = (f) => EMBED ? '<button type="button" class="btn small primary" data-go-set="' + f + '">학교 정보·숫자에서 입력</button>' : '<a class="btn small primary" href="index.html#settings" target="_top">학교 정보·숫자에서 입력</a>';
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-go-set]'); if (!b) return; e.preventDefault(); tellParent({ rq: 'go-settings', f: b.dataset.goSet }); });
+  /** 점검 화면에서 줄을 누르면: 전체 보기에서 그 줄(들)만. 걸러내기는 줄 id로 하고, 검색창엔 지울 수 있는 칩(세부항목·담당자 등)으로 보여요 */
+  function focusRows(ids, label, dept) {
+    const rs = st.rows.filter((r) => ids.includes(r.id) && live(r));
+    if (!rs.length) { st.focusIds = null; if (st.view === ALLR) renderView(); else go(ALLR); return; }
+    const same = (f) => { const v = rs.map(f); return v.every((x) => x && x === v[0]) ? v[0] : ''; };
+    const chips = [dept ? deptName(dept) : rs.length > 1 ? same((r) => deptName(r.dept)) : '', same((r) => r.item || r.s), rs.length === 1 && !(rs[0].item) ? rs[0].basis : '', same((r) => personName(ownKey(r)))].map((x) => String(x || '').trim()).filter((x, i, a) => x && a.indexOf(x) === i);
+    st.focusIds = { ids: new Set(rs.map((r) => r.id)), label: label || '', chips };
+    st.q = ''; const q = $('#dv-q'); if (q) q.value = '';
+    if (st.view === ALLR) renderView(); else go(ALLR);
+  }
   const bizRows = (cost) => st.rows.filter((r) => live(r) && r.dept !== REV && r.cost === cost);
   const bizOver = () => { const L = bizLim(); return !!(L && L.lim && bizRows('일반업무추진비').reduce((x, r) => x + amtB(r), 0) > L.lim); };
   function renderBiz() {
@@ -1226,14 +1236,14 @@
     // 전체 보기: 이름표(사람)로 걸러요. 처음엔 내 이름이 들어가 있고, ×로 끄면 모든 줄이 보여요
     if (isAll && !st.who && st.user && st.rows.some((r) => live(r) && r.owner === st.user.email)) st.who = [st.user.email]; // 줄이 다 불러와진 뒤에 한 번만
     const who = isAll && !st.focusIds ? (st.who || []) : [];
-    if (isAll) { const ch = $('#dv-chips'); if (ch) ch.innerHTML = (st.who || []).map((e) => '<button class="chip" data-who-x="' + esc(e) + '" title="누르면 이 사람 걸러 보기를 꺼요">' + esc(personName(e)) + ' <i>×</i></button>').join('');
+    if (isAll) { const ch = $('#dv-chips'); if (ch) ch.innerHTML = (st.focusIds ? (st.focusIds.chips || []).map((w, i) => '<button class="chip focus" data-focus-x="' + i + '" title="이 칩을 지우면 같은 글자가 들어간 다른 줄도 보여요">' + esc(w) + ' <i>×</i></button>').join('') : '') + (st.focusIds ? [] : st.who || []).map((e) => '<button class="chip" data-who-x="' + esc(e) + '" title="누르면 이 사람 걸러 보기를 꺼요">' + esc(personName(e)) + ' <i>×</i></button>').join('');
       const dl = $('#dl-who'); if (dl) dl.innerHTML = whoList().filter((p) => !(st.who || []).includes(p.e)).map((p) => '<option value="' + esc(p.n) + '">').join(''); }
     const qs = isAll ? String(st.q || '').trim().toLowerCase().split(/\s+/).filter(Boolean) : [];
     const qHit = (r) => { const t = [personName(ownKey(r)), deptName(r.dept), r.s, r.item, r.cost, r.basis].join(' ').toLowerCase(); return qs.every((w) => t.indexOf(w) >= 0); };
     const rows = (isAll ? (st.focusIds ? allRows.filter((r) => st.focusIds.ids.has(r.id)) : allRows).filter((r) => (!who.length || who.includes(ownKey(r))) && (!qs.length || qHit(r))) : isMe ? myRows() : deptRows(id)).map(merged);
     const total = rows.reduce((a, r) => a + amtB(r), 0); const prev = rows.reduce((a, r) => a + prevB(r), 0);
     $('#dv-title').textContent = isAll ? '전체 보기' : isMe ? '내 담당' : d.name;
-    $('#dv-head').innerHTML = isAll ? (st.focusIds ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · 이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 부서 줄 다 보기</a>' : (qs.length || who.length ? (who.length ? esc(who.map(personName).join(', ')) + ' 담당 ' : '찾은 줄 ') + rows.length + '줄 · 합계는 보이는 줄만 더한 값이에요' : '' + (st.admin ? '모든 부서의' : '내가 볼 수 있는') + ' 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요')) : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, limSum(id));
+    $('#dv-head').innerHTML = isAll ? (st.focusIds ? (st.focusIds.label ? '<b>점검</b> ' + esc(st.focusIds.label) + ' · ' : '') + '이 ' + rows.length + '줄만 보는 중 <a href="#" data-focus-clear>모든 부서 줄 다 보기</a>' : (qs.length || who.length ? (who.length ? esc(who.map(personName).join(', ')) + ' 담당 ' : '찾은 줄 ') + rows.length + '줄 · 합계는 보이는 줄만 더한 값이에요' : '' + (st.admin ? '모든 부서의' : '내가 볼 수 있는') + ' 줄을 한 표로 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요')) : isMe ? (rows.length ? '부서 ' + new Set(rows.map((r) => r.dept)).size + '곳에 있는 내 줄을 모았어요. 값은 여기서 바로 고치고, 줄 추가·순서 바꾸기는 그 부서 화면에서 해요' : '내가 담당자로 된 줄이 아직 없어요') : (st.mid && (cap().depts || []).includes(id) ? '<a class="back-mid" href="#mid">‹ 조정으로</a> ' : '') + (d.head ? '부서장 ' + esc(d.head) : '') + limitNote(id, limSum(id));
     $('#dv-status').style.display = isMe ? 'none' : ''; ['dv-mine', 'dv-chat-btn', 'dv-print', 'dv-submit'].forEach((x) => { $('#' + x).style.display = isMe && !chatId() ? 'none' : ''; }); $('#dv-add').style.display = 'none';
     $('#dv-status').textContent = STATUS[s][0]; $('#dv-status').className = 'pill ' + STATUS[s][1];
     gyoBar($('#dv-gyo'), isAll ? null : id);
@@ -2213,7 +2223,7 @@
     if (e.data.rq === 'wipe-year' && SITE.wipe) { const go = () => wipeYear(); if (st.ready) go(); else setTimeout(go, 3000); return; }
     if (e.data.rq === 'seed' && st.admin) { const go = () => seedFromAdmin(false, true); if (st.ready) go(); else seedQueued = go; }
     if (e.data.rq === 'goto' && !st.ready) { gotoQueued = e.data; return; }
-    if (e.data.rq === 'goto' && st.admin) { const ids = Array.isArray(e.data.ids) ? e.data.ids.filter((x) => st.rows.some((r) => r.id === x && live(r))) : []; st.focusIds = ids.length ? { ids: new Set(ids), label: String(e.data.label || '') } : null; if (e.data.dept) { const d = depts().find((x) => x.name === e.data.dept || x.id === e.data.dept); if (d) { go(d.id); return; } } if (e.data.view === 'all') { go('all'); return; } if (st.view === ALLR) renderView(); else go(ALLR); }
+    if (e.data.rq === 'goto' && st.admin) { const ids = Array.isArray(e.data.ids) ? e.data.ids.filter((x) => st.rows.some((r) => r.id === x && live(r))) : []; if (e.data.dept) { const d = depts().find((x) => x.name === e.data.dept || x.id === e.data.dept); if (d) { st.focusIds = null; go(d.id); return; } } if (e.data.view === 'all') { st.focusIds = null; go('all'); return; } if (!ids.length) { st.focusIds = null; if (st.view === ALLR) renderView(); else go(ALLR); return; } focusRows(ids, String(e.data.label || '')); }
     if (/^rev-(set|add|del)$/.test(e.data.rq || '') && st.admin && st.ready) revFromAdmin(e.data);
     if (e.data.rq === 'cap-set' && st.admin && st.ready && +e.data.amount > 0) { const prev = +cap().amount || 0; const a = Math.floor(+e.data.amount); store.saveConfig(st.year, { cap: { amount: a, depts: cap().depts || [] } }).then(() => tellParent({ rq: 'cap-done', amount: a, prev }), fail); }
     if (e.data.rq === 'payfill' && st.admin && st.ready && Array.isArray(e.data.rows)) payFill(e.data.rows, e.data.label ? String(e.data.label).slice(0, 20) : '');
@@ -2971,12 +2981,12 @@
         q.addEventListener('keydown', (e) => { if (e.isComposing) return;
           if (e.key === 'Enter') { const t = q.value.trim(); const L = whoList().filter((p) => !(st.who || []).includes(p.e) && t && p.n.indexOf(t) >= 0); if (L.length === 1) { e.preventDefault(); addWho(L[0].n); } }
           else if (e.key === 'Backspace' && !q.value && (st.who || []).length) { st.who = st.who.slice(0, -1); renderView(); q.focus(); } }); }
-      if (f) f.addEventListener('click', (e) => { const x = e.target.closest('[data-who-x]'); if (x) { st.who = (st.who || []).filter((y) => y !== x.dataset.whoX); renderView(); } else if (e.target === f || e.target.id === 'dv-chips') q.focus(); }); }
+      if (f) f.addEventListener('click', (e) => { const fx = e.target.closest('[data-focus-x]'); if (fx && st.focusIds) { const rest = (st.focusIds.chips || []).filter((w, i) => i !== +fx.dataset.focusX); st.focusIds = null; st.q = rest.join(' '); q.value = st.q; renderView(); return; } const x = e.target.closest('[data-who-x]'); if (x) { st.who = (st.who || []).filter((y) => y !== x.dataset.whoX); renderView(); } else if (e.target === f || e.target.id === 'dv-chips') q.focus(); }); }
     { let qT = null; const q = $('#dv-q'); if (q) q.addEventListener('input', () => { st.q = q.value; clearTimeout(qT); qT = setTimeout(() => { if (st.view === ALLR) renderView(); }, 200); }); }
     $('#view-biz').addEventListener('click', (e) => { // 줄·부서를 누르면 전체 보기에서 그 줄만
       const t = e.target.closest('[data-bz],[data-bzd]'); if (!t) return;
       const ids = t.dataset.bz ? [t.dataset.bz] : bizRows('일반업무추진비').filter((r) => r.dept === t.dataset.bzd).map((r) => r.id);
-      st.focusIds = { ids: new Set(ids), label: '협의회비' + (t.dataset.bzd ? ' · ' + deptName(t.dataset.bzd) : '') }; if (st.view === ALLR) renderView(); else go(ALLR);
+      focusRows(ids, '협의회비', t.dataset.bzd || '');
     });
     $('#dv-head').addEventListener('click', (e) => { if (e.target.closest('[data-focus-clear]')) { e.preventDefault(); st.focusIds = null; renderView(); } });
     grid.addEventListener('input', (e) => {
