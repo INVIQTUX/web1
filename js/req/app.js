@@ -4,6 +4,20 @@
   const C = window.ReqCore;
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  /** 모든 작은 창(팝업) 공통 위치: 누른 것 아래(자리 없으면 위), 화면 밖으로 안 나가고, 화면보다 길면 안에서 스크롤 */
+  function placePop(pop, anchor, align) {
+    const r = anchor.getBoundingClientRect(); const W = window.innerWidth; const H = window.innerHeight; const m = 8;
+    pop.style.maxWidth = (W - m * 2) + 'px'; pop.style.maxHeight = ''; pop.style.overflowY = '';
+    const w = pop.offsetWidth; let h = pop.offsetHeight;
+    const below = H - r.bottom - m - 6; const above = r.top - m - 6;
+    const up = h > below && above > below;
+    const room = up ? above : below; if (h > room) { pop.style.maxHeight = Math.max(160, room) + 'px'; pop.style.overflowY = 'auto'; h = pop.offsetHeight; }
+    const x = align === 'right' ? r.right - w : align === 'center' ? r.left + r.width / 2 - w / 2 : r.left;
+    pop.style.left = Math.max(m, Math.min(x, W - w - m)) + 'px';
+    pop.style.top = Math.max(m, Math.min(up ? r.top - h - 6 : r.bottom + 6, H - h - m)) + 'px';
+  }
+  /** 여러 줄 입력칸: 글 길이에 맞게 높이가 늘어나요 */
+  const autoGrow = (ta) => { const f = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, Math.round(window.innerHeight * 0.5)) + 'px'; }; ta.addEventListener('input', f); f(); };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = C.fmt;
   // 요약 숫자(현황·합계·카드·휴대폰)는 '38억 672만', 마우스를 올리면 원 단위. 표 줄·입력·산출식·인쇄·에듀파인 파일은 fmt(원 단위) 그대로
@@ -444,7 +458,7 @@
     const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop';
     pop.innerHTML = '<p>작년에 있던 세부항목이에요. 누르면 줄이 생겨요.</p>' + (miss.length > 1 ? '<button class="all" data-all="1">' + miss.length + '개 모두 넣기</button>' : '') + miss.map((x) => '<button data-item="' + esc(x) + '">' + esc(x) + '</button>').join('');
     document.body.appendChild(pop);
-    const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+    placePop(pop, btn, 'left');
     pop.onclick = async (e) => {
       const x = e.target.closest('button'); if (!x) return;
       const list = x.dataset.all ? miss : [x.dataset.item]; closeCatPop();
@@ -481,7 +495,7 @@
           (here.length ? '<h6>이 부서의 다른 세부사업</h6>' + here.map((b) => '<button data-box="' + esc(b.key) + '">' + esc(nm(b)) + '</button>').join('') : '') +
           '<h6>다른 부서</h6>' + expDepts().filter((d) => d.id !== src.dept).map((d) => '<button data-to="' + esc(d.id) + '">' + esc(d.name) + (statusOf(d.id) === 'confirmed' ? ' (확정됨)' : '') + ' ›</button>').join('');
       }
-      const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+      placePop(pop, btn, 'right');
     };
     pop.style.maxHeight = '440px'; document.body.appendChild(pop); paint();
     pop.onclick = async (e) => {
@@ -524,7 +538,7 @@
       (linked.length ? '<h6>' + esc(AN0()) + ' 연결 ' + linked.length + '개도 같이 따라가요</h6>' : '') +
       expDepts().filter((d) => d.id !== from).map((d) => '<button data-to="' + esc(d.id) + '">' + esc(d.name) + (statusOf(d.id) === 'confirmed' ? ' (확정됨)' : '') + '</button>').join('');
     pop.style.maxHeight = '440px'; document.body.appendChild(pop);
-    const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+    placePop(pop, btn, 'right');
     setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
     pop.onclick = async (e) => {
       const x = e.target.closest('button[data-to]'); if (!x) return; const to = x.dataset.to; closeCatPop();
@@ -1508,7 +1522,7 @@
       '<table><thead><tr><th></th><th class="num">요구액</th><th class="num">작년</th><th class="num">증감</th></tr></thead><tbody>' +
       line(esc(AN) + '에 연결된 줄', x.P.alloc, newNote(x.P.alloc)) + line('수익자부담 줄', x.P.fee, newNote(x.P.fee)) + line('인건비 줄', x.P.labor, newNote(x.P.labor)) + line('순수 운영비 <small>(위 세 가지를 뺀 줄)</small>', x.P.own, newNote(x.P.own)) + '</tbody></table>' +
       (x.top.length ? '<h6>순수 운영비에서 크게 달라진 곳</h6><ul>' + x.top.slice(0, 8).map((t) => '<li><span>' + esc(t[0]) + '</span><b class="' + udc(t[1]) + '">' + sgn(t[1]) + '</b></li>').join('') + (x.top.length > 8 ? '<li class="muted"><span>그 밖 ' + (x.top.length - 8) + '곳</span><b>' + sgn(x.top.slice(8).reduce((a, t) => a + t[1], 0)) + '</b></li>' : '') + '</ul>' : '<h6>순수 운영비 줄은 작년과 같아요</h6>');
-    document.body.appendChild(pop); const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = (r.bottom + 6) + 'px';
+    document.body.appendChild(pop); placePop(pop, btn, 'left');
     setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
   }
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-diff]'); if (b) openDiffPop(b); });
@@ -1580,7 +1594,7 @@
     closeCatPop();
     const pop = document.createElement('div'); pop.id = 'cat-pop'; pop.className = 'cat-pop hist-pop'; pop.innerHTML = '<p class="muted small">이력을 불러오는 중…</p>';
     document.body.appendChild(pop);
-    const place = () => { const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px'; };
+    const place = () => { placePop(pop, btn, 'right'); };
     place(); setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
     let L = []; try { L = await store.rowLog(st.year, id); } catch (e) { pop.innerHTML = '<p class="muted small">이력을 읽지 못했어요. 보안 규칙을 새로 붙였는지 확인해 주세요.</p>'; place(); return; }
     const r0 = st.rows.find((x) => x.id === id) || {};
@@ -1753,43 +1767,18 @@
   /** 담당자 옆 작은 말풍선: 답 없는 의견 주황, 처리된 의견 회색 */
   const noteBub = (r) => (r.adjNote ? '<button type="button" class="note-bub' + (noteDone(r) ? ' done' : '') + '" data-act="note-see" title="' + (noteDone(r) ? '처리된 의견' : '아직 답이 없는 의견') + ' · 눌러서 보기">💬</button>'
     : r.dept !== REV && (st.admin || midCan(r.dept)) ? '<button type="button" class="note-bub add" data-act="note-see" title="이 줄에 의견 남기기 (선생님 화면에 보여요)">💬</button>' : '');
-  /** 의견 보기 팝업: 내용·쓴 사람·고치기 */
-  function openNoteSee(btn, id) {
-    const r = st.rows.find((x) => x.id === id); if (!r) return;
-    let pop = $('#note-pop'); if (pop) pop.remove();
-    pop = document.createElement('div'); pop.id = 'note-pop'; pop.className = 'note-pop see';
-    const when = r.adjNoteAt ? new Date(+r.adjNoteAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-    const can = r.dept !== REV && (st.admin || midCan(r.dept));
-    pop.innerHTML = '<div class="ns-h"><b>의견</b><span class="ns-st' + (noteDone(r) ? ' done' : '') + '">' + (noteDone(r) ? '처리됨' : '답 기다림') + '</span></div>' +
-      '<p class="ns-t">' + esc(r.adjNote) + '</p><p class="muted small">' + esc(r.adjNoteBy || '') + (when ? ' · ' + when : '') + '</p>' +
-      '<p class="muted small">' + esc([r.s, r.item, r.basis].filter(Boolean).join(' › ')) + '</p>' +
-      '<div class="np-b"><button class="btn" data-np="no">닫기</button>' + (can ? '<button class="btn primary" data-np="ed">고치기</button>' : '') + '</div>';
-    document.body.appendChild(pop);
-    const rc = btn.getBoundingClientRect(); const w = pop.offsetWidth;
-    pop.style.left = Math.max(8, Math.min(rc.left, window.innerWidth - w - 8)) + 'px';
-    pop.style.top = (rc.bottom + 6 + pop.offsetHeight < window.innerHeight ? rc.bottom + 6 : Math.max(8, rc.top - pop.offsetHeight - 6)) + 'px';
-    const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); document.removeEventListener('keydown', escK, true); };
-    const out = (e) => { if (!pop.contains(e.target)) close(); };
-    const escK = (e) => { if (e.key === 'Escape') close(); };
-    setTimeout(() => { document.addEventListener('mousedown', out, true); document.addEventListener('keydown', escK, true); }, 0);
-    pop.addEventListener('click', (e) => { const b = e.target.closest('[data-np]'); if (!b) return; close(); if (b.dataset.np === 'ed') openNotePop(btn, id); });
-  }
-  /** 조정 의견 칸: 짧게 적고 Enter. 비우고 Enter면 지워요 */
-  function openNotePop(btn, id) {
+  /** 의견 팝업 하나: 열면 읽기(전체 줄바꿈), '고치기'를 누르면 여러 줄 입력, 의견 없는 줄은 바로 빈 입력 */
+  function openNote(btn, id, edit) {
     const r0 = st.rows.find((x) => x.id === id); if (!r0) return;
+    const can = r0.dept !== REV && (st.admin || midCan(r0.dept));
     let pop = $('#note-pop'); if (pop) pop.remove();
-    pop = document.createElement('div'); pop.id = 'note-pop'; pop.className = 'note-pop';
-    const when = r0.adjNoteAt ? new Date(+r0.adjNoteAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-    pop.classList.add('see');
-    pop.innerHTML = '<div class="ns-h"><b>의견</b>' + (r0.adjNote ? '<span class="ns-st' + (noteDone(r0) ? ' done' : '') + '">' + (noteDone(r0) ? '처리됨' : '답 기다림') + '</span><span class="muted small">' + esc(r0.adjNoteBy || '') + (when ? ' · ' + when : '') + '</span>' : '<small class="muted">선생님 화면에 담당자 옆 💬로 보여요</small>') + '</div>' +
-      '<p class="muted small">' + esc([r0.s, r0.item, r0.basis].filter(Boolean).join(' › ')) + '</p><input maxlength="120" placeholder="예) 작년 실적이 적어 30만 원으로 줄였어요">' + '<div class="np-b">' + (r0.adjNote ? '<button class="btn" data-np="del">지우기</button>' : '') + '<button class="btn" data-np="no">취소</button><button class="btn primary" data-np="ok">남기기</button></div>';
+    pop = document.createElement('div'); pop.id = 'note-pop'; pop.className = 'note-pop see'; pop.setAttribute('role', 'dialog');
     document.body.appendChild(pop);
-    const inp = $('input', pop); inp.value = r0.adjNote || '';
-    const rc = btn.getBoundingClientRect(); const w = pop.offsetWidth;
-    pop.style.left = Math.max(8, Math.min(rc.left, window.innerWidth - w - 8)) + 'px';
-    pop.style.top = (rc.bottom + 6 + pop.offsetHeight < window.innerHeight ? rc.bottom + 6 : Math.max(8, rc.top - pop.offsetHeight - 6)) + 'px';
-    const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); };
+    const when = r0.adjNoteAt ? new Date(+r0.adjNoteAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    const where = esc([r0.s, r0.item, r0.basis].filter(Boolean).join(' › '));
+    const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); document.removeEventListener('keydown', key, true); };
     const out = (e) => { if (!pop.contains(e.target) && !btn.contains(e.target)) close(); };
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     const save = (t) => {
       t = String(t || '').trim(); close();
       if (t === (r0.adjNote || '')) return;
@@ -1797,11 +1786,30 @@
       pushHist({ label: t ? '의견 남김' : '의견 지움', rows: [[id, { adjNote: r0.adjNote || '', adjNoteBy: r0.adjNoteBy || '', adjNoteAt: r0.adjNoteAt || null }, after]] });
       store.updateRow(st.year, id, after).then(() => { saving(false); toast(t ? '의견을 남겼어요.' : '의견을 지웠어요.', { label: '되돌리기', fn: undoOp }); }, fail);
     };
-    pop.addEventListener('click', (e) => { const b = e.target.closest('[data-np]'); if (!b) return; const k = b.dataset.np; if (k === 'ok') save(inp.value); else if (k === 'del') save(''); else close(); });
-    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save(inp.value); } else if (e.key === 'Escape') close(); });
-    setTimeout(() => document.addEventListener('mousedown', out, true));
-    inp.focus(); inp.select();
+    const view = () => {
+      pop.innerHTML = '<div class="ns-h"><b>의견</b><span class="ns-st' + (noteDone(r0) ? ' done' : '') + '">' + (noteDone(r0) ? '처리됨' : '답 기다림') + '</span></div>' +
+        '<p class="ns-t">' + esc(r0.adjNote) + '</p>' +
+        '<p class="ns-m">' + esc(r0.adjNoteBy || '') + (when ? ' · ' + when : '') + '</p><p class="ns-m">' + where + '</p>' +
+        '<div class="np-b">' + (can ? '<button class="btn ghost" data-np="del">지우기</button>' : '') + '<button class="btn" data-np="no">닫기</button>' + (can ? '<button class="btn primary" data-np="ed">고치기</button>' : '') + '</div>';
+      placePop(pop, btn, 'left');
+    };
+    const editor = () => {
+      pop.innerHTML = '<div class="ns-h"><b>' + (r0.adjNote ? '의견 고치기' : '의견 남기기') + '</b><small class="muted">선생님 화면에 담당자 옆 💬로 보여요</small></div><p class="ns-m">' + where + '</p>' +
+        '<textarea rows="3" maxlength="300" placeholder="예) 작년 실적이 적어 30만 원으로 줄였어요"></textarea>' +
+        '<div class="np-b"><small class="muted np-k">Ctrl+Enter 남기기</small><button class="btn" data-np="' + (r0.adjNote ? 'back' : 'no') + '">취소</button><button class="btn primary" data-np="ok">남기기</button></div>';
+      const ta = $('textarea', pop); ta.value = r0.adjNote || ''; autoGrow(ta); placePop(pop, btn, 'left');
+      ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); save(ta.value); } });
+      ta.addEventListener('input', () => placePop(pop, btn, 'left'));
+      ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); // 글 선택 없이 끝에 커서
+    };
+    pop.addEventListener('click', (e) => { const b = e.target.closest('[data-np]'); if (!b) return; const k = b.dataset.np;
+      if (k === 'ed') editor(); else if (k === 'back') view(); else if (k === 'ok') save($('textarea', pop).value);
+      else if (k === 'del') { if (confirm('이 의견을 지울까요?')) save(''); } else close(); });
+    if (r0.adjNote && !edit) view(); else if (can) editor(); else { close(); return; }
+    setTimeout(() => { document.addEventListener('mousedown', out, true); document.addEventListener('keydown', key, true); });
   }
+  const openNoteSee = (btn, id) => openNote(btn, id);
+  const openNotePop = (btn, id) => openNote(btn, id, true);
   /** 작년 예산이 있는 줄은 선생님이 바로 지우지 않고 행정실에 '빼 주세요'를 보내요. 새로 넣은 줄은 통합교부에 이어져 있어도 바로 지워요(사용자 12-14) */
   const keepRow = (r) => (+r.prev || 0) > 0;
   const askName = () => (st.allow && st.allow.name) || (st.user && st.user.email) || '';
@@ -2548,7 +2556,7 @@
       all.map((t, i) => '<label class="twin-it"><input type="checkbox" data-tw="' + i + '"' + (t.how === 'same' ? ' checked' : '') + '><span>' + esc(t.keep.name) + ' ← ' + esc(t.drop.name) + (t.drop.head && !t.keep.head ? ' <small>(부서장 ' + esc(t.drop.head) + ')</small>' : '') + (t.how === 'maybe' ? ' <small class="warn">이름만 비슷</small>' : '') + '</span></label>').join('') +
       '<div class="actions"><button class="btn small primary" data-tw-go>고른 짝 합치기</button></div>';
     document.body.appendChild(pop);
-    const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+    placePop(pop, btn, 'left');
     setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
     pop.onclick = (e) => {
       if (!e.target.closest('[data-tw-go]')) return;
@@ -2577,7 +2585,7 @@
     pop.innerHTML = popX + '<p>' + esc(name) + '에 요구 줄 ' + rows.length + '개가 있어요. 어느 부서로 옮기고 지울까요?</p>' +
       expDepts().filter((d) => d.id !== id).map((d) => '<button data-to="' + esc(d.id) + '">' + esc(d.name) + (C.likeDept(d.name, name) === 'same' ? ' <small>같은 부서?</small>' : '') + '</button>').join('');
     pop.style.maxHeight = '440px'; document.body.appendChild(pop);
-    const r = btn.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8)) + 'px';
+    placePop(pop, btn, 'right');
     setTimeout(() => document.addEventListener('mousedown', catOut, true), 0);
     pop.onclick = async (e) => {
       const x = e.target.closest('button[data-to]'); if (!x) return; const to = x.dataset.to; closeCatPop();
@@ -2966,7 +2974,7 @@
     sh.innerHTML = '<div class="ms-in"><div class="ms-h"><b>' + esc(r.item || '') + '</b><span>' + esc(r.basis || '') + '</span></div>' +
       '<div class="ms-f">' + f('price', '단가', r.price, '원') + f('qty', '수량', r.qty, r.qtyU) + f('cnt', '횟수', r.cnt, r.cntU) + '</div>' +
       '<div class="ms-amt">= <b id="ms-amt">' + fmt(amt(r)) + '</b>원' + (r.adjBy ? '<small>처음 ' + fmt(+r.adjFrom || 0) + '원 · ' + esc(r.adjBy) + '</small>' : '') + '</div>' +
-      (nc ? '<label class="ms-note"><span>의견 <small>선생님 화면에 보여요</small></span><input id="ms-note" maxlength="120" value="' + esc(r.adjNote || '') + '" placeholder="예) 작년 실적이 적어 줄였어요"></label>' : r.adjNote ? '<div class="ms-nv"><i>의견</i>' + esc(r.adjNote) + ' <small>' + esc(r.adjNoteBy || '') + '</small></div>' : '') +
+      (nc ? '<label class="ms-note"><span>의견 <small>선생님 화면에 보여요</small></span><textarea id="ms-note" rows="3" maxlength="300" placeholder="예) 작년 실적이 적어 줄였어요">' + esc(r.adjNote || '') + '</textarea></label>' : r.adjNote ? '<div class="ms-nv"><i>의견</i>' + esc(r.adjNote) + ' <small>' + esc(r.adjNoteBy || '') + '</small></div>' : '') +
       '<div class="ms-b"><button class="btn" data-ms="no">닫기</button>' + (can || nc ? '<button class="btn primary" data-ms="ok">저장</button>' : '') + '</div></div>';
     document.body.appendChild(sh);
     const val = (k) => { const e = $('#ms-' + k, sh); return e ? C.num(e.value) : null; };
@@ -3056,7 +3064,7 @@
       const hide = () => { pop.hidden = true; cur = null; };
       const show = (inp) => { const dl = $('#' + inp.dataset.units); if (!dl || inp.disabled) return; cur = inp; const v = inp.value.trim();
         pop.innerHTML = (v && !C.unitOk(v) ? '<p>「' + esc(v) + '」은(는) 에듀파인 단위 목록에 없어요. 아래에서 골라 주세요.</p>' : '') + $$('option', dl).map((o) => '<button type="button" data-u="' + esc(o.value) + '"' + (o.value === v ? ' class="on"' : '') + '>' + esc(o.value) + '</button>').join('');
-        pop.hidden = false; const r = inp.getBoundingClientRect(); const w = pop.offsetWidth; pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; const below = r.bottom + 4 + pop.offsetHeight < window.innerHeight; pop.style.top = (below ? r.bottom + 4 : r.top - pop.offsetHeight - 4) + 'px'; };
+        pop.hidden = false; placePop(pop, inp, 'center'); };
       grid.addEventListener('focusin', (e) => { if (e.target.classList && e.target.classList.contains('unit')) show(e.target); });
       grid.addEventListener('click', (e) => { if (e.target.classList && e.target.classList.contains('unit') && pop.hidden) show(e.target); });
       grid.addEventListener('focusout', (e) => { if (e.target === cur) hide(); });
@@ -3088,7 +3096,7 @@
         inp.addEventListener('input', (ev) => ev.stopPropagation()); inp.addEventListener('change', (ev) => { ev.stopPropagation(); }); inp.addEventListener('blur', save);
         b.replaceWith(inp); inp.focus(); inp.select(); return;
       }
-      if (act === 'note-see') { const tr = b.closest('tr'); const r = st.rows.find((x) => x.id === tr.dataset.id); if (r && r.dept !== REV && (st.admin || midCan(r.dept))) openNotePop(b, r.id); else openNoteSee(b, tr.dataset.id); return; }
+      if (act === 'note-see') { const tr = b.closest('tr'); openNote(b, tr.dataset.id); return; }
       if (act === 'note') { const tr = b.closest('tr'); openNotePop(b, tr.dataset.id || tr.dataset.note); return; }
       if (act === 'del') delRow(b.closest('tr').dataset.id);
       else if (act === 'hist') openRowHist(b, b.closest('tr').dataset.id);
