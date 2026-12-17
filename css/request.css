@@ -1473,3 +1473,11 @@ table.rq-sum.bz-t { min-width: 640px; }
 .note-pop.nv .nv-menu button { padding: var(--sp-2) var(--sp-3); font-size: var(--fs-2); }
 .note-pop.nv .nv-in textarea { padding-right: 36px; }
 .note-pop.nv .nv-chip { padding: 2px var(--sp-2); font-size: var(--fs-4); }
+/* 같은 사람 명단 합치기·다른 로그인 주소(12-18) */
+.rq-dups { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-3) var(--pad); border-radius: var(--r-sm); background: var(--orange-soft); font-size: var(--fs-3); }
+.rq-dups[hidden] { display: none; }
+.rq-dup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.rq-dup select { font-size: var(--fs-3); padding: var(--sp-1) var(--sp-2); border-radius: 8px; border: 1px solid var(--line-2); background: var(--card); color: var(--text); max-width: 100%; }
+#ad-allow .aka { font-size: var(--fs-4); color: var(--text-2); }
+#ad-allow .aka-add { display: block; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--blue); font-size: var(--fs-4); cursor: pointer; opacity: 0; }
+#ad-allow tr:hover .aka-add, #ad-allow .aka-add:focus { opacity: 1; }
