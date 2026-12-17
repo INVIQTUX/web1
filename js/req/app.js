@@ -1375,7 +1375,7 @@
         '<td class="c-amt num">' + amtCell(r, a) + '</td>' +
         '<td class="c-own"><div class="own-done">' + ownSelect(r) + noteBub(r) + (isRev ? '' : '<button class="done-chk' + (r.done ? ' on' : '') + (r.done && r.doneBy && r.doneBy !== r.owner ? ' proxy' : '') + '" data-act="done"' + (canDone(r) ? '' : ' disabled') + ' title="' + (r.done ? '완료 · ' + esc(personName(r.doneBy) || r.doneBy || '') + (r.doneBy && r.doneBy !== r.owner ? '(담당자 대신)' : '') + (r.doneAt ? ' · ' + new Date(r.doneAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') + (canDone(r) ? ' — 누르면 풀려요' : '') : canDone(r) ? '다 썼으면 눌러요. 이 줄이 잠겨요' : '이 줄 담당자 본인만 눌러요') + '" aria-label="완료">✓</button>') + '</div></td>' +
         '<td class="c-prev num">' + prevCell(r, a) + '</td>' +
-        '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' + (rowAllocs(r).length ? '(통합교부 연결도 같이)' : '') : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button>' + (!isRev && !dl ? '<button class="icon send" data-act="send" title="다른 세부사업·다른 부서로 보내기">⇄</button>' : '') + (dl ? '' : r.delReq && !st.admin ? '<button class="icon del-req on" data-act="del" title="빼 달라는 요청을 거둬요">↺</button>' : '<button class="icon" data-act="del" title="' + (!st.admin && keepRow(r) ? '행정실에 이 줄을 빼 달라고 해요(작년 예산·' + AN0() + '에 이어진 줄)' : '이 줄 지우기') + '">×</button>') : '') + '<button class="icon hist" data-act="hist" title="이 줄 수정 이력 (언제·누가·무엇을)">🕘</button>' + (noteCan(r) ? '<button class="icon note' + (r.adjNote ? ' on' : '') + '" data-act="note" title="이 줄에 의견 남기기 (선생님 화면에 보여요)">✎</button>' : '') + '</td></tr>';
+        '<td class="c-x">' + (can ? '<button class="icon add-below" data-act="add-below" title="' + (r.item && !isRev ? '이 세부항목에 줄 추가' + (rowAllocs(r).length ? '(통합교부 연결도 같이)' : '') : '바로 아래에 줄 추가') + ' (마지막 줄에서 Enter도 돼요)">+</button>' + (!isRev && !dl ? '<button class="icon send" data-act="send" title="다른 세부사업·다른 부서로 보내기">⇄</button>' : '') + (dl ? '' : r.delReq && !st.admin ? '<button class="icon del-req on" data-act="del" title="빼 달라는 요청을 거둬요">↺</button>' : '<button class="icon" data-act="del" title="' + (!st.admin && keepRow(r) ? '행정실에 이 줄을 빼 달라고 해요(작년 예산·' + AN0() + '에 이어진 줄)' : '이 줄 지우기') + '">×</button>') : '') + '<button class="icon hist" data-act="hist" title="이 줄 수정 이력 (언제·누가·무엇을)">🕘</button>' + '</td></tr>';
     };
     const foot = '<tr class="grand"><td></td><td colspan="6">이 화면 전체 합계 <b class="grand-narrow">' + fmt(total) + '원</b></td><td class="num"><b>' + fmt(total) + '</b></td><td></td><td class="c-prev num">' + fmt(prev) + diffHtml(total, prev) + '</td><td></td></tr>';
     const boxHead = (b) => { const t = bSum(b); const p0 = bPrev(b); const f = st.fold.has(b.key);
@@ -1751,7 +1751,8 @@
   /** 의견 처리됨: 의견을 남긴 뒤 그 줄이 다시 고쳐졌으면(15초 넘게 뒤) */
   const noteDone = (r) => { const u = +new Date(r.updatedAt || 0); return !!(r.adjNote && r.adjNoteAt && u && u - +r.adjNoteAt > 15000); };
   /** 담당자 옆 작은 말풍선: 답 없는 의견 주황, 처리된 의견 회색 */
-  const noteBub = (r) => (r.adjNote ? '<button type="button" class="note-bub' + (noteDone(r) ? ' done' : '') + '" data-act="note-see" title="' + (noteDone(r) ? '처리된 의견' : '아직 답이 없는 의견') + ' · 눌러서 보기">💬</button>' : '');
+  const noteBub = (r) => (r.adjNote ? '<button type="button" class="note-bub' + (noteDone(r) ? ' done' : '') + '" data-act="note-see" title="' + (noteDone(r) ? '처리된 의견' : '아직 답이 없는 의견') + ' · 눌러서 보기">💬</button>'
+    : r.dept !== REV && (st.admin || midCan(r.dept)) ? '<button type="button" class="note-bub add" data-act="note-see" title="이 줄에 의견 남기기 (선생님 화면에 보여요)">💬</button>' : '');
   /** 의견 보기 팝업: 내용·쓴 사람·고치기 */
   function openNoteSee(btn, id) {
     const r = st.rows.find((x) => x.id === id); if (!r) return;
@@ -1778,14 +1779,17 @@
     const r0 = st.rows.find((x) => x.id === id); if (!r0) return;
     let pop = $('#note-pop'); if (pop) pop.remove();
     pop = document.createElement('div'); pop.id = 'note-pop'; pop.className = 'note-pop';
-    pop.innerHTML = '<label>의견 <small>선생님 화면에 담당자 옆 💬로 보여요</small></label><input maxlength="120" placeholder="예) 작년 실적이 적어 30만 원으로 줄였어요">' + '<div class="np-b">' + (r0.adjNote ? '<button class="btn" data-np="del">지우기</button>' : '') + '<button class="btn" data-np="no">취소</button><button class="btn primary" data-np="ok">남기기</button></div>';
+    const when = r0.adjNoteAt ? new Date(+r0.adjNoteAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    pop.classList.add('see');
+    pop.innerHTML = '<div class="ns-h"><b>의견</b>' + (r0.adjNote ? '<span class="ns-st' + (noteDone(r0) ? ' done' : '') + '">' + (noteDone(r0) ? '처리됨' : '답 기다림') + '</span><span class="muted small">' + esc(r0.adjNoteBy || '') + (when ? ' · ' + when : '') + '</span>' : '<small class="muted">선생님 화면에 담당자 옆 💬로 보여요</small>') + '</div>' +
+      '<p class="muted small">' + esc([r0.s, r0.item, r0.basis].filter(Boolean).join(' › ')) + '</p><input maxlength="120" placeholder="예) 작년 실적이 적어 30만 원으로 줄였어요">' + '<div class="np-b">' + (r0.adjNote ? '<button class="btn" data-np="del">지우기</button>' : '') + '<button class="btn" data-np="no">취소</button><button class="btn primary" data-np="ok">남기기</button></div>';
     document.body.appendChild(pop);
     const inp = $('input', pop); inp.value = r0.adjNote || '';
     const rc = btn.getBoundingClientRect(); const w = pop.offsetWidth;
-    pop.style.left = Math.max(8, Math.min(rc.right - w, window.innerWidth - w - 8)) + 'px';
-    pop.style.top = (rc.bottom + 6 + pop.offsetHeight < window.innerHeight ? rc.bottom + 6 : rc.top - pop.offsetHeight - 6) + 'px';
+    pop.style.left = Math.max(8, Math.min(rc.left, window.innerWidth - w - 8)) + 'px';
+    pop.style.top = (rc.bottom + 6 + pop.offsetHeight < window.innerHeight ? rc.bottom + 6 : Math.max(8, rc.top - pop.offsetHeight - 6)) + 'px';
     const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); };
-    const out = (e) => { if (!pop.contains(e.target)) close(); };
+    const out = (e) => { if (!pop.contains(e.target) && !btn.contains(e.target)) close(); };
     const save = (t) => {
       t = String(t || '').trim(); close();
       if (t === (r0.adjNote || '')) return;
@@ -3084,7 +3088,7 @@
         inp.addEventListener('input', (ev) => ev.stopPropagation()); inp.addEventListener('change', (ev) => { ev.stopPropagation(); }); inp.addEventListener('blur', save);
         b.replaceWith(inp); inp.focus(); inp.select(); return;
       }
-      if (act === 'note-see') { const tr = b.closest('tr'); openNoteSee(b, tr.dataset.id); return; }
+      if (act === 'note-see') { const tr = b.closest('tr'); const r = st.rows.find((x) => x.id === tr.dataset.id); if (r && r.dept !== REV && (st.admin || midCan(r.dept))) openNotePop(b, r.id); else openNoteSee(b, tr.dataset.id); return; }
       if (act === 'note') { const tr = b.closest('tr'); openNotePop(b, tr.dataset.id || tr.dataset.note); return; }
       if (act === 'del') delRow(b.closest('tr').dataset.id);
       else if (act === 'hist') openRowHist(b, b.closest('tr').dataset.id);
