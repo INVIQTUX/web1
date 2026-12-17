@@ -1830,20 +1830,22 @@
     };
     const reply = (t) => { t = String(t || '').trim(); if (!t) return; const n = (chatOf(r0.dept).filter((m) => m.rowId === id && m.kind === 'note').slice(-1)[0] || {}).id;
       sendNoteChat(r0, t, 'reply', n).then(() => toast('답을 남겼어요. 부서 대화방에도 올라가요.'), fail); };
-    const repHtml = () => { const rs = noteReplies(r0); return rs.length ? '<div class="ns-rep">' + rs.map((m) => '<div><p class="ns-t">' + esc(m.text) + '</p><p class="ns-m">↳ ' + esc(m.name || m.by || '') + (m.at ? ' · ' + whenS(m.at) : '') + '</p></div>').join('') + '</div>' : ''; };
+    const repHtml = () => noteReplies(r0).map((m) => '<div class="nv-msg"><div class="nv-meta">' + esc(m.name || m.by || '') + (m.at ? ' · ' + whenS(m.at) : '') + '</div><p class="nv-t">' + esc(m.text) + '</p></div>').join('');
     const canReply = r0.dept !== REV && (st.admin || myDepts().includes(r0.dept));
     const view = () => {
-      const keep = $('.ns-r textarea', pop); const draft = keep ? keep.value : '';
-      pop.innerHTML = '<div class="ns-h"><b>의견</b><span class="ns-st' + (noteDone(r0) ? ' done' : '') + '">' + (noteDone(r0) ? '처리됨' : '답 기다림') + '</span></div>' +
-        '<p class="ns-t">' + esc(r0.adjNote) + '</p>' +
-        '<p class="ns-m">' + esc(r0.adjNoteBy || '') + (when ? ' · ' + when : '') + '</p>' + repHtml() +
-        (canReply ? '<div class="ns-r"><textarea rows="1" maxlength="1000" placeholder="답 쓰기 (부서 대화방에도 올라가요)"></textarea><button class="btn small" data-np="rep">답하기</button></div>' : '') +
-        (can ? '<div class="np-b"><button class="btn ghost" data-np="del">지우기</button><button class="btn primary" data-np="ed">고치기</button></div>' : '');
-      const ta = $('.ns-r textarea', pop); if (ta) { ta.value = draft; autoGrow(ta); ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); reply(ta.value); ta.value = ''; } }); }
+      const keep = $('.nv-in textarea', pop); const draft = keep ? keep.value : ''; const had = keep && document.activeElement === keep;
+      pop.classList.add('nv');
+      pop.innerHTML = '<div class="nv-top"><span class="nv-meta">' + esc(r0.adjNoteBy || '') + (when ? ' · ' + when : '') + '</span><span class="nv-chip' + (noteDone(r0) ? ' done' : '') + '">' + (noteDone(r0) ? '처리됨' : '답 기다림') + '</span></div>' +
+        '<div class="nv-body"><p class="nv-t">' + esc(r0.adjNote) + '</p>' + (can ? '<button type="button" class="nv-more" data-np="menu" title="의견 수정·지우기" aria-haspopup="menu">⋯</button>' : '') +
+        (can ? '<div class="nv-menu" hidden role="menu"><button type="button" data-np="ed" role="menuitem">의견 수정</button><button type="button" data-np="del" role="menuitem" class="nv-del">지우기</button></div>' : '') + '</div>' +
+        '<div class="nv-thread">' + repHtml() + '</div>' +
+        (canReply ? '<div class="nv-in"><textarea rows="1" maxlength="1000" placeholder="답 쓰기 · Enter로 보내기"></textarea></div>' : '');
+      const ta = $('.nv-in textarea', pop); if (ta) { ta.value = draft; autoGrow(ta); if (had) ta.focus(); ta.addEventListener('input', () => placePop(pop, btn, 'left')); ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); reply(ta.value); ta.value = ''; autoGrow(ta); } }); }
       placePop(pop, btn, 'left');
     };
-    pop._refresh = () => { if (!$('.ns-h b', pop) || $('.ns-h b', pop).textContent !== '의견') return; view(); };
+    pop._refresh = () => { if (!pop.classList.contains('nv')) return; view(); };
     const editor = () => {
+      pop.classList.remove('nv');
       pop.innerHTML = '<div class="ns-h"><b>' + (r0.adjNote ? '의견 고치기' : '의견 남기기') + '</b><small class="muted">담당자 옆 💬와 부서 대화방에 보여요</small></div>' +
         '<textarea rows="3" maxlength="300" placeholder="예) 작년 실적이 적어 30만 원으로 줄였어요"></textarea>' +
         '<div class="np-b"><small class="muted np-k">Ctrl+Enter 남기기</small><button class="btn" data-np="' + (r0.adjNote ? 'back' : 'no') + '">취소</button><button class="btn primary" data-np="ok">남기기</button></div>';
@@ -1854,7 +1856,7 @@
     };
     pop.addEventListener('click', (e) => { const b = e.target.closest('[data-np]'); if (!b) return; const k = b.dataset.np;
       if (k === 'ed') editor(); else if (k === 'back') view(); else if (k === 'ok') save($('textarea', pop).value);
-      else if (k === 'rep') { const ta = $('.ns-r textarea', pop); reply(ta.value); ta.value = ''; }
+      else if (k === 'menu') { const m = $('.nv-menu', pop); m.hidden = !m.hidden; }
       else if (k === 'del') { if (confirm('이 의견을 지울까요?')) save(''); } else close(); });
     if (r0.adjNote && !edit) view(); else if (can) editor(); else { close(); return; }
     setTimeout(() => { document.addEventListener('mousedown', out, true); document.addEventListener('keydown', key, true); });
