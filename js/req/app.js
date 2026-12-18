@@ -28,6 +28,8 @@
   const HANDOFF_KEY = SITE.k('req-handoff');
   const CFG_KEY = SITE.k('req-fb');
   const OWNER_KEY = SITE.k('req-owner');
+  const CONSOLE_KEY = SITE.k('req-console-acct'); // 파이어베이스 콘솔을 열 구글 계정(학교마다, 관리 › 연결 설정에서 바꿔요)
+  const rulesUrl = (pid, acct) => 'https://console.firebase.google.com/project/' + encodeURIComponent(pid) + '/firestore/rules' + (acct ? '?authuser=' + encodeURIComponent(acct) : '');
   const DEFAULT_DEPTS = SITE.depts; // 학교별(js/site.js). 호남고는 행정실만 두고 관리 화면에서 채워요
   const STATUS = { draft: ['작성 중', ''], submitted: ['부서장 확정', 'warn'], confirmed: ['행정실 마감', 'ok'] };
 
@@ -2577,7 +2579,7 @@
     renderCatMiss(); renderStd();
     const R = st.requests;
     $('#ad-requests').hidden = !R.length && !st.reqErr;
-    $('#ad-requests').innerHTML = st.reqErr ? '<p class="small">승인 대기 목록을 보려면 <b>연결 설정 → 규칙 복사</b>로 보안 규칙을 한 번 더 붙여 넣어 주세요(승인 요청 기능이 새로 들어갔어요).</p>' :
+    $('#ad-requests').innerHTML = st.reqErr ? '<p class="small">승인 대기 목록을 보려면 <b>연결 설정 → 규칙 복사하고 이 페이지 열기</b>로 보안 규칙을 한 번 더 붙여 넣어 주세요(승인 요청 기능이 새로 들어갔어요).</p>' :
       '<b>승인 대기 ' + R.length + '명</b><span class="muted small"> 명단에 없는 계정이 로그인을 시도했어요. 학교 선생님이 맞으면 부서를 골라 승인하세요.</span>' +
       R.map((r) => '<div class="rq-req" data-e="' + esc(r.email) + '"><b>' + esc(r.name || '(이름 없음)') + '</b><span class="muted small">' + esc(r.email) + '</span><select data-k="dept"><option value="">부서 없이</option>' + ds.map((d) => '<option value="' + d.id + '">' + esc(d.name) + '</option>').join('') + '</select><button class="btn small primary" data-act="ok">승인</button><button class="btn small ghost" data-act="no">거절</button></div>').join('');
     $('#ad-allow').innerHTML = '<thead><tr><th>이름</th><th>이메일</th>' + ds.map((d) => '<th class="c" title="' + esc(d.name) + '">' + esc(d.name.replace(/부$/, '').replace(/^(\d)학년$/, '$1학년')) + '</th>').join('') + '<th class="c" title="교감선생님처럼 부서별 한도를 나누고 요구서를 고치는 사람">조정</th><th class="c" title="담당자가 아니어도 줄 완료를 눌러요(교장·교감·실장)">완료 대신</th><th class="c">관리</th><th></th></tr></thead><tbody>' +
@@ -2804,12 +2806,14 @@
       ['프로젝트 만들기', ['<a href="https://console.firebase.google.com/" target="_blank" rel="noopener">파이어베이스 콘솔</a>을 선생님 구글 계정으로 열기', '<em>프로젝트 만들기</em>(또는 <em>Firebase 프로젝트 시작하기</em>) 누르기', '이름은 <code>budget-req-2027</code>처럼 학교가 안 드러나게, Gemini·애널리틱스는 꺼도 됨', '요금제는 무료(Spark) 그대로']],
       ['로그인 켜기', ['왼쪽 메뉴 <em>보안(Security)</em> → <em>Authentication</em> → <em>시작하기</em>', '<em>로그인 방법</em> 탭에서 <em>Google</em> 누르고 <em>사용 설정</em> 스위치 켜기 → 지원 이메일에 선생님 메일 고르고 <em>저장</em>', '<em>새 제공업체 추가</em> → <em>이메일/비밀번호</em> → 위 스위치와 <em>이메일 링크(비밀번호 없는 로그인)</em> 스위치 둘 다 켜고 <em>저장</em>', '<em>설정</em> 탭 → <em>승인된 도메인</em> → <em>도메인 추가</em>에 <code>' + host + '</code>', find.replace('%', 'Authentication')]],
       ['데이터베이스 만들기', ['왼쪽 메뉴 <em>데이터베이스 및 스토리지(Databases &amp; Storage)</em> → <em>Firestore</em>', '<em>데이터베이스 만들기</em> 누르기 → 버전은 <em>Standard</em>', '위치는 <code>asia-northeast3 (Seoul)</code>', '<em>프로덕션 모드</em>로 시작 → <em>만들기</em>', find.replace('%', 'Firestore')]],
-      ['보안 규칙 붙여 넣기', ['아래 <em>관리자 이메일</em>이 선생님 학교 메일인지 확인하고 <em>규칙 복사</em>', 'Firestore 화면 위쪽 <em>규칙(Rules)</em> 탭 → 있던 글을 모두 지우고 붙여 넣기 → <em>게시</em>', '한 번만 하면 돼요. 담당자가 바뀌어도 다시 안 해요']],
+      ['보안 규칙 붙여 넣기', ['아래 <em>관리자 이메일</em>이 선생님 학교 메일인지 확인하고 <em>규칙 복사</em>(연결한 뒤에는 <em>규칙 복사하고 이 페이지 열기</em>)', 'Firestore 화면 위쪽 <em>규칙(Rules)</em> 탭 → 있던 글을 모두 지우고 붙여 넣기 → <em>게시</em>', '한 번만 하면 돼요. 담당자가 바뀌어도 다시 안 해요']],
       ['웹 앱 연결', ['왼쪽 맨 위 <em>프로젝트 개요</em> 옆 톱니 → <em>프로젝트 설정</em>', '아래쪽 <em>내 앱</em>에서 <code>&lt;/&gt;</code>(웹) 아이콘 → 앱 이름 아무거나(예: 요구서) → <em>앱 등록</em>(호스팅 체크는 안 함)', '나오는 <code>const firebaseConfig = { … };</code> 부분을 통째로 복사해 아래 칸에 붙여 넣고 <em>연결</em>']]
     ];
     $('#ad-conn').innerHTML = '<div class="card-head"><h3>연결 설정 <small>' + (store.mode === 'firebase' ? '파이어베이스 연결됨 · ' + esc(cfg && cfg.projectId) : '체험 모드') + '</small></h3>' + (store.mode === 'local' ? '<button class="btn small ghost" id="ad-reset-demo">체험 자료 지우기</button>' : '') + '</div>' +
       (store.mode === 'firebase' ? '<details class="rq-conn-more"><summary>처음 연결하는 방법 보기</summary>' : '') + '<ol class="rq-steps">' + steps.map((s) => '<li><b>' + s[0] + '</b><ul>' + s[1].map((x) => '<li>' + x + '</li>').join('') + '</ul></li>').join('') + '</ol>' + (store.mode === 'firebase' ? '</details>' : '') +
       '<div class="rq-field"><label>관리자 이메일</label><input id="ad-owner" value="' + esc(owner) + '" placeholder="선생님 학교 구글 이메일"><button class="btn small" id="ad-copy-rules">규칙 복사</button></div>' +
+      (cfg && cfg.projectId ? '<div class="rq-field"><label>콘솔 계정</label><input id="ad-console-acct" value="' + esc(localStorage.getItem(CONSOLE_KEY) || owner) + '" placeholder="파이어베이스 콘솔에 들어가는 구글 계정"><button class="btn small primary" id="ad-copy-rules-open">규칙 복사하고 이 페이지 열기</button></div>' +
+        '<p class="hint small">규칙이 바뀌었다는 안내가 오면 이 단추 하나만 누르세요. 규칙이 복사되고, 이 학교 규칙 페이지가 위 계정으로 새 탭에 열려요. 거기서 있던 글을 모두 지우고 붙여 넣은 뒤 <b>게시</b>를 누르면 끝이에요.</p>' : '') +
       '<div class="rq-field top"><label>firebaseConfig</label><textarea id="ad-cfg" rows="4" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, authDomain: &quot;…&quot;, projectId: &quot;…&quot;, … };">' + (cfg ? esc(JSON.stringify(cfg, null, 1)) : '') + '</textarea><button class="btn small primary" id="ad-connect">연결</button></div>' +
       (cfg ? '<div class="rq-field"><label>선생님용 주소</label><input readonly value="' + esc(teacherLink(cfg)) + '"><button class="btn small" id="ad-copy-link">주소 복사</button></div><p class="hint small">이 주소를 메신저로 보내면 선생님들은 로그인만 하면 돼요.' + (window.FIREBASE_CONFIG ? '' : ' 주소에 연결 정보가 들어 있어요(공개돼도 되는 값이고, 실제 접근은 허용 명단이 막아요).') + '</p>' : '') +
       '<p class="hint small">요금: 무료(Spark) 한도는 하루 읽기 5만·쓰기 2만 건이라 교직원 40명이 써도 1%도 안 써요. 자료는 구글 서버에 암호화되어 저장되고, 오가는 길도 HTTPS로 암호화돼요.</p>';
@@ -3452,6 +3456,10 @@
     };
     $('#ad-conn').addEventListener('click', (e) => {
       const id = e.target.id;
+      if (id === 'ad-copy-rules-open') { const em = $('#ad-owner').value.trim().toLowerCase(); if (!/@/.test(em)) { toast('관리자 이메일을 적어 주세요.'); return; }
+        const acct = $('#ad-console-acct').value.trim().toLowerCase(); localStorage.setItem(OWNER_KEY, em); if (acct) localStorage.setItem(CONSOLE_KEY, acct); else localStorage.removeItem(CONSOLE_KEY);
+        const cfg = firebaseConfig(); window.open(rulesUrl(cfg.projectId, acct), '_blank', 'noopener'); // 클릭 바로 그때 열어야 새 탭이 막히지 않아요
+        copy(C.rules(em), '보안 규칙을 복사했어요. 새 탭의 규칙 화면에서 있던 글을 지우고 붙여 넣은 뒤 게시하세요.'); return; }
       if (id === 'ad-copy-rules') { const em = $('#ad-owner').value.trim().toLowerCase(); if (!/@/.test(em)) { toast('관리자 이메일을 적어 주세요.'); return; } localStorage.setItem(OWNER_KEY, em); copy(C.rules(em), '보안 규칙을 복사했어요. Firestore 규칙 탭에 붙여 넣고 게시하세요.'); }
       if (id === 'ad-connect') { const c = C.parseConfig($('#ad-cfg').value); if (!c) { toast('apiKey와 projectId를 찾지 못했어요. firebaseConfig 부분을 통째로 붙여 넣어 주세요.'); return; } const em = $('#ad-owner').value.trim().toLowerCase(); if (em) localStorage.setItem(OWNER_KEY, em); localStorage.setItem(CFG_KEY, JSON.stringify(c)); toast('연결 정보를 저장했어요. 다시 열어 로그인할게요.'); setTimeout(() => location.reload(), 900); }
       if (id === 'ad-copy-link') copy(teacherLink(firebaseConfig()), '선생님용 주소를 복사했어요.');
