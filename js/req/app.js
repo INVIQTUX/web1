@@ -1614,6 +1614,24 @@
   document.addEventListener('click', (e) => { if (!e.target.closest) return; if (e.target.closest('[data-adj-go]')) adjGo(); if (e.target.closest('[data-al-go]')) alGo();
     const at = e.target.closest('a[data-al-at]'); if (at) { e.preventDefault(); alLocate(at.dataset.alAt, at.dataset.alDept); } });
   /** 통합교부사업 목록에서 위치를 누르면: 그 부서로 가서 사업 띠와 연결된 줄을 가운데로, 테두리로 잠깐 강조하고 '목록으로' 단추를 띄워요(사용자 12-21) */
+  /** 위치 강조: 사업 띠~연결 줄 전체를 덮는 네모 하나(줄마다 조각 아님). 연결 괄호 칸은 비켜 가고, 표 상자 밖으로는 안 나가요. 3.2초 뒤 사라짐 */
+  function alBox(els, rows) {
+    const old = $('#al-box'); if (old) old.remove();
+    const box = document.createElement('div'); box.id = 'al-box'; box.className = 'al-box'; document.body.appendChild(box);
+    const wrap = els[0].closest('.rq-table-wrap');
+    const edge = (tr) => { const c = tr.querySelector('td.c-no'); const nx = c && c.nextElementSibling; return (nx || tr.cells[0]).getBoundingClientRect().left; };
+    const t0 = performance.now();
+    const place = () => {
+      if (!box.isConnected) return;
+      const a = els[0].getBoundingClientRect(), z = els[els.length - 1].getBoundingClientRect();
+      const last = rows[rows.length - 1].cells; const r = last[last.length - 1].getBoundingClientRect().right;
+      let L = edge(rows[0]) - 2, T = a.top - 2, R = r + 2, B = z.bottom + 2;
+      if (wrap && getComputedStyle(wrap).overflow !== 'visible') { const w = wrap.getBoundingClientRect(); const th = wrap.querySelector('thead'); const top = th ? th.getBoundingClientRect().bottom : w.top; L = Math.max(L, w.left); R = Math.min(R, w.right); T = Math.max(T, top); B = Math.min(B, w.bottom); }
+      if (B - T < 6 || R - L < 6) box.style.visibility = 'hidden'; else Object.assign(box.style, { visibility: '', left: L + 'px', top: T + 'px', width: (R - L) + 'px', height: (B - T) + 'px' });
+      if (performance.now() - t0 < 3300) requestAnimationFrame(place); else box.remove();
+    };
+    place();
+  }
   function alLocate(name, dept) {
     const back = { view: st.view, y: window.scrollY };
     st.focusIds = null; if (st.view !== dept) go(dept); else renderView();
@@ -1623,8 +1641,7 @@
       const band = rows[0].previousElementSibling && rows[0].previousElementSibling.classList.contains('al-head') ? rows[0].previousElementSibling : null;
       const els = (band ? [band] : []).concat(rows);
       els[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
-      els.forEach((el, i) => { el.classList.remove('al-flash', 'al-flash-top', 'al-flash-bot'); void el.offsetWidth; el.classList.add('al-flash'); if (i === 0) el.classList.add('al-flash-top'); if (i === els.length - 1) el.classList.add('al-flash-bot'); });
-      setTimeout(() => els.forEach((el) => el.classList.remove('al-flash', 'al-flash-top', 'al-flash-bot')), 3200);
+      alBox(els, rows);
       let bb = $('#al-back'); if (bb) bb.remove();
       bb = document.createElement('button'); bb.id = 'al-back'; bb.type = 'button'; bb.className = 'al-back'; bb.textContent = '← 통합교부사업 목록으로'; document.body.appendChild(bb);
       const hide = () => { bb.classList.add('out'); setTimeout(() => bb.remove(), 400); };
