@@ -149,17 +149,32 @@
     // 여러 사업이 걸린 묶음: 사업마다 자기 줄(그 사업만 고른 줄)을 자기 한도와 따로 견줘요. 두 사업 이상 걸린 줄은 '사업 고르기 필요'(사용자 12-21)
     if (many) {
       const own = (n) => pl.rows.filter((r) => { const x = rowAllocs(r); return x.length === 1 && x[0] === n; });
-      const pend = pl.rows.filter((r) => rowAllocs(r).length > 1); const ps = pend.reduce((x, r) => x + amt(merged(r)), 0);
+      // 이 묶음(rs)에 실제로 있는 줄의 사업만, 순서는 통합교부 목록 순서로 고정(사용자 12-21: 띠가 반복·순서 바뀜)
+      const inRs = new Set(); (rs || []).forEach((r) => rowAllocs(r).forEach((n) => inRs.add(n)));
+      const order = allocList().map((a) => a.n); const shown = pl.names.filter((n) => inRs.has(n)).sort((p, q) => order.indexOf(p) - order.indexOf(q));
+      const pend = (rs || []).filter((r) => rowAllocs(r).length > 1); const ps = pend.reduce((x, r) => x + amt(merged(r)), 0);
       const one = (n) => { const b = (allocOf(n) || {}).a || 0; const rs1 = own(n); const u = rs1.reduce((x, r) => x + amt(merged(r)), 0); const dd = b - u;
+        if (dd < 0 && (allocOf(n) || {}).m) return alMixHtml(n, b, u, rs1);
         return '<span class="al-h ' + (dd === 0 ? 'ok' : dd > 0 ? 'short' : 'over') + '" data-al="' + esc(n) + '" title="통합교부사업비 「' + esc(n) + '」 ' + fmt(b) + '원: 이 사업으로 고른 줄만 견줘요"><span class="al-n">통합교부 ' + esc(n) + '</span><span class="al-k">정해진 돈 <b>' + fmt(b) + '</b></span><span class="al-k">적은 돈 <b>' + fmt(u) + '</b> <small>' + rs1.length + '줄</small></span>' +
-          '<span class="al-k al-d">' + (dd === 0 ? '딱 맞아요 ✓' : dd > 0 ? '남은 돈 <b>' + fmt(dd) + '</b>' : '넘친 돈 <b>' + fmt(-dd) + '</b>') + '</span></span>'; };
-      return '<span class="al-multi">' + pl.names.map(one).join('') + (pend.length ? '<span class="al-h pick"><span class="al-n">사업 고르기 필요 ' + pend.length + '줄 <b>' + fmt(ps) + '</b></span><span class="al-x">' + pend.map((r) => esc(r.basis || r.item || '')).join(', ') + ' · 사업 돈인지 학교 돈인지 ' + (st.admin ? '줄 끝 ⇄에서 골라요' : '행정실이 정해요') + '</span></span>' : '') + '</span>';
+          '<span class="al-k al-d">' + (dd === 0 ? '딱 맞아요 ✓' : dd > 0 ? '남은 돈 <b>' + fmt(dd) + '</b>' : '넘친 돈 <b>' + fmt(-dd) + '</b>') + '</span>' + (dd < 0 ? alFixBtns(n) : '') + '</span>'; };
+      return '<span class="al-multi">' + shown.map(one).join('') + (pend.length ? '<span class="al-h pick"><span class="al-n">사업 고르기 필요 ' + pend.length + '줄 <b>' + fmt(ps) + '</b></span><span class="al-x">' + pend.map((r) => esc(r.basis || r.item || '')).join(', ') + ' · 사업 돈인지 학교 돈인지 ' + (st.admin ? '줄 끝 ⇄에서 골라요' : '행정실이 정해요') + '</span></span>' : '') + '</span>';
     }
+    if (d < 0 && (allocOf(name) || {}).m) return alMixHtml(name, pl.budget, pl.used, pl.rows);
     return '<span class="al-h ' + (d === 0 ? 'ok' : d > 0 ? 'short' : 'over') + '" data-al="' + esc(name) + '" title="통합교부사업비 ' + esc(pl.names.map((n) => '「' + n + '」 ' + fmt((allocOf(n) || {}).a || 0) + '원').join(' + ')) + ': 교육청이 정해 준 돈. 아래 줄들의 합을 견줘요">' +
       '<span class="al-n">통합교부 ' + esc(many ? pl.names.join(' + ') : pl.names[0]) + '</span>' +
       '<span class="al-k">정해진 돈 <b>' + fmt(pl.budget) + '</b></span><span class="al-k">적은 돈 <b>' + fmt(pl.used) + '</b></span>' +
       '<span class="al-k al-d">' + (d === 0 ? '딱 맞아요 ✓' : d > 0 ? '남은 돈 <b>' + fmt(d) + '</b>' : '넘친 돈 <b>' + fmt(-d) + '</b>') + '</span>' +
-      (hint ? '<span class="al-x">' + hint + '</span>' : '') + '</span>';
+      (hint ? '<span class="al-x">' + hint + '</span>' : '') + (d < 0 ? alFixBtns(name) : '') + '</span>';
+  }
+  const isPurposeBiz = (r) => /목적사업업무추진비/.test(r.cost || '');
+  /** 넘친 돈 처리 단추: 학교 돈으로 메우기(행정실) · 줄여서 맞추기(그 사업 줄로) */
+  const alFixBtns = (n) => '<span class="al-fix">' + (st.admin && EMBED ? '<button type="button" data-al-mix="' + esc(n) + '" data-on="1" title="넘친 돈을 학교 자체 운영비에서 보태요. 부서 현황·교무실 몫 계산에도 그대로 들어가요">학교 돈으로 메우기</button>' : '') + '<button type="button" data-al-cut="' + esc(n) + '" title="이 사업 줄을 보여 줘요. 줄이면 넘친 돈이 바로 줄어요">줄여서 맞추기</button></span>';
+  /** 학교 돈 보탬으로 정한 사업: '사업 돈 + 학교 돈' (빨간 경고 없음). 목적사업업무추진비 줄은 학교 돈으로 못 메워 따로 알려요 */
+  function alMixHtml(n, b, u, rows) {
+    const pb = rows.filter(isPurposeBiz).reduce((x, r) => x + amt(merged(r)), 0);
+    return '<span class="al-h mix" data-al="' + esc(n) + '" title="넘친 돈은 학교 자체 운영비에서 보태요"><span class="al-n">통합교부 ' + esc(n) + '</span><span class="al-k">적은 돈 <b>' + fmt(u) + '</b></span><span class="al-k al-d">사업 <b>' + fmt(b) + '</b> + 학교 돈 <b>' + fmt(u - b) + '</b></span>' +
+      (pb ? '<span class="al-x al-pb">⚠ 목적사업업무추진비 ' + fmt(pb) + '원은 학교 돈으로 못 메워요. 사업 한도 안인지 확인하세요</span>' : '') +
+      (st.admin && EMBED ? '<span class="al-fix"><button type="button" data-al-mix="' + esc(n) + '" data-on="0" title="학교 돈 보탬을 풀어요">보탬 풀기</button></span>' : '') + '</span>';
   }
   /** 비목 칸 아래 주의 문구: 목적사업업무추진비는 사업별 한도 확인, 한도를 아는 사업(점검 규칙의 ratioMax)은 '최대 ○원'까지 */
   function costTip(r) {
@@ -600,9 +615,12 @@
   function allocSummary() {
     const x = { n: 0, under: 0, over: 0, budget: 0, used: 0, mixN: 0, mix: 0, all: 0 }; const seen = new Set();
     allocList().forEach((al) => { const pl = allocPool(al.n); const key = pl.names.slice().sort().join('|'); if (seen.has(key)) return; seen.add(key);
-      x.all++; x.budget += pl.budget; x.used += pl.used; const d = pl.budget - pl.used; if (!d) return;
-      if (d < 0 && pl.names.some((n) => (allocOf(n) || {}).m)) { x.mixN++; x.mix -= d; return; }
-      x.n++; if (d > 0) x.under += d; else x.over -= d; });
+      x.budget += pl.budget; x.used += pl.used;
+      const add = (d, m) => { x.all++; if (!d) return; if (d < 0 && m) { x.mixN++; x.mix -= d; return; } x.n++; if (d > 0) x.under += d; else x.over -= d; };
+      if (pl.names.length < 2) { add(pl.budget - pl.used, pl.names.some((n) => (allocOf(n) || {}).m)); return; }
+      // 여러 사업이 걸린 묶음은 사업마다 자기 줄로 따로(사용자 12-21). 사업을 아직 안 고른 줄은 넘친 돈으로 셈해요
+      pl.names.forEach((n) => { const u = pl.rows.filter((r) => { const q = rowAllocs(r); return q.length === 1 && q[0] === n; }).reduce((a, r) => a + amt(merged(r)), 0); add(((allocOf(n) || {}).a || 0) - u, (allocOf(n) || {}).m); });
+      const P = pl.rows.filter((r) => rowAllocs(r).length > 1).reduce((a, r) => a + amt(merged(r)), 0); if (P) { x.n++; x.over += P; } });
     return x;
   }
   function gyoShare() {
@@ -1612,7 +1630,16 @@
   const adjGo = () => { const t = $('#av-gyo .gy-eq') || $('#av-gyo'); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); } };
   const alGo = () => { const t = $('#av-alloc'); if (!t) return; t.hidden = false; const dt = t.querySelector('details'); if (dt) dt.open = true; t.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   document.addEventListener('click', (e) => { if (!e.target.closest) return; if (e.target.closest('[data-adj-go]')) adjGo(); if (e.target.closest('[data-al-go]')) alGo();
-    const at = e.target.closest('a[data-al-at]'); if (at) { e.preventDefault(); alLocate(at.dataset.alAt, at.dataset.alDept); } });
+    const at = e.target.closest('a[data-al-at]'); if (at) { e.preventDefault(); alLocate(at.dataset.alAt, at.dataset.alDept); return; }
+    const am = e.target.closest('button[data-al-mix]'); if (am) { e.preventDefault(); tellParent({ rq: 'alloc-mix', ns: [am.dataset.alMix], on: am.dataset.on === '1' }); return; }
+    const ac = e.target.closest('button[data-al-cut]'); if (ac) { e.preventDefault(); alCut(ac.dataset.alCut); } });
+  /** 줄여서 맞추기: 이 화면에 그 사업 줄이 있으면 네모로 보여 주고, 아니면 그 줄만 모아 보여요 */
+  function alCut(n) {
+    const ids = st.rows.filter((r) => live(r) && rowAllocs(r).includes(n)).map((r) => r.id); if (!ids.length) return;
+    const grid = $('#dv-grid'); const trs = grid ? $$('tr[data-id]', grid).filter((tr) => ids.includes(tr.dataset.id)) : [];
+    if (trs.length) { trs[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); alBox(trs, trs); toast('「' + n + '」 줄이에요. 금액을 줄이면 넘친 돈이 바로 줄어요.'); }
+    else focusRows(ids, n);
+  }
   /** 통합교부사업 목록에서 위치를 누르면: 그 부서로 가서 사업 띠와 연결된 줄을 가운데로, 테두리로 잠깐 강조하고 '목록으로' 단추를 띄워요(사용자 12-21) */
   /** 위치 강조: 사업 띠~연결 줄 전체를 덮는 네모 하나(줄마다 조각 아님). 연결 괄호 칸은 비켜 가고, 표 상자 밖으로는 안 나가요. 3.2초 뒤 사라짐 */
   function alBox(els, rows) {

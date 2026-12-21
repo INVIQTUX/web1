@@ -1493,3 +1493,12 @@ table.rq-sum.bz-t { min-width: 640px; }
 .al-box { position: fixed; z-index: 900; pointer-events: none; box-sizing: border-box; border: 3px solid var(--orange); border-radius: 6px; background: color-mix(in srgb, var(--orange) 7%, transparent); animation: al-box 3.2s ease-out forwards; }
 .al-back { position: fixed; top: var(--sp-3); left: 50%; transform: translateX(-50%); z-index: 1200; padding: var(--sp-2) var(--sp-4); border: 0; border-radius: 999px; background: var(--text); color: var(--card); font: inherit; font-size: var(--fs-3); font-weight: var(--fw-2); box-shadow: 0 6px 20px rgba(0,0,0,.2); cursor: pointer; transition: opacity .35s; }
 .al-back.out { opacity: 0; }
+
+/* 넘친 돈 처리(12-21): 띠 안 작은 단추 · 학교 돈 보탬 띠 */
+.al-fix { display: inline-flex; gap: var(--sp-1); }
+.al-fix button { font: inherit; font-size: var(--fs-4); font-weight: var(--fw-2); padding: 2px var(--sp-2); border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; white-space: nowrap; }
+.al-fix button:hover { border-color: var(--blue); color: var(--blue); }
+.al-h.mix { background: color-mix(in srgb, var(--blue) 10%, transparent); }
+.al-h.mix .al-d, .al-h.mix .al-d b { color: var(--blue); }
+.al-h .al-pb { color: var(--orange); }
+.al-multi > .al-h + .al-h { margin-left: 0; }
