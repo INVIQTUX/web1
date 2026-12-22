@@ -687,8 +687,15 @@
     const list = rows.filter((r) => canDone(r) && !!r.done !== on); if (!list.length) { toast(on ? '완료할 내 줄이 없어요.' : '풀 줄이 없어요.'); return; }
     flushAll(); const at = new Date().toISOString();
     const patch = on ? { done: true, doneBy: myEmail(), doneAt: at } : { done: false, doneBy: null, doneAt: null };
-    list.forEach((r) => Object.assign(r, patch)); renderView();
+    const hist = list.map((r) => [r.id, { done: !!r.done, doneBy: r.doneBy || null, doneAt: r.doneAt || null }, patch]);
+    list.forEach((r) => Object.assign(r, patch)); renderView(); if (list.length > 1) pushHist({ label: on ? '줄 완료' : '완료 풀기', rows: hist });
     try { await store.updateRows(st.year, list.map((r) => [r.id, patch])); toast(on ? list.length + '줄을 완료했어요. 다시 누르면 풀려요.' : list.length + '줄 완료를 풀었어요.'); } catch (er) { fail(er); }
+  }
+  /** 세부사업 머리 줄의 완료 단추 하나(사용자 12-22): 그 아래 줄(내가 완료할 수 있는 줄)을 한꺼번에. 일부만이면 반쯤 + 'k/n' */
+  function boxDone(b) {
+    const rs = b.rows.filter((r) => live(r) && r.owner); if (!rs.length) return ''; const can = rs.filter(canDone); const k = rs.filter((r) => r.done).length; const n = rs.length;
+    const all = k === n; const part = k > 0 && !all;
+    return '<button class="done-chk box-done' + (all ? ' on' : part ? ' part' : '') + '" data-act="done-box"' + (can.length ? '' : ' disabled') + ' title="' + (all ? '이 세부사업 ' + n + '줄 모두 완료됨 · 누르면 모두 풀어요' : '이 세부사업 줄 ' + n + '개 중 ' + k + '개 완료 · 누르면 ' + (can.length < n ? '내가 완료할 수 있는 ' + can.length + '줄을' : '모두') + ' 완료해요') + '">✓</button>' + (part ? '<em class="box-dn">' + k + '/' + n + '</em>' : '');
   }
   const rowMine = (r) => st.admin || myDepts().includes(r.dept) || !!(st.user && r.owner === st.user.email);
   // 부서 한도는 교감 조정 화면과 같은 기준(학교 자체 운영비 줄)으로 견줘요
@@ -1500,7 +1507,7 @@
           : (isMe ? '<span class="box-dept" title="이 부서의 예산이에요">' + esc(b.deptName) + '</span>' + (rowOpen({ dept: b.dept }) ? '' : '<span class="tag lockt">' + (statusOf(b.dept) === 'confirmed' ? '확정' : '제출됨') + ' 🔒</span>') : '') + '<span class="box-label">' + (isRev || b.dept === REV ? '세입 구분' : '세부사업') + '</span><input class="box-name" data-box-name value="' + esc(b.name) + '" placeholder="' + (isRev ? '에듀파인 탭 이름을 골라요 (예: 일반)' : '세부사업 이름을 고르거나 적어요') + '" list="' + (isRev ? 'dl-revtabs' : 'dl-subs') + '"' + (can ? '' : ' disabled') + '>') +
         '<span class="muted small">' + b.rows.length + '줄</span></div></td><td colspan="3" class="shelf">' + (can ? '<button class="box-plus" data-act="add-item" title="줄을 하나 더해요 (마지막 줄에서 Enter도 돼요)">' + (isRev ? '+ 줄 추가' : '+ 세부항목') + '</button>' + catBtn(b) : '') + '</td>' +
         '<td class="c-amt num"><b>' + fmt(t) + '</b></td>' +
-        '<td class="c-own">' + (isMe ? (b.dept && (st.admin || myDepts().includes(b.dept)) ? '<a class="box-go" href="#' + b.dept + '" title="줄 추가·순서 바꾸기는 부서 화면에서 해요">부서 화면 ›</a>' : '') : '<label class="box-own" title="사업담당: 고르면 이 세부사업의 빈 줄(과 예전 사업담당 줄)이 이 사람으로 채워져요">' + ownSelect({ owner: boxOwner(b) }, 'box-owner').replace('data-k="owner"', 'data-box-owner') + '</label>') + '</td>' +
+        '<td class="c-own"><div class="own-done">' + (isMe ? (b.dept && (st.admin || myDepts().includes(b.dept)) ? '<a class="box-go" href="#' + b.dept + '" title="줄 추가·순서 바꾸기는 부서 화면에서 해요">부서 화면 ›</a>' : '') : '<label class="box-own" title="사업담당: 고르면 이 세부사업의 빈 줄(과 예전 사업담당 줄)이 이 사람으로 채워져요">' + ownSelect({ owner: boxOwner(b) }, 'box-owner').replace('data-k="owner"', 'data-box-owner') + '</label>') + (isRev ? '' : boxDone(b)) + '</div></td>' +
         '<td class="c-prev num">' + (p0 ? fmt(p0) + diffHtml(t, p0) : '') + '</td><td class="c-x">' + (can && !isRev && b.key !== '' && b.rows.length && b.rows.every((q) => q.dept === st.view) ? '<button class="icon send" data-act="send-box" title="이 세부사업을 통째로 다른 부서로 보내기 (' + AN0() + ' 연결도 같이 따라가요)">⇄</button>' : '') + (can ? '<button class="icon" data-act="del-box" title="이 세부사업과 줄을 모두 지우기">×</button>' : '') + '</td></tr>'; };
     const catBtn = (b) => { if (isRev || isMe || b.key === '') return ''; const have = new Set(b.rows.map((r) => C.key(r.item))); const n = catItems(b.name).filter((x) => !have.has(C.key(x))).length; return n ? '<button class="box-plus cat" data-act="cat-items" title="작년 세부사업 목록에 있는데 여기 아직 없는 세부항목을 골라 넣어요">작년 세부항목 ' + n + ' ▾</button>' : ''; };
     // 세부사업 박스 맨 아래 합계 줄(세부항목이 2개 이상일 때만 — 하나면 소계와 같은 숫자라 겹쳐요)
@@ -1545,6 +1552,7 @@
         const bo = $('[data-box-owner]', tr); const bn = $('[data-box-owner]', nt); if (bo && bn && document.activeElement !== bo && bo.value !== bn.value) { bo.innerHTML = bn.innerHTML; bo.value = bn.value; bo.classList.toggle('empty', !bn.value); }
         const ni = $('.box-name', tr); if (ni && ni !== active && document.activeElement !== ni && b.key !== '' && ni.value !== b.name) ni.value = b.name;
         const cnt = $('.box-title .muted', tr); if (cnt) cnt.textContent = b.rows.length + '줄';
+        { const od = $('.box-done', tr); const nd = $('.box-done', nt); const oc = $('.box-dn', tr); const nc = $('.box-dn', nt); if (od && nd && od.outerHTML !== nd.outerHTML) od.replaceWith(nd); else if (!od && nd) { const w = $('.c-own .own-done', tr); if (w) w.appendChild(nd); } else if (od && !nd) od.remove(); if (oc) oc.remove(); if (nc) { const d0 = $('.box-done', tr); if (d0) d0.after(nc); } }
       });
       const sums = boxes.flatMap((b) => (st.fold.has(b.key) ? [] : b.rows.map((r, i) => (flags[r.id].last ? sumRow(b, i) : '')).filter(Boolean)));
       $$('tr.al-head', grid).forEach((tr) => { const r = st.rows.find((x) => x.id === tr.dataset.ah); const h = r ? headRow(r) : ''; if (h && tr.outerHTML !== h) { const tmp = document.createElement('tbody'); tmp.innerHTML = h; tr.replaceWith(tmp.firstChild); } });
@@ -3203,12 +3211,12 @@
     ['pointerdown', 'mousedown', 'focusin', 'keydown'].forEach((t) => grid.addEventListener(t, (e) => { const el = e.target; if (el && el.tagName === 'SELECT' && el.dataset.lazy && el.dataset.k === 'cost' && st.costFull) { const tr = el.closest('tr[data-id]'); const row = tr && st.rows.find((x) => x.id === tr.dataset.id); el.innerHTML = st.costFull(el.value, !!(row && (rowAllocs(row).length || deferred(row)))); el.removeAttribute('data-lazy'); } }, true));
     { const q = $('#dv-q'); const f = $('#dv-find');
       const addWho = (txt) => { const t = String(txt || '').trim(); if (!t) return false; const hit = whoList().filter((p) => !(st.who || []).includes(p.e) && p.n === t); if (hit.length !== 1) return false; st.who = (st.who || []).concat(hit[0].e); st.q = ''; q.value = ''; renderView(); q.focus(); return true; };
-      if (q) { q.addEventListener('input', () => { addWho(q.value); });
+      // 검색: 글자를 만드는 동안·치는 동안은 안 거르고, 멈추면(0.4초)·Enter·목록에서 고르면 한 번(사용자 12-22). 보던 자리 유지
+      if (q) { SITE.quiet(q, (v) => { if (addWho(v)) return; st.q = v; if (st.view !== ALLR) return; const w = $('#dv-grid') && $('#dv-grid').closest('.rq-table-wrap'); const y = window.scrollY, wy = w ? w.scrollTop : 0; renderView(); window.scrollTo(0, y); if (w) w.scrollTop = wy; });
         q.addEventListener('keydown', (e) => { if (e.isComposing) return;
           if (e.key === 'Enter') { const t = q.value.trim(); const L = whoList().filter((p) => !(st.who || []).includes(p.e) && t && p.n.indexOf(t) >= 0); if (L.length === 1) { e.preventDefault(); addWho(L[0].n); } }
           else if (e.key === 'Backspace' && !q.value && (st.who || []).length) { st.who = st.who.slice(0, -1); renderView(); q.focus(); } }); }
       if (f) f.addEventListener('click', (e) => { const fx = e.target.closest('[data-focus-x]'); if (fx && st.focusIds) { const rest = (st.focusIds.chips || []).filter((w, i) => i !== +fx.dataset.focusX); st.focusIds = null; st.q = rest.join(' '); q.value = st.q; renderView(); return; } const x = e.target.closest('[data-who-x]'); if (x) { st.who = (st.who || []).filter((y) => y !== x.dataset.whoX); renderView(); } else if (e.target === f || e.target.id === 'dv-chips') q.focus(); }); }
-    { let qT = null; const q = $('#dv-q'); if (q) q.addEventListener('input', () => { st.q = q.value; clearTimeout(qT); qT = setTimeout(() => { if (st.view === ALLR) renderView(); }, 200); }); }
     $('#view-biz').addEventListener('click', (e) => { // 줄·부서를 누르면 전체 보기에서 그 줄만
       const t = e.target.closest('[data-bz],[data-bzd]'); if (!t) return;
       const ids = t.dataset.bz ? [t.dataset.bz] : bizRows('일반업무추진비').filter((r) => r.dept === t.dataset.bzd).map((r) => r.id);
@@ -3290,6 +3298,8 @@
       if (act === 'del') delRow(b.closest('tr').dataset.id);
       else if (act === 'hist') openRowHist(b, b.closest('tr').dataset.id);
       else if (act === 'done') { const r = st.rows.find((x) => x.id === b.closest('tr').dataset.id); if (r) setDone([r], !r.done); }
+      else if (act === 'done-box') { const ids = new Set($$('tr[data-id]', b.closest('tbody')).map((tr) => tr.dataset.id)); const rs = st.rows.filter((r) => ids.has(r.id) && live(r) && r.owner); const all = rs.length && rs.every((r) => r.done);
+        if (all) { const can = rs.filter(canDone); if (!can.length || !confirm(can.length + '줄을 모두 풀까요?')) return; setDone(can, false); } else setDone(rs, true); }
       else if (act === 'send') openSendPop(b, b.closest('tr').dataset.id);
       else if (act === 'send-box') openSendBoxPop(b, key);
       else if (act === 'add-below') { const tr = b.closest('tr'); flush(tr.dataset.id); const src = st.rows.find((x) => x.id === tr.dataset.id) || {}; const same = src.item && src.dept !== REV; addRows([same ? Object.assign({ item: src.item, cost: src.cost || '', costCheck: !!src.costCheck, costWhy: src.costWhy || '' }, src.alloc ? { alloc: src.alloc, allocX: Array.isArray(src.allocX) ? src.allocX : [] } : {}) : {}], same ? 'basis' : 'item', key, tr.dataset.id); }

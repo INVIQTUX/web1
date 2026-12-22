@@ -22,5 +22,16 @@
   /** 'budget-…' 이름(호남중 원래 이름)을 학교별로 */
   S.b = function (s) { return S.alias[s] || s; };
   S.theme0 = function () { try { return localStorage.getItem(S.k('theme')) || S.theme; } catch (e) { return S.theme; } };
+  /** 검색칸 공통(사용자 12-22): 한글 글자를 만드는 동안은 안 거르고, 치기를 0.4초 멈추거나 Enter면 한 번만 걸러요 */
+  S.quiet = function (el, fn, ms) {
+    if (!el) return; var comp = false, t = null, last = null;
+    var run = function () { clearTimeout(t); if (el.value === last) return; last = el.value; fn(el.value); };
+    el.addEventListener('compositionstart', function () { comp = true; clearTimeout(t); });
+    el.addEventListener('compositionend', function () { comp = false; clearTimeout(t); t = setTimeout(run, ms || 400); });
+    el.addEventListener('input', function (e) { if (comp || e.isComposing) return; clearTimeout(t); if (!e.inputType || e.inputType === 'insertReplacementText') { run(); return; } t = setTimeout(run, ms || 400); }); // 목록에서 고르면 바로
+    el.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) run(); });
+    el.addEventListener('change', run);
+    return { now: run, reset: function () { last = el.value; } };
+  };
   window.SITE = S;
 })();

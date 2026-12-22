@@ -1997,7 +1997,7 @@
       if (setDeptStatus(name, to)) { save(); renderExpense(); toast(name + ': ' + STATUS[Math.max(0, Math.min(STATUS.length - 1, to))].label + (to >= STATUS.length - 1 ? ' · 이 부서 행은 이제 잠겨요.' : '')); }
     });
     $('#stage-seg').addEventListener('click', (e) => { const b = e.target.closest('button[data-stage]'); if (!b) return; state.stage = b.dataset.stage; save(); renderExpense(); });
-    ['#exp-search', '#exp-filter-dept', '#exp-filter-policy'].forEach((s) => $(s).addEventListener(s === '#exp-search' ? 'input' : 'change', renderExpense));
+    SITE.quiet($('#exp-search'), () => renderExpense()); ['#exp-filter-dept', '#exp-filter-policy'].forEach((s) => $(s).addEventListener('change', renderExpense));
   }
   const newExp = (o) => { const e = Object.assign({ id: uid(), p: '', u: '', s: '', item: '', cost: '', basis: '', reqF: '', adjF: '', prev: 0, dept: '', owner: '', fund: '일반재원', alloc: '', memo: '' }, o || {}); syncF3(e); return e; };
   function seedAllocRows() {
