@@ -1502,3 +1502,8 @@ table.rq-sum.bz-t { min-width: 640px; }
 .al-h.mix .al-d, .al-h.mix .al-d b { color: var(--blue); }
 .al-h .al-pb { color: var(--orange); }
 .al-multi > .al-h + .al-h { margin-left: 0; }
+
+/* 세부사업 머리 줄 완료 단추(12-22): 일부만 완료면 반쯤 찬 원 + k/n */
+.rq-grid tr.box-head .own-done { display: flex; align-items: center; gap: var(--sp-1); }
+.done-chk.box-done.part { background: linear-gradient(90deg, #34c759 50%, transparent 50%); border-color: #34c759; }
+.box-dn { font-style: normal; font-size: var(--fs-4); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
