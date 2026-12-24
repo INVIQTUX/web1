@@ -1507,3 +1507,11 @@ table.rq-sum.bz-t { min-width: 640px; }
 .rq-grid tr.box-head .own-done { display: flex; align-items: center; gap: var(--sp-1); }
 .done-chk.box-done.part { background: linear-gradient(90deg, #34c759 50%, transparent 50%); border-color: #34c759; }
 .box-dn { font-style: normal; font-size: var(--fs-4); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* 증감 기준 바꾸기(12-24): 제목의 작은 단추 · 요약 칸 켜진 쪽 파랑 · 운영비만일 때 빠진 줄은 흐린 글 */
+.dk-tog { font: inherit; font-size: var(--fs-4); font-weight: var(--fw-2); color: var(--blue); background: none; border: 0; padding: 0 0 0 var(--sp-1); cursor: pointer; white-space: nowrap; }
+.dk-tog:hover { text-decoration: underline; }
+.rq-stat.diff .dm, .rq-stat.diff .ds { cursor: pointer; border-radius: 8px; }
+.rq-stat.diff .dm.on span, .rq-stat.diff .ds.on span { color: var(--blue); font-weight: var(--fw-2); }
+.rq-stat.diff .dm:not(.on), .rq-stat.diff .ds:not(.on) { opacity: .6; }
+.dk-skip { display: block; font-size: var(--fs-4); color: var(--text-3); }
