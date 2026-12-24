@@ -1515,3 +1515,10 @@ table.rq-sum.bz-t { min-width: 640px; }
 .rq-stat.diff .dm.on span, .rq-stat.diff .ds.on span { color: var(--blue); font-weight: var(--fw-2); }
 .rq-stat.diff .dm:not(.on), .rq-stat.diff .ds:not(.on) { opacity: .6; }
 .dk-skip { display: block; font-size: var(--fs-4); color: var(--text-3); }
+
+/* 목적사업업무추진비 사업비 대비 비율(12-24): 평소 흐린 회색, 한도 넘으면 빨강 */
+.cost-tip.mute { color: var(--text-3); }
+.cost-tip.biz b { font-weight: var(--fw-2); }
+.cost-tip.biz.over { color: var(--red, #d70015); }
+.biz-lim { font: inherit; font-size: var(--fs-4); color: var(--blue); background: none; border: 0; padding: 0 0 0 var(--sp-1); cursor: pointer; white-space: nowrap; }
+.biz-lim:hover { text-decoration: underline; }

@@ -188,7 +188,16 @@
       return '<div class="cost-tip' + (used > cap ? ' over' : '') + '" title="' + esc(R.msg + (R.src ? ' (' + R.src + ')' : '')) + '">' + Math.round(R.ratioMax * 100) + '% 이내 · 최대 ' + fmt(cap) + '원' + (used > cap ? ' · <b>' + fmt(used - cap) + '원을 감액하세요</b>' : '') + '</div>';
     }
     if (!/목적사업업무추진비/.test(r.cost)) return '';
-    return '<div class="cost-tip" title="사업마다 한도가 따로 있어요. 교부 공문·사업 운영계획서의 한도를 확인하고 그 이상은 편성하지 마세요. 업무추진비는 나중에 다른 과목에서 옮겨 올 수도 없어요.">⚠ 사업별 한도까지만 넣으세요</div>';
+    // 사업비 대비 비율(사용자 12-24): 그 사업에 연결된 목적사업업무추진비 줄을 합쳐 '정해진 돈'으로 나눠요. 한도(%)는 행정실이 사업마다 넣어요(config.bizPct)
+    const ns = names.filter((n) => allocOf(n)); if (!ns.length) return '<div class="cost-tip mute">사업에 연결하면 사업비 대비 비율이 나와요</div>';
+    return ns.map((n) => {
+      const b = (allocOf(n) || {}).a || 0; const used = st.rows.filter((x) => live(x) && /목적사업업무추진비/.test(x.cost || '') && rowAllocs(x).includes(n)).reduce((a, x) => a + amt(merged(x)), 0);
+      const pct = b ? used / b * 100 : 0; const lim = st.config && st.config.bizPct && +st.config.bizPct[n] > 0 ? +st.config.bizPct[n] : 0; const over = lim && used > Math.floor(b * lim / 100);
+      const p1 = (v) => (Math.round(v * 10) / 10).toLocaleString('ko-KR');
+      return '<div class="cost-tip biz' + (over ? ' over' : ' mute') + '" title="「' + esc(n) + '」 목적사업업무추진비 합 ÷ 정해진 돈' + (ns.length > 1 ? '' : '') + '">' + (ns.length > 1 ? esc(n) + ' · ' : '') + '사업비의 <b>' + p1(pct) + '%</b> · ' + fmt(used) + ' / ' + fmt(b) +
+        (lim ? (over ? ' · <b>한도 ' + p1(lim) + '% 넘음</b> (' + fmt(used - Math.floor(b * lim / 100)) + '원)' : ' · 한도 ' + p1(lim) + '%') : '') +
+        (st.admin ? ' <button type="button" class="biz-lim" data-biz-lim="' + esc(n) + '">' + (lim ? '한도 고치기' : '한도 확인') + '</button>' : '') + '</div>';
+    }).join('');
   }
   /** 통합교부 줄 그대로 한 줄로 들어온 것(세출 탭에서 온 뭉뚱그린 줄) */
   const isLump = (r, name) => live(r) && !r.s && !r.g && r.basis === name && C.num(r.qty) === 1 && C.num(r.cnt) === 1;
@@ -1539,6 +1548,7 @@
           if (!ins.length) { if (old.innerHTML !== td.innerHTML) old.innerHTML = td.innerHTML; return; }
           ins.forEach((x) => { const o = $('[data-k="' + x.dataset.k + '"]', old); if (!o) return; o.disabled = x.disabled; if (o.tagName === 'SELECT' && o !== active && ((o.dataset.pref || '') !== (x.dataset.pref || '') || o.innerHTML !== x.innerHTML)) { o.innerHTML = x.innerHTML; o.className = x.className; if (x.dataset.pref) o.dataset.pref = x.dataset.pref; else delete o.dataset.pref; o.value = x.value; return; } if ((o !== active || o.tagName === 'SELECT') && o.value !== x.value) { if (o.tagName === 'SELECT') { o.innerHTML = x.innerHTML; o.className = x.className; } o.value = x.value; } });
           { const nd = $('.done-chk', td); const od = $('.done-chk', old); if (nd && od && od.outerHTML !== nd.outerHTML) od.replaceWith(nd); }
+          { const nt2 = $$('.cost-tip', td).map((x) => x.outerHTML).join(''); const ot = $$('.cost-tip', old); if (ot.map((x) => x.outerHTML).join('') !== nt2) { ot.forEach((x) => x.remove()); if (nt2) old.insertAdjacentHTML('beforeend', nt2); } }
           const nTag = $('.tag', td); const oTag = $('.tag', old);
           if (oTag && !nTag) oTag.remove(); else if (nTag && !oTag) $('.pair', old).appendChild(nTag); else if (nTag && oTag && oTag.outerHTML !== nTag.outerHTML) oTag.replaceWith(nTag);
         });
@@ -1651,7 +1661,11 @@
   document.addEventListener('click', (e) => { if (!e.target.closest) return; if (e.target.closest('[data-adj-go]')) adjGo(); if (e.target.closest('[data-al-go]')) alGo();
     const at = e.target.closest('a[data-al-at]'); if (at) { e.preventDefault(); alLocate(at.dataset.alAt, at.dataset.alDept); return; }
     const am = e.target.closest('button[data-al-mix]'); if (am) { e.preventDefault(); tellParent({ rq: 'alloc-mix', ns: [am.dataset.alMix], on: am.dataset.on === '1' }); return; }
-    const ac = e.target.closest('button[data-al-cut]'); if (ac) { e.preventDefault(); alCut(ac.dataset.alCut); } });
+    const ac = e.target.closest('button[data-al-cut]'); if (ac) { e.preventDefault(); alCut(ac.dataset.alCut); return; }
+    const bl = e.target.closest('button[data-biz-lim]'); if (bl && st.admin) { e.preventDefault(); const n = bl.dataset.bizLim; const cur = (st.config && st.config.bizPct && st.config.bizPct[n]) || '';
+      const v = prompt('「' + n + '」 목적사업업무추진비 한도(사업비의 몇 %)를 적어요.\n교부 공문·사업 운영계획서의 숫자를 넣어요. 지우려면 비워요.', cur); if (v == null) return; const k = parseFloat(String(v).replace(/[^0-9.]/g, ''));
+      const m = Object.assign({}, (st.config && st.config.bizPct) || {}); if (k > 0 && k <= 100) m[n] = k; else delete m[n];
+      store.saveConfig(st.year, { bizPct: m }).then(() => toast('「' + n + '」 한도를 ' + (m[n] ? m[n] + '%로 정했어요.' : '지웠어요.'))).catch(fail); } });
   /** 줄여서 맞추기: 이 화면에 그 사업 줄이 있으면 네모로 보여 주고, 아니면 그 줄만 모아 보여요 */
   function alCut(n) {
     const ids = st.rows.filter((r) => live(r) && rowAllocs(r).includes(n)).map((r) => r.id); if (!ids.length) return;
