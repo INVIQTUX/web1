@@ -24,6 +24,8 @@
     return {
       mode: 'local',
       async init() {},
+      async getPref() { return null; },
+      async setPref() {},
       onAuth(cb) { setTimeout(() => cb(me), 0); return () => {}; },
       async signInGoogle() {}, async sendLink() {}, async completeLink() { return false; }, async signOut() {},
       async getAllow() { return { name: me.name, depts: [], admin: true }; },
@@ -90,6 +92,9 @@
       onAuth(cb) { return A.onAuthStateChanged(auth, async (u) => { user = u; if (u) await resolveMe();
         if (u) F.setDoc(F.doc(fs, 'logins', me()), { via: raw(), name: String(u.displayName || '').slice(0, 40), at: F.serverTimestamp() }).catch(() => {}); // 누가 어느 주소로 들어왔는지(관리 화면)
         cb(u ? { email: me(), via: raw(), name: u.displayName || '' } : null); }); },
+      // 사람마다 화면 설정(증감 기준 등): 다른 PC에서도 같게. 규칙을 안 붙였으면 조용히 실패(그 PC에는 남음)
+      async getPref() { try { const d = await F.getDoc(F.doc(fs, 'prefs', me())); return d.exists() ? d.data() : null; } catch (e) { return null; } },
+      async setPref(v) { try { await F.setDoc(F.doc(fs, 'prefs', me()), Object.assign({}, v, { at: F.serverTimestamp() }), { merge: true }); } catch (e) { /* 규칙 전이면 무시 */ } },
       watchLogins(cb, err) { return F.onSnapshot(F.collection(fs, 'logins'), (s) => cb(s.docs.map((d) => { const o = d.data(); return { email: d.id, via: o.via || '', name: o.name || '', at: ts(o.at) }; })), err || (() => cb([]))); },
       async signInGoogle() {
         const p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
