@@ -160,11 +160,6 @@ window.SCHOOL_DEFAULT={
    "dept": "문예체건강과"
   },
   {
-   "name": "학교 체육관(강당) 청소비 지원",
-   "amount": 3000000,
-   "dept": "문예체건강과"
-  },
-  {
    "name": "위(Wee)클래스 운영 지원",
    "amount": 2000000,
    "dept": "민주시민교육과"
@@ -350,13 +345,15 @@ window.SCHOOL_DEFAULT={
   ]
  },
  "utility": 5430000,
+ "dropped2027": ["학교 체육관(강당) 청소비 지원"],
+ "refWas2027": 836827000,
  "ref2027": {
   "basicSubtotal": 372208000,
-  "allocTotal": 472710000,
-  "gross": 844918000,
+  "allocTotal": 469710000,
+  "gross": 841918000,
   "safety": 8091000,
-  "transfer": 836827000,
-  "marDec": 776140000,
+  "transfer": 833827000,
+  "marDec": 773140000,
   "janFeb": 60687000,
   "parts": {
    "perSchool": 109692000,

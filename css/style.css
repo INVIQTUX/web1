@@ -1244,6 +1244,7 @@ h3 .h-dot.k-own { background: var(--s-own); } h3 .h-dot.k-alloc { background: va
 .stat-ask h3 { margin: 0 0 4px; font-size: var(--fs-1); } .stat-ask table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: var(--fs-3); }
 .stat-ask td, .stat-ask th { padding: 6px 8px; border-bottom: 1px solid var(--line, #eee); text-align: left; } .stat-ask .num { text-align: right; }
 .stat-ask .sa-act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.stat-ask .sa-gone { display: flex; gap: 8px; align-items: center; padding: 6px 8px; font-size: var(--fs-3); } .stat-ask .sa-gone b { margin-left: auto; }
 
 /* ===== 네 탭 같은 규칙(사용자 12-15 "예산요구서 외 나머지 탭도 테마·규칙 통일, 항상") =====
    강조색은 하나(--blue). 카드 = var(--card) + var(--r) + var(--shadow). 탭 = 회색 바탕 알약(.tabs와 같은 모양). */

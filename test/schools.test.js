@@ -18,5 +18,5 @@ for (const x of L.schools) {
   n++;
 }
 const h = L.schools.find((x) => x.name === '호남중');
-assert.strictEqual(h.ref2027.transfer, 836827000);
+assert.strictEqual(h.ref2027.transfer, 833827000); // 2026. 12. 15. 최종(체육관 청소비 3,000천원 없어짐)
 console.log('ok: 학교 ' + n + '개 모두 교육청 현황표와 같아요');
