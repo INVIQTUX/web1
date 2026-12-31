@@ -88,6 +88,8 @@
     if (!s.school.corp || /○○/.test(s.school.corp)) s.school.corp = d.school.corp;
     // 호남고: 비어 있던 학교 숫자·통합교부는 교육청 현황표 기본값으로 채워요(직접 고친 값은 그대로)
     if (/고등/.test(String(s.school.kind || '')) && !+s.school.basicManual && +d.school.basicManual) ['classes', 'students', 'area', 'basicManual', 'safety', 'wage', 'utility', 'ref2027'].forEach((k) => { s.school[k] = d.school[k]; });
+    // 견줘 보는 교육청 현황표 값이 예전 '예정' 값이면 최종 값으로(예산 금액은 그대로)
+    { const sd = window.SCHOOL_DEFAULT; if (sd.refWas2027 && s.school.name === d.school.name && s.school.ref2027 && +s.school.ref2027.transfer === +sd.refWas2027 && d.school.ref2027) s.school.ref2027 = d.school.ref2027; }
     if (!(s.allocs || []).length && d.allocs.length) s.allocs = d.allocs;
     const hadAdj = s.setup && 'placeAdj' in s.setup;
     s.setup = Object.assign({}, d.setup, s.setup || {});
@@ -1035,25 +1037,46 @@
         state.statFiles.alloc = new Date().toISOString(); save(); renderPrevCard();
         return '통합교부사업 ' + a.allocs.length + '개 ' + fmt(a.allocs.reduce((t, x) => t + x.amount, 0)) + '원을 넣었어요';
       }
-      const cur = state.allocs || []; const byN = new Map(cur.map((x) => [key(x.name), x]));
-      const ch = []; const adds = [];
-      a.allocs.forEach((x) => { const o = byN.get(key(x.name)); if (!o) { adds.push(x); ch.push(['새 사업 ' + x.name, '—', fmt(x.amount)]); } else if (+o.amount !== +x.amount) ch.push([x.name, fmt(+o.amount || 0), fmt(x.amount)]); });
-      const gone = cur.filter((o) => !a.allocs.some((x) => key(x.name) === key(o.name))).map((o) => o.name);
-      const apply = () => { a.allocs.forEach((x) => { const o = byN.get(key(x.name)); if (o) o.amount = x.amount; else cur.push({ id: uid(), name: x.name, amount: x.amount, dept: x.dept || '' }); }); state.allocs = cur; state.statFiles.alloc = new Date().toISOString(); save(); renderPrevCard(); toast('통합교부사업비 현황을 넣었어요.'); };
-      if (!ch.length) { state.statFiles.alloc = new Date().toISOString(); save(); return '통합교부사업비 현황: 지금 ' + a.allocs.length + '개 사업 금액과 모두 같아요' + (gone.length ? ' (현황표에 없는 사업 ' + gone.length + '개는 그대로 둬요)' : ''); }
-      statAsk('통합교부사업비 현황 [붙임3]', ch, gone, apply); return '통합교부사업비 현황: 바뀌는 값 ' + ch.length + '개를 확인해 주세요';
+      const { ch, gone } = allocDiff(a.allocs);
+      const apply = (drop) => { withBasicRev(() => applyAllocs(a.allocs, drop || [])); state.statFiles.alloc = new Date().toISOString(); save(); renderPrevCard(); toast('통합교부사업비 현황을 넣었어요.'); };
+      if (!ch.length && !gone.length) { state.statFiles.alloc = new Date().toISOString(); save(); return '통합교부사업비 현황: 지금 ' + a.allocs.length + '개 사업 금액과 모두 같아요'; }
+      statAsk('통합교부사업비 현황 [붙임3]', ch, gone, apply); return '통합교부사업비 현황: 바뀌는 값 ' + (ch.length + gone.length) + '개를 확인해 주세요';
     }
     return null;
   }
-  /** 바뀌는 값을 표로 보여 주고 [반영]을 눌러야 바꿔요 */
+  const allocKey = (n) => String(n).replace(/\s+/g, '');
+  /** 지금 통합교부 목록과 현황표를 견줘요: ch 표에 보일 줄, gone 현황표에 없는 사업(금액이 남은 것만) */
+  function allocDiff(list) {
+    const cur = state.allocs || []; const byN = new Map(cur.map((x) => [allocKey(x.name), x])); const ch = [];
+    list.forEach((x) => { const o = byN.get(allocKey(x.name)); if (!o) ch.push(['새 사업 ' + x.name, '—', fmt(x.amount)]); else if (+o.amount !== +x.amount) ch.push([x.name, fmt(+o.amount || 0), fmt(x.amount)]); });
+    const gone = cur.filter((o) => +o.amount && !list.some((x) => allocKey(x.name) === allocKey(o.name)));
+    return { ch, gone };
+  }
+  /** 현황표 목록을 넣어요. drop: 뺄 사업 이름들. 세출 줄이 연결된 사업은 줄을 건드리지 않고 정해진 돈만 0원으로(그 줄은 '넘친 돈'으로 보여요) */
+  function applyAllocs(list, drop) {
+    const byN = new Map(state.allocs.map((x) => [allocKey(x.name), x]));
+    list.forEach((x) => { const o = byN.get(allocKey(x.name)); if (o) o.amount = x.amount; else state.allocs.push({ id: uid(), name: x.name, amount: x.amount, dept: x.dept || '' }); });
+    const used = (n) => state.expense.some((e) => e.alloc === n || (Array.isArray(e.allocX) && e.allocX.includes(n)));
+    state.allocs = state.allocs.filter((a) => { if (!drop.includes(a.name)) return true; if (!used(a.name)) return false; a.amount = 0; return true; });
+  }
+  /** 기본운영비 계산이 바뀌는 일(fn)을 하고, 계산값 그대로 쓰던 세입 줄도 새 값으로 맞춰요. 돌려주는 값: 되돌리기 함수 */
+  function withBasicRev(fn) {
+    const before = JSON.stringify({ school: state.school, allocs: state.allocs, revenue: state.revenue });
+    const t0 = boResult().transfer; const rows = state.revenue.filter((r) => r.src === 'basicop' && revAmount(r) === t0 - (+r.due || 0));
+    fn();
+    if (boResult().transfer !== t0) rows.forEach((r) => { const due = corpDue(); Object.assign(r, basicOpRevText(boResult(), due)); r.due = due; });
+    return () => { Object.assign(state, JSON.parse(before)); save(); renderBasicOp(); renderRevenue(); };
+  }
+  /** 바뀌는 값을 표로 보여 주고 [반영]을 눌러야 바꿔요. gone(현황표에 없는 사업)은 표시한 것만 빼요 */
   function statAsk(title, ch, gone, apply) {
+    const known = window.SCHOOL_DEFAULT.dropped2027 || [];
     let m = $('#stat-ask'); if (!m) { m = document.createElement('div'); m.id = 'stat-ask'; m.className = 'stat-ask'; document.body.appendChild(m); }
-    m.innerHTML = '<div class="sa-in"><h3>' + esc(title) + ' · 바뀌는 값</h3><p class="muted small">선생님들이 입력 중이라, 반영하면 요구서 화면 숫자도 바뀌어요.</p><table><thead><tr><th>항목</th><th class="num">지금</th><th class="num">현황표</th></tr></thead><tbody>' +
-      ch.map((r) => '<tr><td>' + esc(r[0]) + '</td><td class="num">' + r[1] + '</td><td class="num"><b>' + r[2] + '</b></td></tr>').join('') + '</tbody></table>' +
-      (gone.length ? '<p class="small">현황표에 없는 사업 ' + gone.length + '개(' + esc(gone.slice(0, 4).join(', ')) + (gone.length > 4 ? ' 외' : '') + ')는 지우지 않고 그대로 둬요.</p>' : '') +
+    m.innerHTML = '<div class="sa-in"><h3>' + esc(title) + ' · 바뀌는 값</h3><p class="muted small">선생님들이 입력 중이라, 반영하면 요구서 화면 숫자도 바뀌어요.</p>' + (ch.length ? '<table><thead><tr><th>항목</th><th class="num">지금</th><th class="num">현황표</th></tr></thead><tbody>' +
+      ch.map((r) => '<tr><td>' + esc(r[0]) + '</td><td class="num">' + r[1] + '</td><td class="num"><b>' + r[2] + '</b></td></tr>').join('') + '</tbody></table>' : '') +
+      (gone.length ? '<p class="small">현황표에 없는 사업이에요. 표시한 사업만 빼요(세출 줄은 그대로).</p>' + gone.map((o, i) => '<label class="sa-gone"><input type="checkbox" data-gone="' + i + '"' + (known.includes(o.name) ? ' checked' : '') + '> ' + esc(o.name) + ' <b>' + fmt(o.amount) + '원</b></label>').join('') : '') +
       '<div class="sa-act"><button class="btn" data-sa="no">그대로 두기</button><button class="btn primary" data-sa="ok">반영하기</button></div></div>';
     m.hidden = false;
-    m.onclick = (e) => { const b = e.target.closest('[data-sa]'); if (!b && e.target !== m) return; m.hidden = true; if (b && b.dataset.sa === 'ok') apply(); };
+    m.onclick = (e) => { const b = e.target.closest('[data-sa]'); if (!b && e.target !== m) return; m.hidden = true; if (b && b.dataset.sa === 'ok') apply(gone.filter((o, i) => { const c = m.querySelector('[data-gone="' + i + '"]'); return c && c.checked; }).map((o) => o.name)); };
   }
   /** 파일 종류 알아보기(머리글·시트 이름으로) */
   async function detectFile(file) {
@@ -1414,7 +1437,7 @@
     const ref = (s.ref2027 && guide.year === 2027 ? s.ref2027 : null) || window.SCHOOL_DEFAULT['ref' + guide.year] || window.SCHOOL_DEFAULT.ref2026 || { parts: {} };
     const row = (label, formula, v, refv) => '<tr><td>' + label + '</td><td class="muted small">' + formula + '</td><td class="num">' + fmt(v) + '</td><td class="num muted">' + (refv != null ? fmt(refv) : '') + '</td></tr>';
     const jf = janFeb(r);
-    $('#bo-hero').innerHTML = '<div class="stat big"><b>' + fH(r.transfer) + '</b><span>학교회계 전출액</span></div><div class="stat"><b>' + fH(r.transfer - jf) + '</b><span>3~12월분</span></div><div class="stat"><b>' + fH(jf) + '</b><span>다음해 1~2월분</span></div><div class="stat"><b>' + fH(r.allocTotal) + '</b><span>' + AS + ' ' + state.allocs.length + '개</span></div>';
+    $('#bo-hero').innerHTML = '<div class="stat big"><b>' + fH(r.transfer) + '</b><span>학교회계 전출액</span></div><div class="stat"><b>' + fH(r.transfer - jf) + '</b><span>3~12월분</span></div><div class="stat"><b>' + fH(jf) + '</b><span>다음해 1~2월분</span></div><div class="stat"><b>' + fH(r.allocTotal) + '</b><span>' + AS + ' ' + state.allocs.filter((a) => +a.amount).length + '개</span></div>';
     $('#bo-match').innerHTML = ref.transfer == null ? '<span class="muted small">교육청 현황표 값이 없어 계산값만 보여 줘요.</span>' : (r.transfer === ref.transfer ? '<div class="match">' + ICON.check + '교육청 ' + guide.year + ' 현황표와 같아요</div>' : guide.year < 2027 ? '' : '<button class="btn small" id="btn-bo-default">교육청 ' + guide.year + ' 현황 값 불러오기</button>');
     const pend = (k) => (g.pending && g.pending[k] ? ' <span class="pill warn" title="' + esc(g.pending[k]) + '">교부계획 확인</span>' : '');
     if (r.manual) {
@@ -1423,7 +1446,7 @@
       $('#basicop-calc').innerHTML = '<table class="grid"><thead><tr><th>구분</th><th>산식</th><th>쓰는 값</th><th>교육청 ' + guide.year + '</th></tr></thead><tbody>' +
         sub('교당경비', 'perSchool') + sub('급당경비', 'perClass') + sub('학생당경비', 'perStudent') + sub('보정지수', 'yearly') + sub('학급교육활동비', 'classActivity') + sub('건물유지비', 'building') + sub('학교운영지원비', 'support') + sub('공공요금 등 추가 지원', 'utility') + sub('학교회계직 인건비', 'wage') +
         '<tr class="sub"><td colspan="2">기본운영비 소계 <span class="muted small">(설정 입력값)</span></td><td class="num">' + fmt(r.subtotal) + '</td><td class="num muted">' + (ref.basicSubtotal != null ? fmt(ref.basicSubtotal) : '') + '</td></tr>' +
-        row(AN, state.allocs.length + '개 사업 합계', r.allocTotal, ref.allocTotal) +
+        row(AN, state.allocs.filter((a) => +a.amount).length + '개 사업 합계', r.allocTotal, ref.allocTotal) +
         row('(공제) 학교안전공제회비', '설정 입력값', -r.safety, ref.safety != null ? -ref.safety : null) +
         '<tr class="total"><td colspan="2">학교회계 전출액</td><td class="num">' + fmt(r.transfer) + '</td><td class="num muted">' + (ref.transfer != null ? fmt(ref.transfer) : '') + '</td></tr></tbody></table>' +
         (r.subtotal ? '' : '<p class="note">편성 진행 › 사전 작업 ④에 교육청 현황표를 올려 주세요.</p>');
@@ -1438,7 +1461,7 @@
       (r.parts.utility || ref.parts.utility ? row(g.utilityLabel || '공공요금 등 추가 지원', '설정 입력값(교육청 현황표)', r.parts.utility, ref.parts.utility) : '') +
       row('학교회계직 인건비', '설정 입력값', r.parts.wage, ref.parts.wage) +
       '<tr class="sub"><td colspan="2">기본운영비 소계</td><td class="num">' + fmt(r.subtotal) + '</td><td class="num muted">' + fmt(ref.basicSubtotal) + '</td></tr>' +
-      row(AN, state.allocs.length + '개 사업 합계', r.allocTotal, ref.allocTotal) +
+      row(AN, state.allocs.filter((a) => +a.amount).length + '개 사업 합계', r.allocTotal, ref.allocTotal) +
       row('(공제) 학교안전공제회비', '설정 입력값', -r.safety, -ref.safety) +
       '<tr class="total"><td colspan="2">학교회계 전출액</td><td class="num">' + fmt(r.transfer) + '</td><td class="num muted">' + fmt(ref.transfer) + '</td></tr>' +
       '</tbody></table><p class="note">천원 미만 올림. 1~2월분 = (기본운영비 소계 − 공제) × 2/12. 자체수입이 반영되지 않은 금액이므로 실제 교부액은 교부계획으로 확인하세요.' +
@@ -1470,6 +1493,15 @@
       if (e.target.id !== 'btn-bo-default') return;
       const before = { school: Object.assign({}, state.school), allocs: state.allocs.slice() };
       const linked = state.expense.some((x) => x.alloc);
+      if (linked && guide.year === 2027) {
+        // 세출에 연결된 사업이 있으면: 무엇이 바뀌는지 먼저 보여 주고, 세입 줄까지 한 번에
+        const list = window.SCHOOL_DEFAULT.allocs; const { ch, gone } = allocDiff(list);
+        statAsk('교육청 ' + guide.year + ' 현황표', ch, gone, (drop) => {
+          const undo = withBasicRev(() => { applyDefault2027(state, false); applyAllocs(list, drop); });
+          save(); renderBasicOp(); renderRevenue(); toast('교육청 ' + guide.year + ' 현황표대로 바꿨어요.', { label: '되돌리기', fn: undo });
+        });
+        return;
+      }
       applyDefault2027(state, false);
       if (!linked) applyDefault2027(state, true);
       save(); renderBasicOp();
@@ -1563,7 +1595,7 @@
     if (!state.revSeedAuto && !state.revenue.some((x) => x.src === 'basicop') && boResult().transfer > 0) { state.revSeedAuto = 1; reflectBasicOp(); }
     renderBasicOp();
     const bo = boResult(); const synced = state.revenue.some((r) => r.src === 'basicop');
-    $('#bo-fold-sum').innerHTML = '전출액 <b>' + fmt(bo.transfer) + '</b>원 · ' + (synced ? '세입에 반영됨' : '<span class="bad-text">아직 세입에 없음</span>');
+    $('#bo-fold-sum').innerHTML = '전출액 <b>' + fmt(bo.transfer) + '</b>원 · ' + (synced ? '세입에 반영됨' : '<span class="bad-text">아직 세입에 없음</span>') + ($('#btn-bo-default') && guide.year === 2027 ? ' · <span class="bad-text">교육청 현황표와 달라요</span>' : '');
     const ae = document.activeElement; const keep = ae && ae.closest && ae.closest('#rev-table tr[data-id]') ? { id: ae.closest('tr').dataset.id, k: ae.dataset.k, a: ae.selectionStart, b: ae.selectionEnd } : null;
     if (keep) setTimeout(() => { const el = $('#rev-table tr[data-id="' + keep.id + '"] [data-k="' + keep.k + '"]'); if (el && document.activeElement !== el) { el.focus(); try { el.setSelectionRange(keep.a, keep.b); } catch (er) { /* select 등 */ } } }, 0);
     if (autoFeeUse()) save();
