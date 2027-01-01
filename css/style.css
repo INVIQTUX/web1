@@ -918,6 +918,7 @@ table.fs tr.fs-sub td:first-child { padding-left: 18px; }
 .dash-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 24px; align-items: center; padding: 18px 22px; }
 .dash-hero .dh-kicker { font-size: var(--fs-4); color: var(--text-3); }
 .dash-hero h3 { margin: 2px 0 4px; font-size: 24px; font-weight: var(--fw-2); letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dash-hero.none h3 { color: var(--text-3); }
 .dash-hero h3 em { font-style: normal; color: var(--red); font-variant-numeric: tabular-nums; }
 .dh-ic { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; font-size: var(--fs-2); font-weight: var(--fw-2); flex: none; }
 .dh-ic.ok { background: var(--green); } .dh-ic.bad { background: var(--red); } .dh-ic svg { width: 14px; height: 14px; }

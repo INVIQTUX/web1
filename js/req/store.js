@@ -56,6 +56,7 @@
       async addLog(y, o) { const L = (yr(y).log = yr(y).log || []); L.push(Object.assign({}, o, { id: uid(), by: me.email, at: now() })); if (L.length > 3000) L.splice(0, L.length - 3000); commit(); },
       watchLog(y, cb, err, n) { return watch(() => cb((yr(y).log || []).slice(-(n || 500)).reverse())); },
       async rowLog(y, id) { return (yr(y).log || []).filter((x) => (x.ids || []).includes(id)).reverse(); },
+      async logSince(y, iso) { return (yr(y).log || []).filter((x) => String(x.at) > iso); },
       async resetDemo() { db = {}; commit(); }
     };
   }
@@ -178,7 +179,8 @@
       async sendChat(y, dept, text, name, ex) { await F.addDoc(F.collection(fs, 'years', String(y), 'chat'), Object.assign({}, ex || {}, { dept, text, by: me(), name: name || '', at: F.serverTimestamp() })); },
       async addLog(y, o) { await F.addDoc(F.collection(fs, 'years', String(y), 'log'), Object.assign({}, o, { by: me(), at: F.serverTimestamp() })); },
       watchLog(y, cb, err, n) { return F.onSnapshot(F.query(F.collection(fs, 'years', String(y), 'log'), F.orderBy('at', 'desc'), F.limit(n || 500)), (s) => cb(snapList(s)), err); },
-      async rowLog(y, id) { const s = await F.getDocs(F.query(F.collection(fs, 'years', String(y), 'log'), F.where('ids', 'array-contains', id))); return snapList(s).sort((a, b) => String(b.at).localeCompare(String(a.at))); }
+      async rowLog(y, id) { const s = await F.getDocs(F.query(F.collection(fs, 'years', String(y), 'log'), F.where('ids', 'array-contains', id))); return snapList(s).sort((a, b) => String(b.at).localeCompare(String(a.at))); },
+      async logSince(y, iso) { return snapList(await F.getDocs(F.query(F.collection(fs, 'years', String(y), 'log'), F.where('at', '>', new Date(iso))))); }
     };
   }
 

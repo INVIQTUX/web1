@@ -223,7 +223,7 @@
       const boRow = sum(state.revenue.filter((r) => r.src === 'basicop'), revAmount); const tr = boRow ? boResult().transfer : 0;
       const b = boRow ? { t: tr, a: x.aTot, c: tr - boRow, o: x.R.gen - boRow } : null;
       const rb = sum(state.revenue.filter((r) => r.src !== 'fund'), revAmount); // 직접 넣은 세입(자동 세입 빼고)
-      const s = JSON.stringify({ y: +state.year, v, rt: revTotal(), et: expTotal(), rb, b, p: adjParts(x).map((q) => ({ k: q.k, v: Math.round(q.v), sub: q.sub || '' })) });
+      const s = JSON.stringify({ y: +state.year, v, rt: revTotal(), et: expTotal(), rb, b, p: adjParts(x).map((q) => ({ k: q.k, v: Math.round(q.v), sub: q.sub || '', off: !!q.off })), bad: nBadOf() });
       if (localStorage.getItem(SITE.k('own-rev')) !== s) localStorage.setItem(SITE.k('own-rev'), s); } catch (e) { /* 무시 */ }
   }
   /** 다른 탭(창)이 더 새로 저장했으면 그 값을 받아들인다. 이 탭의 예전 화면이 새 값을 덮어쓰지 않게 하려는 것 */
@@ -380,18 +380,18 @@
   const standardBase = () => { const p = boResult().parts; return p.perSchool + p.perClass + p.perStudent; };
 
   /* ---------------- 부서·요구서 상태 ---------------- */
-  const STATUS = [
-    { k: 'draft', label: '작성 중' }, { k: 'submitted', label: '제출' }, { k: 'reviewed', label: '부서장 확인' }, { k: 'confirmed', label: '확정' }
-  ];
-  const statusOf = (dept) => (state.reqStatus[dept] && state.reqStatus[dept].status) || 'draft';
+  const W = window.Words; // 화면 말은 js/words.js 한곳에서
+  const STATUS = ['draft', 'submitted', 'confirmed'].map((k) => ({ k, label: W.state[k] }));
+  // 예전 엑셀 접수의 '부서장 확인(reviewed)'은 부서 확정과 같은 단계로 봐요(저장값은 그대로)
+  const statusOf = (dept) => { const k = (state.reqStatus[dept] && state.reqStatus[dept].status) || 'draft'; return k === 'reviewed' ? 'submitted' : k; };
   const isLocked = (dept) => statusOf(dept) === 'confirmed';
   /** 부서 요구서 상태를 바꿔요. to: STATUS 순번. 확정은 빈 칸이 없어야 해요. 성공하면 true */
   function setDeptStatus(name, to, quiet) {
     to = Math.max(0, Math.min(STATUS.length - 1, to));
     const d = deptStats().find((x) => x.name === name); if (!d) return false;
-    if (STATUS[to].k === 'confirmed' && d.rows.some((r) => !r.s || !r.cost)) { if (!quiet) toast(name + ': 세부사업이나 원가통계비목이 빈 행이 있어 확정할 수 없어요.'); return false; }
+    if (STATUS[to].k === 'confirmed' && d.rows.some((r) => !r.s || !r.cost)) { if (!quiet) toast(name + ': 세부사업이나 원가통계비목이 빈 행이 있어 마감할 수 없어요.'); return false; }
     const k = STATUS[to].k;
-    const by = k === 'reviewed' ? (d.head || '부서장') : k === 'confirmed' ? (state.setup.officer || '행정실') : k === 'submitted' ? name : '';
+    const by = k === 'confirmed' ? (state.setup.officer || '행정실') : k === 'submitted' ? (d.head || name) : '';
     state.reqStatus[name] = { status: k, by, at: new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) };
     return true;
   }
@@ -812,17 +812,28 @@
   }
 
   /* ---------------- 문서 보기 ---------------- */
+  /** 처음 요구액과 지금 줄 견주기. 요구서가 보낸 것(reqOrig)이 있으면 그 값으로, 없으면 예전처럼 요구·조정 칸으로.
+   * rows: [{dept, dept0, s, item, cost, f0, a0, f1, a1, memo, prev}] 지운 줄까지, miss: 처음 요구액이 없는 부서 */
+  function firstVsNow() {
+    const o = state.reqOrig || null; const by = new Map(((o && o.ch) || []).map((x) => [x.id, x])); const KIND = { new: '새로 넣은 줄', del: '지운 줄', move: '부서 옮김' };
+    const f1 = (e) => ((e.adjF && e.adjF.trim()) ? e.adjF : e.reqF || '');
+    const rows = state.expense.filter((e) => !isDeferred(e)).map((e) => { const c = e.onlineId ? by.get(e.onlineId) : null; if (c) by.delete(e.onlineId); const a1 = expAdj(e);
+      return { dept: e.dept, dept0: c ? c.dept0 || e.dept : e.dept, s: e.s, item: e.item, cost: e.cost, f0: c ? c.f0 : e.reqF, a0: c ? c.a0 : expReq(e), f1: f1(e), a1, memo: (c && (c.note || KIND[c.kind])) || e.memo || '', prev: +e.prev || 0, ch: !!c }; });
+    by.forEach((c) => { if (c.kind === 'del') rows.push({ dept: c.dept, dept0: c.dept0 || c.dept, s: c.s, item: c.item, cost: c.cost, f0: c.f0, a0: c.a0, f1: '', a1: 0, memo: c.note || KIND.del, prev: 0, ch: true }); });
+    return { rows, changed: rows.filter((r) => r.a0 !== r.a1 || r.dept0 !== r.dept), miss: (o && o.miss) || [], known: !!o, total0: sum(rows, (r) => r.a0), byP: (p) => sum(rows.filter((r) => ((subMeta(r.s) || {}).p || '') === p), (r) => r.a0), byDept: (d) => sum(rows.filter((r) => r.dept0 === d), (r) => r.a0) };
+  }
   function docContext() {
+    const fv = firstVsNow();
     const bo = boResult();
-    const policy = guide.programs.map((p) => { const rows = state.expense.filter((e) => (subMeta(e.s) || {}).p === p.name); return { name: p.name, prev: sum(rows, prevB), req: sum(rows, expReq), adj: sum(rows, expAdj) }; });
+    const policy = guide.programs.map((p) => { const rows = state.expense.filter((e) => (subMeta(e.s) || {}).p === p.name); return { name: p.name, prev: sum(rows, prevB), req: fv.byP(p.name), adj: sum(rows, expAdj) }; });
     const g = {};
     state.revenue.forEach((r) => { const m = revByCode[r.code]; const k = m ? m.gwan.replace(/^\w+\s*/, '') : '(과목 미지정)'; g[k] = (g[k] || 0) + revAmount(r); });
     const basic = state.revenue.find((r) => r.src === 'basicop');
     return {
       S, guide, state, fmt, v: vars(), planDate, bo, allocs: state.allocs, bizLimit: bizLimit(state.school, guide), bizUsed: bizUsed(),
-      revTotal: revTotal(), revPrev: sum(state.revenue, (r) => +r.prev), expReqTotal: sum(state.expense, expReq), expAdjTotal: sum(state.expense, expAdj), expPrev: sum(state.expense, prevB),
+      revTotal: revTotal(), revPrev: sum(state.revenue, (r) => +r.prev), expReqTotal: fv.total0, first: fv, expAdjTotal: sum(state.expense, expAdj), expPrev: sum(state.expense, prevB),
       expReq, expAdj, policy, revGroups: Object.entries(g).map(([name, amt]) => ({ name, amt })), basicRev: basic ? revAmount(basic) : 0,
-      depts: state.depts, deptStats: deptStats()
+      depts: state.depts, deptStats: deptStats().map((d) => Object.assign({}, d, { req: fv.byDept(d.name) }))
     };
   }
   let curDoc = null;
@@ -1334,7 +1345,7 @@
     const active = ds.filter((d) => d.rows.length || d.revRows.length);
     const conf = active.filter((d) => d.status === 'confirmed').length;
     $('#req-summary').innerHTML =
-      '<div class="stat"><b>' + conf + '<small>/' + active.length + '</small></b><span>확정한 부서</span></div>' +
+      '<div class="stat"><b>' + conf + '<small>/' + active.length + '</small></b><span>' + W.state.confirmed + '</span></div>' +
       '<div class="stat"><b>' + fH(sum(ds, (d) => d.req)) + '</b><span>요구 금액 합계</span></div>' +
       '<div class="stat"><b>' + fH(sum(ds, (d) => d.rev)) + '</b><span>수입(세입) 요구</span></div>' +
       '<div class="stat"><b>' + fH(sum(ds, (d) => d.req) - sum(ds, (d) => d.prev)) + '</b><span>작년보다</span></div>' +
@@ -1346,11 +1357,9 @@
         const has = d.rows.length || d.revRows.length; T.req += d.req; T.prev += d.prev;
         const diff = d.req - d.prev;
         const admin = !has && d.status === 'draft' ? '' :
-          (d.status === 'draft' ? '<button class="btn small primary" data-act="next" title="부서에서 요구서를 받았으면 눌러요">받았어요</button>' :
-            d.status === 'submitted' ? '<button class="btn small ghost" data-act="back" title="작성 중으로 돌려요">이전으로</button><button class="btn small primary" data-act="next" title="부서장이 내용을 확인했으면 눌러요">부서장 확인함</button>' :
-              d.status === 'reviewed' ? '<button class="btn small ghost" data-act="back" title="받음 단계로 돌려요">이전으로</button><button class="btn small primary" data-act="next" title="확정하면 이 부서 내용이 잠겨서 바뀌지 않아요">확정(잠그기)</button>' :
-                '<button class="btn small ghost" data-act="back" title="잠금을 풀고 다시 고칠 수 있게 해요">잠금 풀기</button>') +
-          (d.status !== 'confirmed' && d.status !== 'reviewed' && has ? '<button class="btn small ghost" data-act="confirm" title="중간 단계 없이 바로 확정해서 잠가요">바로 확정</button>' : '');
+          (d.status === 'draft' ? '<button class="btn small primary" data-act="next" title="부서장이 확정한 요구서를 받았으면 눌러요">' + W.act.submit + '</button>' :
+            d.status === 'submitted' ? '<button class="btn small ghost" data-act="back" title="작성 중으로 돌려요">' + W.act.back + '</button><button class="btn small primary" data-act="next" title="마감하면 이 부서 내용이 잠겨서 바뀌지 않아요">' + W.act.close + '</button>' :
+              '<button class="btn small ghost" data-act="back" title="잠금을 풀고 다시 고칠 수 있게 해요">' + W.act.reopen + '</button>');
         return '<tr class="req-row s-' + d.status + '" data-dept="' + esc(d.name) + '"><td><b>' + (d.name ? esc(d.name) : '부서 미지정') + '</b>' + (d.status === 'confirmed' ? ' <span class="lock">' + ICON.lock + '</span>' : '') + '</td>' +
           '<td>' + (d.name ? esc(d.head || '') || '<span class="muted">미지정</span>' : '<span class="muted small">부서가 없는 줄</span>') + '</td>' +
           '<td class="num">' + d.rows.length + '</td><td class="num"><b>' + fmt(d.req) + '</b></td><td class="num">' + fmt(d.prev) + '</td>' +
@@ -1745,7 +1754,7 @@
       if (e.target.dataset.act === 'rebo') { reflectBasicOp(tr.dataset.id); renderRevenue(); return; }
       if (e.target.dataset.act !== 'del') return;
       const idx = state.revenue.indexOf(r);
-      if (r.dept && isLocked(r.dept)) { toast('확정된 부서의 요구 내역이에요. 예산요구서 탭에서 확정을 취소한 뒤 지우세요.'); return; }
+      if (r.dept && isLocked(r.dept)) { toast('행정실이 마감한 부서의 요구 내역이에요. 예산요구서 탭에서 마감을 푼 뒤 지우세요.'); return; }
       const [removed] = state.revenue.splice(idx, 1); save(); renderRevenue();
       if (removed.src === 'online' && removed.onlineId) { revSend({ rq: 'rev-del', id: removed.onlineId }); return; }
       toast('세입 행 삭제', { label: '되돌리기', fn: () => { state.revenue.splice(idx, 0, removed); save(); renderRevenue(); } });
@@ -1837,10 +1846,10 @@
     if (d && d.name) {
       const i = STATUS.findIndex((s) => s.k === d.status);
       html += '<div class="ctx-dept"><span class="status s-' + d.status + '">' + esc(d.statusLabel) + '</span><span class="muted small">요구 <b>' + fmt(d.req) + '</b>원</span>' +
-        (d.status === 'confirmed' ? '<button class="btn small ghost" data-ctx="back">확정 취소</button>' :
+        (d.status === 'confirmed' ? '<button class="btn small ghost" data-ctx="back">' + W.act.reopen + '</button>' :
           (i > 0 ? '<button class="btn small ghost" data-ctx="back">되돌리기</button>' : '') +
-          (i < STATUS.length - 2 ? '<button class="btn small" data-ctx="next">' + esc(STATUS[i + 1].label) + (STATUS[i + 1].k === 'submitted' ? ' 처리' : '') + '</button>' : '') +
-          '<button class="btn small primary" data-ctx="confirm">확정</button>') + '</div>';
+          (i < STATUS.length - 2 ? '<button class="btn small" data-ctx="next">' + esc(STATUS[i + 1].label) + '</button>' : '') +
+          '<button class="btn small primary" data-ctx="confirm">' + W.act.close + '</button>') + '</div>';
     }
     el.innerHTML = html;
   }
@@ -1854,7 +1863,7 @@
     const dis = lock ? ' disabled' : '';
     const t = (v) => ' title="' + esc(v) + '"';
     return '<tr data-id="' + e.id + '" class="' + (LABOR_RE.test((costByName[e.cost] || {}).code || '') ? 'labor' : '') + (lock ? ' locked' : '') + (dfr ? ' deferred' : /^수익자부담:/.test(e.fund || '') ? ' fee' : '') + '">' +
-      '<td class="muted c-idx"' + (LABOR_RE.test((costByName[e.cost] || {}).code || '') ? ' title="주황 줄: 인건비 비목이에요. 인건비는 다른 비목으로 돌려쓸 수 없어요."' : '') + '>' + (lock ? '' : '<span class="grip" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>') + idx + (lock ? '<span class="lock" title="확정된 부서">' + ICON.lock + '</span>' : '') + '</td>' +
+      '<td class="muted c-idx"' + (LABOR_RE.test((costByName[e.cost] || {}).code || '') ? ' title="주황 줄: 인건비 비목이에요. 인건비는 다른 비목으로 돌려쓸 수 없어요."' : '') + '>' + (lock ? '' : '<span class="grip" title="끌어서 순서 바꾸기 (Alt+↑↓)" aria-label="순서 바꾸기">⋮⋮</span>') + idx + (lock ? '<span class="lock" title="행정실이 마감한 부서">' + ICON.lock + '</span>' : '') + '</td>' +
       '<td><input data-k="dept" list="dl-depts" value="' + esc(e.dept) + '" placeholder="부서"' + t(e.dept) + ro + '><input data-k="owner" value="' + esc(e.owner) + '" placeholder="담당"' + ro + '></td>' +
       '<td><select data-k="s" data-lazy="1"' + t(e.s) + dis + '>' + (e.s ? '<option value="' + esc(e.s) + '" selected>' + esc(e.s) + (m ? '' : ' (작년 사업)') + '</option>' : '<option value="">세부사업 선택</option>') + '</select>' + (m ? '<div class="crumb"' + t(m.p + ' › ' + m.u) + '>' + esc(m.p) + ' › ' + esc(m.u) + '</div>' : '') + '</td>' +
       '<td><input data-k="item" list="dl-item-' + e.id + '" value="' + esc(e.item) + '" placeholder="세부항목"' + t(e.item) + ro + '><select data-k="cost" data-lazy="1"' + t(e.cost) + dis + '>' + (e.cost ? '<option value="' + esc(e.cost) + '" selected>' + (templatesFor(e.s).some((x) => x.cost === e.cost) ? '★ ' : '') + esc(e.cost) + '</option>' : '<option value="">비목 선택</option>') + '</select></td>' +
@@ -1994,7 +2003,7 @@
       }
       if (k === 'prev') e.target.value = fmt(x.prev);
       if (e.target.dataset.f3 === 'price' && e.target.value) e.target.value = fmt(+e.target.value.replace(/[^\d.]/g, ''));
-      if (k === 'dept') { renderExpenseFilters(); if (isLocked(x.dept)) toast(x.dept + '는 확정된 부서예요. 새 행은 확정 취소 후 추가하는 게 좋아요.'); }
+      if (k === 'dept') { renderExpenseFilters(); if (isLocked(x.dept)) toast(x.dept + '는 행정실이 마감한 부서예요. 새 행은 마감을 푼 뒤 추가하는 게 좋아요.'); }
     });
     tbl.addEventListener('click', (e) => {
       const act = e.target.dataset.act; if (!act) return;
@@ -2005,7 +2014,7 @@
         setF3(x, st, { price: v == null ? null : v, qty: 1, qtyU: '', cnt: 1, cntU: '회' });
         save(); renderExpense(); toast('세 칸으로 바꿨어요. 예전 식은 메모에 남겨 두었어요.'); return;
       }
-      if (state.expense[idx].dept && isLocked(state.expense[idx].dept)) { toast('확정된 부서의 행이에요. 예산요구서 탭에서 확정을 취소한 뒤 고치세요.'); return; }
+      if (state.expense[idx].dept && isLocked(state.expense[idx].dept)) { toast('행정실이 마감한 부서의 행이에요. 예산요구서 탭에서 마감을 푼 뒤 고치세요.'); return; }
       if (act === 'del') {
         const [removed] = state.expense.splice(idx, 1); save(); renderExpense();
         toast('세출 행 삭제', { label: '되돌리기', fn: () => { state.expense.splice(idx, 0, removed); save(); renderExpense(); } });
@@ -2048,11 +2057,11 @@
   // 점검을 더하려면: CHECK_RULES에 함수를 넣거나(자유로운 계산), data/check-rules.js에 조건 한 줄을 넣어요(줄 조건 + 재원)
   const CHECK_RULES = [];
   function runChecks() {
-    const out = []; const rt = revTotal(); const et = expTotal(); const stageName = state.stage === 'adj' ? '조정액' : '요구액';
+    const out = []; const rt = revTotal(); const et = expTotal();
     if (!state.revenue.length) out.push({ lv: 'warn', msg: '세입이 비어 있어요.' });
     if (!state.expense.length) out.push({ lv: 'warn', msg: '세출이 비어 있어요.' });
-    if (rt !== et) out.push({ go: 'requests', lv: 'bad', msg: '세입(' + fmt(rt) + '원)과 세출 ' + stageName + '(' + fmt(et) + '원)이 달라요. ' + (rt > et ? '세출 증액 필요 ' : '세출 감액 필요 ') + fmt(Math.abs(rt - et)) + '원' + (rt > et ? ': 그만큼 더 편성하거나 예비비로 두세요.' : ': 그만큼 세출을 줄이거나, 빠진 세입(인건비 보조금·목적사업비·수익자부담금)이 없는지 보세요.') });
-    else if (rt) out.push({ lv: 'ok', msg: '세입과 세출 ' + stageName + '이 ' + fmt(rt) + '원으로 같아요.' });
+    if (rt !== et) out.push({ go: 'requests', lv: 'bad', msg: '세입(' + fmt(rt) + '원)과 세출(' + fmt(et) + '원)이 달라요. ' + (rt > et ? '세출 증액 필요 ' : '세출 감액 필요 ') + fmt(Math.abs(rt - et)) + '원' + (rt > et ? ': 그만큼 더 편성하거나 예비비로 두세요.' : ': 그만큼 세출을 줄이거나, 빠진 세입(인건비 보조금·목적사업비·수익자부담금)이 없는지 보세요.') });
+    else if (rt) out.push({ lv: 'ok', msg: '세입과 세출 합계가 ' + fmt(rt) + '원으로 같아요.' });
     const fr = {}; const fe = {};
     state.revenue.forEach((r) => { const f = revFund(r); fr[f] = (fr[f] || 0) + revAmount(r); });
     state.expense.forEach((e) => { const f = e.fund || '일반재원'; fe[f] = (fe[f] || 0) + expCur(e); });
@@ -2061,19 +2070,18 @@
       if (b > a) out.push({ lv: 'bad', msg: '[' + f + '] 세출 ' + fmt(b) + '원이 세입 ' + fmt(a) + '원보다 많아요. ' + fmt(b - a) + '원을 감액하세요. 정산재원은 다른 재원으로 메울 수 없어요.' });
       else if (a > b) out.push({ lv: 'warn', msg: '[' + f + '] 세입 중 ' + fmt(a - b) + '원이 세출에 편성되지 않았어요.' });
     });
-    // 일반재원을 둘로 나눠 맞춰 봐요: 통합교부사업비(사업별 배부액)와 학교 자체 운영비(기본운영비 등 나머지)
+    // 통합교부사업비와 학교 자체 운영비: 맨 위 계산식(dashData)과 같은 셈법으로 봐요. 통합교부는 사업마다 따로(모자란 사업과 넘친 사업을 서로 메우지 않아요)
     if (state.allocs.length) {
-      const linkedA = allocLinkedSums(); const aTot = sum(state.allocs, (a) => +a.amount || 0);
-      const aExp = sum(state.allocs, (a) => linkedA[a.name] || 0); const aUsed = sum(state.allocs, (a) => Math.min(linkedA[a.name] || 0, +a.amount || 0));
-      const aIds = state.expense.filter((e) => e.alloc).map((e) => e.id);
-      if (aExp === aTot) out.push({ lv: 'ok', msg: AS + ' 총액: 세입(교부) ' + fmt(aTot) + '원과 세출이 딱 맞아요.' });
-      else if (aExp < aTot) out.push({ ids: aIds, lv: 'bad', msg: AS + ' 총액: 세입(교부) ' + fmt(aTot) + '원 · 세출 ' + fmt(aExp) + '원. 배부액보다 덜 편성한 사업에 ' + fmt(aTot - aUsed) + '원을 더 증액하세요.' + (aExp > aUsed ? ' (배부액을 넘겨 편성한 ' + fmt(aExp - aUsed) + '원은 학교 자체 운영비로 셈해요.)' : '') });
-      else out.push({ ids: aIds, lv: 'warn', msg: AS + ' 총액: 세입(교부) ' + fmt(aTot) + '원 · 세출 ' + fmt(aExp) + '원. 배부액보다 ' + fmt(aExp - aTot) + '원 많아요. 자체 운영비로 더 쓰는 게 아니면 ' + fmt(aExp - aTot) + '원을 감액하세요.' });
-      const gRev = fr['일반재원'] || 0; const gExp = fe['일반재원'] || 0;
-      if (gRev) {
-        const ownRev = gRev - aTot; const ownExp = gExp - aUsed;
-        if (ownRev === ownExp) out.push({ lv: 'ok', msg: '학교 자체 운영비: 세입 ' + fmt(ownRev) + '원과 세출이 딱 맞아요.' });
-        else out.push({ go: 'requests', lv: 'bad', msg: '학교 자체 운영비(기본운영비 등 일반재원에서 ' + AS + '비를 뺀 돈): 세입 ' + fmt(ownRev) + '원 · 세출 ' + fmt(ownExp) + '원. ' + (ownExp > ownRev ? fmt(ownExp - ownRev) + '원을 감액하세요.' : fmt(ownRev - ownExp) + '원을 더 증액하세요(또는 예비비로 두세요).') });
+      const x = dashData(); const names = (k) => x.al.filter((a) => a[k]); const list = (L) => L.slice(0, 4).map((a) => a.name).join(', ') + (L.length > 4 ? ' 외 ' + (L.length - 4) + '개' : '');
+      const idsOf = (L) => { const n = new Set(L.map((a) => a.name)); return state.expense.filter((e) => [e.alloc].concat(Array.isArray(e.allocX) ? e.allocX : []).some((q) => q && n.has(q))).map((e) => e.id); };
+      const un = names('under'); const ov = names('over');
+      if (un.length) { const ids = idsOf(un); out.push(Object.assign({ lv: 'bad', msg: AS + ' ' + un.length + '개 사업에 ' + W.alloc.more + ' ' + fmt(x.under) + '원: ' + list(un) }, ids.length ? { ids } : { go: 'requests' })); }
+      if (ov.length) out.push({ ids: idsOf(ov), lv: 'bad', msg: AS + ' ' + ov.length + '개 사업에서 ' + W.alloc.less + ' ' + fmt(x.over) + '원: ' + list(ov) + '. 일부러 학교 돈을 보탠 사업이면 위 표에서 [학교 돈 보탬이에요]를 눌러 주세요.' });
+      if (!un.length && !ov.length) out.push({ lv: 'ok', msg: AS + ': 모든 사업이 ' + W.alloc.set + '과 맞아요(' + fmt(x.aTot) + '원).' });
+      if (x.R.gen) {
+        const own = adjParts(x).find((p) => p.k === 'own').v; const use = x.ownRev - own;
+        if (!own) out.push({ lv: 'ok', msg: '학교 자체 운영비: 세입 ' + fmt(x.ownRev) + '원과 세출이 딱 맞아요.' });
+        else out.push({ go: 'requests', lv: 'bad', msg: '학교 자체 운영비(기본운영비 등 일반재원에서 ' + AS + '비를 뺀 돈): 세입 ' + fmt(x.ownRev) + '원 · 세출 ' + fmt(use) + '원. ' + (own < 0 ? fmt(-own) + '원을 감액하세요.' : fmt(own) + '원을 더 증액하세요(또는 예비비로 두세요).') });
       }
     }
     const lim = bizLimit(state.school, guide); const biz = bizUsed();
@@ -2093,11 +2101,10 @@
       if (meal.length) out.push({ ids: meal.map((e) => e.id), lv: 'info', msg: '회의·간담회 식사 단가가 1인 ' + fmt(kr.mealPerPerson) + '원을 넘는 행 ' + meal.length + '개 (#' + meal.map((e) => state.expense.indexOf(e) + 1).slice(0, 15).join(', ') + ') — 넘기면 증빙에 사유를 적어야 해요.' });
     }
     const linked = allocLinkedSums();
-    const miss = state.allocs.filter((a) => !linked[a.name]); const short = state.allocs.filter((a) => linked[a.name] && linked[a.name] < a.amount);
+    const miss = state.allocs.filter((a) => !linked[a.name]);
     if (kr && state.expense.some((e) => e.fund === '목적사업비')) out.push({ lv: 'info', msg: '목적사업비 집행잔액이 ' + fmt(kr.residualNoReturn) + '원 미만이면 반납 없이 다른 용도로 쓸 수 있어요(2027 지침).' });
     if (kr) out.push({ lv: 'info', msg: '업무추진비·소모성 경비·간식비 같은 간접교육비는 최소로 편성하세요(2027 지침).' });
     if (miss.length) out.push({ go: 'basicop', lv: 'warn', msg: '세출에 연결되지 않은 ' + AS + ' ' + miss.length + '개: ' + miss.slice(0, 4).map((a) => a.name).join(', ') + (miss.length > 4 ? ' 외 ' + (miss.length - 4) + '개' : '') });
-    if (short.length) out.push({ ids: state.expense.filter((e) => short.some((a) => a.name === e.alloc)).map((e) => e.id), lv: 'warn', msg: '교부액보다 적게 편성된 ' + AS + ': ' + short.map((a) => a.name).join(', ') });
     const no = (arr) => arr.map((e) => state.expense.indexOf(e) + 1).slice(0, 15).join(', ') + (arr.length > 15 ? ' 외' : '');
     const noSub = state.expense.filter((e) => !e.s); const noCost = state.expense.filter((e) => !e.cost);
     const badF = state.expense.filter((e) => (e.reqF && evalFormula(e.reqF) == null) || (e.adjF && evalFormula(e.adjF) == null));
@@ -2108,7 +2115,7 @@
     if (zero.length) out.push({ ids: zero.map((e) => e.id), lv: 'warn', msg: '금액이 0원인 행 ' + zero.length + '개 (#' + no(zero) + ')' });
     if (state.revenue.some((r) => !r.code)) out.push({ go: 'revenue', lv: 'bad', msg: '과목이 빈 세입 행이 있어요.' });
     const ds = deptStats().filter((d) => d.rows.length || d.revRows.length); const unconf = ds.filter((d) => d.status !== 'confirmed');
-    if (unconf.length) out.push({ go: 'requests', lv: 'info', msg: '확정되지 않은 부서 요구서 ' + unconf.length + '개: ' + unconf.map((d) => d.name + '(' + d.statusLabel + ')').join(', ') });
+    if (unconf.length) out.push({ go: 'requests', lv: 'info', msg: '행정실이 아직 마감하지 않은 부서 ' + unconf.length + '개: ' + unconf.map((d) => d.name + '(' + d.statusLabel + ')').join(', ') });
     const hasPrev = state.expense.some(prevB);
     const fresh = state.expense.filter((e) => !(+e.prev) && expCur(e) && e.item && e.s);
     if (hasPrev && fresh.length) out.push({ ids: fresh.map((e) => e.id), lv: 'info', msg: '전년도 예산이 없는 세부항목 ' + fresh.length + '개 — K-에듀파인에 먼저 만들어야 할 수 있어요.' });
@@ -2175,17 +2182,20 @@
   function adjParts(x) {
     x = x || dashData();
     return [
-      { k: 'alloc', v: x.under - x.over, sub: x.under || x.over ? x.al.filter((a) => a.under || a.over).length + '개 사업 · 덜 ' + fE(x.under) + ' · 더 ' + fE(x.over) : '' },
+      { k: 'alloc', v: x.under - x.over, off: !!(x.under || x.over), sub: x.under || x.over ? [x.al.filter((a) => a.under || a.over).length + '개 사업', x.under ? W.alloc.more + ' ' + fE(x.under) : '', x.over ? W.alloc.less + ' ' + fE(x.over) : ''].filter(Boolean).join(' · ') : '' },
       { k: 'own', v: x.ownRev - x.G.pure.cur - x.G.labor.cur - x.mixOver, sub: x.mixOver ? AS.replace(/사업$/, '') + '에 학교 돈 보탬 ' + fmt(x.mixOver) + ' 포함' : '' },
       { k: 'pay', v: x.R.pay - x.G.pay.cur }, { k: 'fee', v: x.R.fee - x.G.fee.cur }, { k: 'etc', v: x.R.etc - x.G.etc.cur }
     ];
   }
-  const adjEq = (x, opt) => (window.AdjEq ? window.AdjEq.html(adjParts(x), Object.assign({ an: AS, total: (x || dashData()).rt - (x || dashData()).et }, opt || {})) : '');
+  const nBadOf = (checks) => (checks || runChecks()).filter((c) => c.lv === 'bad').length;
+  /** 맨 위 한 문장(js/words.js). 검토·총괄 · 세입 · 예산요구서 · 휴대폰이 같은 기능을 써요 */
+  const sayOf = (x, checks) => W.say({ rt: x.rt, et: x.et, bad: nBadOf(checks), won: (n) => (window.Won ? window.Won.w(n) : fE(n) + '원') });
+  const adjEq = (x0, opt) => { if (!window.AdjEq) return ''; const x = x0 || dashData(); const o = opt || {}; return window.AdjEq.html(adjParts(x), Object.assign({ an: AS, total: x.rt - x.et, say: o.say || sayOf(x).html }, o)); };
   /** 통합교부 사업에 학교 돈을 일부러 보태 쓰는지(행정실 표시). 예산요구서도 같은 값을 써요 */
   function setAllocMix(names, on) {
     names = [].concat(names); const list = state.allocs.filter((x) => names.includes(x.name) && !!x.mix !== !!on); if (!list.length) return;
     list.forEach((a) => { if (on) a.mix = true; else delete a.mix; }); save(); refreshAfterMix();
-    toast('"' + names[0] + '"' + (names.length > 1 ? ' 등' : '') + (on ? ': 배부액을 넘긴 돈을 학교 돈 보탬(학교 자체 운영비)으로 셈해요.' : ': 다시 배부액에 맞출 사업으로 셈해요.'), { label: '되돌리기', fn: () => setAllocMix(list.map((a) => a.name), !on) });
+    toast('"' + names[0] + '"' + (names.length > 1 ? ' 등' : '') + (on ? ': ' + W.alloc.set + '을 넘긴 돈을 학교 돈 보탬(학교 자체 운영비)으로 셈해요.' : ': 다시 ' + W.alloc.set + '에 맞출 사업으로 셈해요.'), { label: '되돌리기', fn: () => setAllocMix(list.map((a) => a.name), !on) });
   }
   function refreshAfterMix() { if (curTab === 'review') renderReview(); if (curTab === 'revenue') paintRevSum(); }
   let dashIds = [];
@@ -2207,12 +2217,12 @@
     ];
     if (x.R.etc || x.G.etc.cur) src.push({ k: 'etc', name: '그 밖의 재원', sub: '', rev: x.R.etc, exp: x.G.etc.cur, prev: x.G.etc.prev });
     const live = src.filter((c) => c.rev || c.exp);
-    const d = x.et - x.rt; const dy = x.et - x.prevT;
-    const hero = '<div class="card dash-hero ' + (d ? 'bad' : 'ok') + '"><div class="dh-main"><span class="dh-kicker">' + esc(String(state.year || '')) + ' 본예산 · 세입과 세출 맞추기</span>' +
-      '<h3>' + (d === 0 ? '<span class="dh-ic ok">' + ICON.check + '</span>세입과 세출이 딱 맞아요' : '<span class="dh-ic bad">!</span>세출을 <em>' + won(Math.abs(d)) + '</em> ' + (d > 0 ? '줄여야 맞아요' : '더 편성해야 맞아요')) + '</h3>' +
-      adjEq(x, { go: { alloc: 'data-ae-go="alloc"', own: 'data-ae-go="own"' } }) + '</div>' +
-      '<div class="dh-nums"><div><span>세입</span><b>' + fE(x.rt) + '</b></div><div><span>세출 ' + (state.stage === 'adj' ? '조정' : '요구') + '</span><b>' + fE(x.et) + '</b></div><div><span>작년보다</span><b>' + (x.prevT ? (dy > 0 ? '+' : dy < 0 ? '−' : '') + fE(Math.abs(dy)) + ' <small>' + ((dy / x.prevT) * 100).toFixed(1) + '%</small>' : '—') + '</b></div>' +
-      '<a class="dh-todo ' + (nBad ? 'bad' : nWarn ? 'warn' : 'ok') + '" href="#check-card"><span>제출 전에 고칠 것</span><b>' + (nBad ? '오류 ' + nBad + '건' : nWarn ? '확인 ' + nWarn + '건' : '없음') + ' ›</b></a></div>' +
+    const dy = x.et - x.prevT; const say = sayOf(x, checks);
+    const hero = '<div class="card dash-hero ' + (say.lv === 'up' ? 'bad' : say.lv) + '"><div class="dh-main"><span class="dh-kicker">' + esc(String(state.year || '')) + ' 본예산 · 세입과 세출 맞추기</span>' +
+      '<h3>' + (say.lv === 'ok' ? '<span class="dh-ic ok">' + ICON.check + '</span>' : say.lv === 'none' ? '' : '<span class="dh-ic bad">!</span>') + '<span>' + say.html.replace(/<(\/?)b>/g, '<$1em>') + '</span></h3>' +
+      adjEq(x, { say: say.html, go: { alloc: 'data-ae-go="alloc"', own: 'data-ae-go="own"' } }) + '</div>' +
+      '<div class="dh-nums"><div><span>세입</span><b>' + fE(x.rt) + '</b></div><div><span>세출</span><b>' + fE(x.et) + '</b></div><div><span>작년보다</span><b>' + (x.prevT ? (dy > 0 ? '+' : dy < 0 ? '−' : '') + fE(Math.abs(dy)) + ' <small>' + ((dy / x.prevT) * 100).toFixed(1) + '%</small>' : '—') + '</b></div>' +
+      '<a class="dh-todo ' + (nBad ? 'bad' : nWarn ? 'warn' : 'ok') + '" href="#check-card"><span>고칠 것</span><b>' + (nBad ? '오류 ' + nBad + '건' : nWarn ? '확인 ' + nWarn + '건' : '없음') + ' ›</b></a></div>' +
       '<div class="dh-bar" role="img" aria-label="세출이 어느 재원으로 이루어졌는지">' + live.map((c) => '<i class="s-' + c.k + '" style="flex:' + Math.max(c.exp, x.et * 0.004) + '" title="' + esc(c.name) + ' ' + won(c.exp) + ' (' + (x.et ? ((c.exp / x.et) * 100).toFixed(1) : 0) + '%)"></i>').join('') + '</div></div>';
     // 순수 운영비
     const P = x.G.pure; const pd = P.cur - P.prev; const pGap = P.cur - x.pureCap; const mx = Math.max(1, ...x.depts.map((t) => Math.max(t.cur, t.prev)));
@@ -2225,9 +2235,9 @@
     // 통합교부: 배부액과 다른 사업
     const AL_SHOW = 5; // 차이가 큰 순서로 이만큼만 먼저 보여요
     const badA = x.al.filter((a) => a.amt !== a.exp).sort((a, b) => (b.under + b.over) - (a.under + a.over)); const good = x.al.length - badA.length;
-    const alloc = !x.al.length ? '' : '<div class="card dash-alloc"><h3><i class="h-dot k-alloc"></i>' + esc(AS) + ' <small>배부 ' + fE(x.aTot) + ' · 편성 ' + fE(x.aExp) + '</small></h3>' +
-      '<div class="al-sum"><div><span>배부액보다 덜 편성</span><b class="' + (x.under ? 'bad' : '') + '">' + fE(x.under) + '</b><small>증액 필요</small></div><div><span>배부액보다 더 편성</span><b class="' + (x.over ? 'warn' : '') + '">' + fE(x.over) + '</b><small>감액 필요</small></div><div><span>딱 맞는 사업</span><b>' + good + '<small> / ' + x.al.length + '개</small></b></div>' + (x.mixOver ? '<div class="mix"><span>학교 돈 보탬</span><b>' + fE(x.mixOver) + '</b><small>자체 운영비에서</small></div>' : '') + '</div>' +
-      (badA.length ? '<h4>배부액과 다른 사업 ' + badA.length + '개 <small>누르면 그 사업 줄만 보여요</small></h4><ul class="al-list' + (alOpen ? ' all' : '') + '">' + badA.map((a, i) => '<li' + (badA.length > AL_SHOW + 1 && i >= AL_SHOW ? ' class="extra"' : '') + ' data-alloc-go="' + esc(a.name) + '" role="button" tabindex="0"><span class="nm">' + esc(a.name) + '<small>배부 ' + fE(a.amt) + ' · 편성 ' + fE(a.exp) + '</small></span>' + (a.under ? '<span class="chip bad sm">' + fE(a.under) + ' 증액 필요</span>' : a.mix ? '<span class="chip mix sm" title="배부액을 넘긴 돈은 학교 자체 운영비로 셈해요">학교 돈 보탬 ' + fE(a.mixOver) + '</span><button class="link small" data-mix="' + esc(a.name) + '" data-on="0">되돌리기</button>' : '<span class="chip warn sm">' + fE(a.over) + ' 넘음</span><button class="link small" data-mix="' + esc(a.name) + '" data-on="1" title="일부러 학교 돈을 보태 쓰는 사업이면 눌러요. 넘는 돈을 학교 자체 운영비로 셈해요">학교 돈 보탬이에요</button>') + '</li>').join('') + (badA.length > AL_SHOW + 1 ? '<li class="more" data-al-more role="button" tabindex="0"><span class="m-open">' + (badA.length - AL_SHOW) + '개 더 보기 ▾</span><span class="m-close">접기 ▴</span></li>' : '') + '</ul>' : '<p class="hint">모든 사업이 배부액과 딱 맞아요.</p>') + '</div>';
+    const alloc = !x.al.length ? '' : '<div class="card dash-alloc"><h3><i class="h-dot k-alloc"></i>' + esc(AS) + ' <small>' + W.alloc.set + ' ' + fE(x.aTot) + ' · ' + W.alloc.put + ' ' + fE(x.aExp) + '</small></h3>' +
+      '<div class="al-sum"><div><span>' + W.alloc.more + '</span><b class="' + (x.under ? 'bad' : '') + '">' + fE(x.under) + '</b></div><div><span>' + W.alloc.less + '</span><b class="' + (x.over ? 'warn' : '') + '">' + fE(x.over) + '</b></div><div><span>딱 맞는 사업</span><b>' + good + '<small> / ' + x.al.length + '개</small></b></div>' + (x.mixOver ? '<div class="mix"><span>학교 돈 보탬</span><b>' + fE(x.mixOver) + '</b><small>자체 운영비에서</small></div>' : '') + '</div>' +
+      (badA.length ? '<h4>' + W.alloc.set + '과 다른 사업 ' + badA.length + '개 <small>누르면 그 사업 줄만 보여요</small></h4><ul class="al-list' + (alOpen ? ' all' : '') + '">' + badA.map((a, i) => '<li' + (badA.length > AL_SHOW + 1 && i >= AL_SHOW ? ' class="extra"' : '') + ' data-alloc-go="' + esc(a.name) + '" role="button" tabindex="0"><span class="nm">' + esc(a.name) + '<small>' + W.alloc.set + ' ' + fE(a.amt) + ' · ' + W.alloc.put + ' ' + fE(a.exp) + '</small></span>' + (a.under ? '<span class="chip bad sm">' + W.alloc.more + ' ' + fE(a.under) + '</span>' : a.mix ? '<span class="chip mix sm" title="' + W.alloc.set + '을 넘긴 돈은 학교 자체 운영비로 셈해요">학교 돈 보탬 ' + fE(a.mixOver) + '</span><button class="link small" data-mix="' + esc(a.name) + '" data-on="0">되돌리기</button>' : '<span class="chip warn sm">' + W.alloc.less + ' ' + fE(a.over) + '</span><button class="link small" data-mix="' + esc(a.name) + '" data-on="1" title="일부러 학교 돈을 보태 쓰는 사업이면 눌러요. 넘는 돈을 학교 자체 운영비로 셈해요">학교 돈 보탬이에요</button>') + '</li>').join('') + (badA.length > AL_SHOW + 1 ? '<li class="more" data-al-more role="button" tabindex="0"><span class="m-open">' + (badA.length - AL_SHOW) + '개 더 보기 ▾</span><span class="m-close">접기 ▴</span></li>' : '') + '</ul>' : '<p class="hint">모든 사업이 ' + W.alloc.set + '과 딱 맞아요.</p>') + '</div>';
     // 재원별 카드는 아래 순수 운영비·통합교부 카드와 같은 숫자라 뺐어요(어디서 달라졌는지는 위 한 줄에)
     const cards = x.G.defer.cur ? '<p class="dash-note">목적사업비(교부 예정) ' + won(x.G.defer.cur) + '은 본예산 합계에서 빼 두었어요.</p>' : '';
     el.innerHTML = hero + cards; $('#dash-pure').innerHTML = pure; $('#dash-alloc').innerHTML = alloc;
@@ -2239,7 +2249,7 @@
     const icon = { bad: '!', warn: '!', info: 'i', ok: ICON.check };
     lastChecks = checks;
     const nMinor = checks.filter((c) => c.lv === 'ok' || c.lv === 'info').length; const nMajor = checks.length - nMinor;
-    $('#check-title').innerHTML = '제출 전에 고칠 것 <small>' + (nMajor ? nMajor + '건' : '없어요 ✓') + '</small>';
+    $('#check-title').innerHTML = '고칠 것 <small>' + (nBad ? nBad + '건' : '없어요 ✓') + (nMajor > nBad ? ' · 살펴볼 것 ' + (nMajor - nBad) + '건' : '') + '</small>';
     $('#check-list').innerHTML = (nMajor ? '' : '<li class="ok"><span class="ci">' + ICON.check + '</span><span class="cm">고칠 것이 없어요.</span></li>') + checks.map((c, i) => [c, i]).sort((p, q) => ({ bad: 0, warn: 1, info: 2, ok: 3 }[p[0].lv] - { bad: 0, warn: 1, info: 2, ok: 3 }[q[0].lv])).map(([c, i], n, arr) => { const go = (c.ids && c.ids.length) || c.go; const minor = c.lv === 'ok' || c.lv === 'info';
       return (minor && (n === 0 || !(arr[n - 1][0].lv === 'ok' || arr[n - 1][0].lv === 'info')) ? '<li class="more" data-more role="button" tabindex="0"><span class="m-open">맞게 된 것·참고 ' + nMinor + '개 보기 ▾</span><span class="m-close">맞게 된 것·참고 접기 ▴</span></li>' : '') + '<li class="' + c.lv + (minor ? ' minor' : '') + (go ? ' go' : '') + '"' + (go ? ' data-check="' + i + '" role="button" tabindex="0" title="눌러서 고칠 곳으로 가기"' : '') + '><span class="ci">' + icon[c.lv] + '</span><span class="cm">' + esc(c.msg) + '</span>' + (go ? '<span class="go-arrow">' + (c.ids && c.ids.length ? c.ids.length + '행 보기 ' : '고치러 가기 ') + '›</span>' : '') + '</li>'; }).join('');
     const pol = guide.programs.map((p) => { const rows = state.expense.filter((e) => (subMeta(e.s) || {}).p === p.name); return { name: p.name, prev: sum(rows, prevB), req: sum(rows, expReq), adj: sum(rows, expAdj) }; });
@@ -2255,18 +2265,19 @@
       Object.entries(g).map(([k, v]) => '<tr><td>' + esc(k) + '</td><td class="num">' + fmt(v.prev) + '</td><td class="num">' + fmt(v.amt) + '</td><td class="num">' + (rt ? ((v.amt / rt) * 100).toFixed(1) : 0) + '%</td></tr>').join('') +
       '</tbody><tfoot><tr><td>합계</td><td class="num">' + fmt(sum(state.revenue, (r) => +r.prev)) + '</td><td class="num">' + fmt(rt) + '</td><td></td></tr></tfoot>';
     const linked = allocLinkedSums();
-    $('#sum-alloc').innerHTML = '<thead><tr><th>' + AS + '</th><th class="num">교부(예정)액</th><th class="num">세출 편성액</th><th>상태</th></tr></thead><tbody>' +
-      state.allocs.map((a) => { const l = linked[a.name] || 0; const st = !l ? '<span class="pill warn">미편성</span>' : l < a.amount ? '<span class="pill warn">' + fmt(a.amount - l) + '원 증액 필요</span>' : l > a.amount ? '<span class="pill">자체재원 추가</span>' : '<span class="pill ok">일치</span>'; return '<tr><td><button class="link alloc-go" data-alloc-go="' + esc(a.name) + '" title="예산요구서에서 이 사업의 줄을 고쳐요">' + esc(a.name) + '</button></td><td class="num">' + fmt(a.amount) + '</td><td class="num">' + fmt(l) + '</td><td>' + st + ' <button class="btn small ghost" data-alloc-go="' + esc(a.name) + '">고치러 가기 ›</button></td></tr>'; }).join('') + '</tbody>' +
+    $('#sum-alloc').innerHTML = '<thead><tr><th>' + AS + '</th><th class="num">' + W.alloc.set + '</th><th class="num">' + W.alloc.put + '</th><th>상태</th></tr></thead><tbody>' +
+      state.allocs.map((a) => { const l = linked[a.name] || 0; const st = l < a.amount ? '<span class="pill warn">' + W.alloc.more + ' ' + fmt(a.amount - l) + '원</span>' : l > a.amount ? (a.mix ? '<span class="pill">학교 돈 보탬 ' + fmt(l - a.amount) + '원</span>' : '<span class="pill warn">' + W.alloc.less + ' ' + fmt(l - a.amount) + '원</span>') : '<span class="pill ok">일치</span>'; return '<tr><td><button class="link alloc-go" data-alloc-go="' + esc(a.name) + '" title="예산요구서에서 이 사업의 줄을 고쳐요">' + esc(a.name) + '</button></td><td class="num">' + fmt(a.amount) + '</td><td class="num">' + fmt(l) + '</td><td>' + st + ' <button class="btn small ghost" data-alloc-go="' + esc(a.name) + '">고치러 가기 ›</button></td></tr>'; }).join('') + '</tbody>' +
       (() => {
         if (!state.allocs.length) return '';
         const tA = sum(state.allocs, (x) => +x.amount || 0); const tL = sum(state.allocs, (x) => linked[x.name] || 0);
-        const lack = state.allocs.filter((x) => (linked[x.name] || 0) < x.amount); const over = state.allocs.filter((x) => (linked[x.name] || 0) > x.amount);
-        const nLack = sum(lack, (x) => x.amount - (linked[x.name] || 0)); const nOver = sum(over, (x) => (linked[x.name] || 0) - x.amount);
+        const lack = state.allocs.filter((x) => (linked[x.name] || 0) < x.amount); const over = state.allocs.filter((x) => !x.mix && (linked[x.name] || 0) > x.amount); const mixed = state.allocs.filter((x) => x.mix && (linked[x.name] || 0) > x.amount);
+        const nLack = sum(lack, (x) => x.amount - (linked[x.name] || 0)); const nOver = sum(over, (x) => (linked[x.name] || 0) - x.amount); const nMix = sum(mixed, (x) => (linked[x.name] || 0) - x.amount);
         const parts = [];
-        if (nLack) parts.push('<span class="pill warn">' + lack.length + '개 사업 ' + fmt(nLack) + '원 증액 필요</span>');
-        if (nOver) parts.push('<span class="pill">' + over.length + '개 사업 자체재원 ' + fmt(nOver) + '원 추가</span>');
+        if (nLack) parts.push('<span class="pill warn">' + lack.length + '개 사업 ' + W.alloc.more + ' ' + fmt(nLack) + '원</span>');
+        if (nOver) parts.push('<span class="pill warn">' + over.length + '개 사업 ' + W.alloc.less + ' ' + fmt(nOver) + '원</span>');
+        if (nMix) parts.push('<span class="pill">' + mixed.length + '개 사업 학교 돈 보탬 ' + fmt(nMix) + '원</span>');
         if (!parts.length) parts.push('<span class="pill ok">모두 일치</span>');
-        return '<tfoot><tr><td>합계 <span class="muted small">' + state.allocs.length + '개 사업</span></td><td class="num">' + fmt(tA) + '</td><td class="num">' + fmt(tL) + '</td><td>' + parts.join(' ') + (tL !== tA ? ' <span class="muted small">편성이 교부보다 ' + fmt(Math.abs(tL - tA)) + '원 ' + (tL > tA ? '많아요' : '적어요') + '</span>' : '') + '</td></tr></tfoot>';
+        return '<tfoot><tr><td>합계 <span class="muted small">' + state.allocs.length + '개 사업</span></td><td class="num">' + fmt(tA) + '</td><td class="num">' + fmt(tL) + '</td><td>' + parts.join(' ') + '' + '</td></tr></tfoot>';
       })();
     const biz = bizUsed();
     $('#biz-limit').innerHTML = '<p>교당 ' + fmt(guide.bizLimit.perSchool) + '원 + 교직원 ' + (+state.school.staff || 0) + '명 × ' + fmt(guide.bizLimit.perStaff) + '원 + 운영위원 ' + committeeForLimit(state.school, guide) + '명(' + (state.school.committeeBasis === 'quota' ? '정원' : '현원') + (guide.bizLimit.secretary ? ', 간사 ' + (+state.school.secretary || 0) + '명 포함' : '') + ') × ' + fmt(guide.bizLimit.perCommittee) + '원 = <b>' + fmt(lim) + '원</b></p>' +
@@ -2320,7 +2331,7 @@
   }
   function exportXlsx() {
     if (!needXLSX()) return;
-    const wb = XLSX.utils.book_new(); const Y = state.year; const sn = state.school.name; const strip = (s) => String(s || '').replace(/^\w+\s*/, '');
+    const fv = firstVsNow(); const wb = XLSX.utils.book_new(); const Y = state.year; const sn = state.school.name; const strip = (s) => String(s || '').replace(/^\w+\s*/, '');
     const rev = [['장', '관', '항', '목', '원가코드', '원가통계비목', '부서', '산출내역', '산출식', '예산액', '전년도예산액', '증감']].concat(state.revenue.map((r) => { const m = revByCode[r.code] || {}; const a = revAmount(r); return [strip(m.jang), strip(m.gwan), strip(m.hang), strip(m.mok), r.code, m.name || '', r.dept || '', r.basis, r.formula, a, +r.prev || 0, a - (+r.prev || 0)]; }));
     rev.push(['합계', '', '', '', '', '', '', '', '', revTotal(), sum(state.revenue, (r) => +r.prev), revTotal() - sum(state.revenue, (r) => +r.prev)]);
     XLSX.utils.book_append_sheet(wb, sheet(rev, [10, 16, 16, 18, 10, 22, 10, 30, 30, 14, 14, 14], [9, 10, 11]), '세입예산명세서');
@@ -2328,12 +2339,13 @@
     const exp = [['정책사업', '단위사업', '세부사업', '세부항목', '원가통계비목', '산출내역', '산출식', '예산액', '전년도예산액', '증감', '부서', '담당', '재원', AS]].concat(ordered.map((e) => { const m = subMeta(e.s) || {}; const a = expAdj(e); return [m.p || '', m.u || '', e.s, e.item, e.cost, e.basis, (e.adjF && e.adjF.trim()) ? e.adjF : e.reqF, a, +e.prev || 0, a - (+e.prev || 0), e.dept, e.owner, e.fund || '일반재원', e.alloc]; }));
     exp.push(['합계', '', '', '', '', '', '', sum(state.expense, expAdj), sum(state.expense, prevB), sum(state.expense, expAdj) - sum(state.expense, prevB)]);
     XLSX.utils.book_append_sheet(wb, sheet(exp, [14, 16, 18, 16, 16, 28, 34, 14, 14, 14, 10, 8, 14, 22], [7, 8, 9]), '세출예산명세서');
-    const adj = [['부서', '세부사업', '세부항목', '원가통계비목', '요구 산출식', '요구액', '조정 산출식', '조정액', '조정증감', '조정사유', '전년도']].concat(ordered.map((e) => [e.dept, e.s, e.item, e.cost, e.reqF, expReq(e), e.adjF || '', expAdj(e), expAdj(e) - expReq(e), e.memo || '', +e.prev || 0]));
+    const adj = [['부서', '세부사업', '세부항목', '원가통계비목', '요구 산출식', '요구액', '조정 산출식', '조정액', '조정증감', '조정사유', '전년도']].concat(fv.rows.slice().sort((a, b) => subIndex.findIndex((x) => x.s === a.s) - subIndex.findIndex((x) => x.s === b.s)).map((r) => [r.dept, r.s, r.item, r.cost, r.f0, r.a0, r.f1 === r.f0 ? '' : r.f1, r.a1, r.a1 - r.a0, r.memo, r.prev]));
+    if (fv.miss.length) adj.push(['처음 요구액이 없어 지금 금액으로 적은 부서: ' + fv.miss.join(', ')]);
     XLSX.utils.book_append_sheet(wb, sheet(adj, [10, 18, 16, 16, 34, 14, 34, 14, 14, 20, 14], [5, 7, 8, 10]), '조정내역');
     const pol = [['정책사업', '전년도', '요구액', '조정액', '증감(조정-전년)', '구성비(%)']]; const total = sum(state.expense, expAdj) || 1;
-    guide.programs.forEach((p) => { const rows = state.expense.filter((e) => (subMeta(e.s) || {}).p === p.name); const a = sum(rows, expAdj); const pv = sum(rows, prevB); pol.push([p.name, pv, sum(rows, expReq), a, a - pv, +((a / total) * 100).toFixed(1)]); });
+    guide.programs.forEach((p) => { const rows = state.expense.filter((e) => (subMeta(e.s) || {}).p === p.name); const a = sum(rows, expAdj); const pv = sum(rows, prevB); pol.push([p.name, pv, fv.byP(p.name), a, a - pv, +((a / total) * 100).toFixed(1)]); });
     XLSX.utils.book_append_sheet(wb, sheet(pol, [22, 14, 14, 14, 14, 10], [1, 2, 3, 4]), '정책사업별총괄');
-    const dept = [['부서', '부서장', '상태', '세입 요구', '세출 요구', '전년도', '증감']].concat(deptStats().map((d) => [d.name, d.head, d.statusLabel, d.rev, d.req, d.prev, d.req - d.prev]));
+    const dept = [['부서', '부서장', '상태', '세입 요구', '세출 요구', '전년도', '증감']].concat(deptStats().map((d) => { const q = fv.byDept(d.name); return [d.name, d.head, d.statusLabel, d.rev, q, d.prev, q - d.prev]; }));
     XLSX.utils.book_append_sheet(wb, sheet(dept, [14, 10, 10, 14, 14, 14, 14], [3, 4, 5, 6]), '부서별요구');
     const info = [[sn + ' ' + Y + '학년도 교비회계 본예산'], ['법인', state.school.corp], ['관할청', state.school.office], ['적용 지침', guide.title], ['변경지침', guide.revisedNote], ['세입 합계', revTotal()], ['세출 합계(조정)', sum(state.expense, expAdj)], ['작성일', new Date().toLocaleDateString('ko-KR')]];
     XLSX.utils.book_append_sheet(wb, sheet(info, [16, 70], [1]), '표지');
@@ -2376,7 +2388,7 @@
     const c = pendingMerge || []; const el = $('#merge-preview');
     if (!c.length) { el.innerHTML = '<p class="muted">바뀐 내용이 없어요.</p>'; return; }
     const label = { s: '세부사업', item: '세부항목', cost: '비목', basis: '산출내역', reqF: '요구 산출식', owner: '담당' };
-    el.innerHTML = '<p>' + c.length + '건 변경. 반영할 항목을 고르세요.' + (c.some((x) => x.conflict) ? ' <b class="bad-text">충돌은 하나만 고르세요.</b>' : '') + (c.some((x) => x.locked) ? ' <b class="bad-text">확정된 부서 항목은 반영되지 않아요.</b>' : '') + '</p>' +
+    el.innerHTML = '<p>' + c.length + '건 변경. 반영할 항목을 고르세요.' + (c.some((x) => x.conflict) ? ' <b class="bad-text">충돌은 하나만 고르세요.</b>' : '') + (c.some((x) => x.locked) ? ' <b class="bad-text">행정실이 마감한 부서 항목은 반영되지 않아요.</b>' : '') + '</p>' +
       '<table class="grid small"><thead><tr><th></th><th>구분</th><th>파일 · 시트</th><th>내용</th></tr></thead><tbody>' +
       c.map((x) => {
         const cur = x.type === 'update' ? state.expense.find((e) => e.id === x.id) : null;
@@ -2397,7 +2409,7 @@
       if (dn && statusOf(dn) === 'draft') state.reqStatus[dn] = { status: 'submitted', by: dn, at: new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) };
     });
     pendingMerge = null; $('#merge-preview').innerHTML = '';
-    save(); toast('수정 ' + nu + '건, 새 행 ' + na + '건 반영. 해당 부서는 "제출"로 표시했어요.');
+    save(); toast('수정 ' + nu + '건, 새 행 ' + na + '건 반영. 해당 부서는 "' + W.state.submitted + '"으로 표시했어요.');
   }
   // 온라인 예산요구서(request.html)에서 "편성 도우미로 보내기"로 넘긴 내용 반영. 같은 행은 고치고(조정액·메모 유지) 새 행은 추가
   const HANDOFF_KEY = SITE.k('req-handoff');
@@ -2408,7 +2420,8 @@
     if (+h.year !== +state.year) { toast(h.year + '학년도 온라인 요구서가 와 있어요. 위에서 학년도를 ' + h.year + '로 바꾸면 반영돼요.'); return; }
     localStorage.removeItem(HANDOFF_KEY);
     const full = !!h.full; // 요구서가 원본: 요구서에 있는 그대로 맞춰요(확정 부서도, 지운 줄도)
-    const before = full ? JSON.stringify([state.expense, state.revenue, state.reqStatus, state.depts]) : '';
+    const before = full ? JSON.stringify([state.expense, state.revenue, state.reqStatus, state.depts, state.reqOrig || null]) : '';
+    if (full) state.reqOrig = h.orig || null; // 처음 요구액과 달라진 줄(조정 결과 문서·엑셀)
     let nu = 0; let na = 0; let nl = 0;
     h.rows.forEach((x) => {
       const cur = state.expense.find((e) => (x.srcId && e.id === x.srcId) || e.onlineId === x.id);
@@ -2463,7 +2476,7 @@
       return;
     }
     save(); renderAll();
-    toast('온라인 요구서 반영: 수정 ' + nu + '행, 새 행 ' + na + '행' + (nr ? ', 세입 ' + nr + '행' : '') + (nDup ? ', 겹치는 통합교부 줄 ' + nDup + '행 뺌' : '') + (nl ? ', 확정 부서라 건너뜀 ' + nl + '행' : ''));
+    toast('온라인 요구서 반영: 수정 ' + nu + '행, 새 행 ' + na + '행' + (nr ? ', 세입 ' + nr + '행' : '') + (nDup ? ', 겹치는 통합교부 줄 ' + nDup + '행 뺌' : '') + (nl ? ', 마감한 부서라 건너뜀 ' + nl + '행' : ''));
   }
 
   function saveFile(s, name) {
