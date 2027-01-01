@@ -317,7 +317,7 @@ function rowHtml(x, showOwner) {
   const isAdd = !!e.add;
   const act = isAdd ? '<button class="btn small danger" data-act="del">' + (S.delArm === x.id ? '지우기 확인' : '줄 빼기') + '</button>'
     : c.changed || e.plan != null ? '<button class="btn small" data-act="reset" title="고친 집행예정액을 지우고 원래대로">원래대로</button>'
-      : c.rest > 0 ? '<button class="btn small ghost" data-act="zero" title="남은 돈을 모두 감액(집행예정 0원)">남은 돈 감액</button>' : '';
+      : c.rest > 0 ? '<button class="btn small ghost" data-act="zero" title="' + window.Words.unspent + '을 모두 감액(집행예정 0원)">' + window.Words.unspent + ' 감액</button>' : '';
   return '<tr data-id="' + x.id + '" class="' + (c.changed ? 'changed' : '') + (isAdd ? ' added' : '') + '">' +
     '<td class="chu-label"><b>' + esc(b.label || '(산출내역 없음)') + '</b>' + (isAdd ? ' <i class="pill ok">새 줄</i>' : '') + '<small>' + esc(b.cost) + (showOwner ? ' · ' + esc(ownerOf(b)) : '') + '</small></td>' +
     '<td class="num">' + won(c.A) + '</td><td class="num muted">' + won(c.B) + '</td><td class="num muted">' + won(c.rest) + '</td>' +
@@ -537,7 +537,7 @@ $('#lines').addEventListener('change', (e) => {
     const patch = {};
     if (t.classList.contains('plan')) patch.plan = Math.max(0, v);
     else if (x.e.add) patch.plan = Math.max(0, v);
-    else { const p = C.planFor(x.b, v); patch.plan = p.plan; if (p.clipped) toast('이미 쓴 돈(원인행위액)보다 적게는 줄일 수 없어요. 남은 돈을 모두 감액했어요.'); }
+    else { const p = C.planFor(x.b, v); patch.plan = p.plan; if (p.clipped) toast('이미 쓴 돈(원인행위액)보다 적게는 줄일 수 없어요. ' + window.Words.unspent + '을 모두 감액했어요.'); }
     if (/[*×/+]|\d\s*[-−]\s*\d/.test(raw.trim().replace(/^[+\-−]/, '')) && !x.e.memo) patch.memo = raw.trim();
     setEdit(id, patch);
   } else if (t.classList.contains('fund')) setEdit(id, { fund: t.value });

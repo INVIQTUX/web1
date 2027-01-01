@@ -1132,6 +1132,13 @@ body.rq-m .rq-main { padding: 10px 12px 90px; max-width: 640px; margin: 0 auto; 
 
 /* 복원점 */
 .rq-snap-card { width: min(680px, 100%); }
+.first-card { width: min(980px, 100%); }
+.first-card header .icon { float: right; }
+.first-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: 0 20px var(--sp-3); font-size: var(--fs-3); }
+.first-pick input { font: inherit; padding: var(--sp-1) var(--sp-2); border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.first-t td small { display: block; font-size: var(--fs-4); white-space: nowrap; }
+.first-t td b.down { color: var(--s-own, #0a66d9); } .first-t td b.up { color: var(--red); }
+.gyo-bar .gy-head.none, .m-say.none { color: var(--text-3); }
 .snap-new { display: flex; gap: 8px; margin-top: 10px; }
 .snap-new input { flex: 1; font: inherit; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 .snap-it { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }

@@ -84,12 +84,12 @@
       attach: ['letter']
     },
     {
-      id: 'request', short: '요구서 제출', who: '부서(사업담당자)', title: '예산요구서 제출·확정',
+      id: 'request', short: '요구서 확정', who: '부서(사업담당자)', title: '예산요구서 확정·마감',
       plan: (Y) => ymd(Y - 1, 12, 12),
       basis: '지침 Ⅱ-1-다',
       todo: [
         { t: '부서별 요구서 취합(내보내기 → 요구서 올리기)' },
-        { t: '모든 부서 요구서 확정(예산요구서 탭)', auto: 'reqConfirmed' }
+        { t: '모든 부서 행정실 마감(예산요구서 탭)', auto: 'reqConfirmed' }
       ],
       fields: [],
       docTitle: '{학년도}학년도 교비회계 예산요구서 제출',
@@ -198,7 +198,7 @@
       attach: ['budgetXlsx', 'publicSummary']
     },
     {
-      id: 'edufine', short: '에듀파인 확정', who: '행정실', title: 'K-에듀파인 예산 등록·확정',
+      id: 'edufine', short: '본예산 확정', who: '행정실', title: 'K-에듀파인 예산 등록·확정',
       plan: (Y) => beforeStart(Y, 3),
       legal: '회계연도 개시 전', deadline: (Y) => beforeStart(Y, 1),
       basis: '예산 미확정 시 준예산 집행(「사학기관 재무·회계 규칙」 제17조), 2027 K-에듀파인 본예산 매뉴얼',

@@ -150,11 +150,11 @@
     adjResult: {
       title: '예산조정 결과(총괄·조정내역)', kind: 'doc',
       build: (c) => {
-        const changed = c.state.expense.filter((e) => c.expAdj(e) !== c.expReq(e));
+        const F = c.first; const changed = F.changed; const miss = F.miss.length ? p('※ 처음 요구액이 없는 부서는 지금 금액으로 적었어요: ' + esc(F.miss.join(', '))) : '';
         return wrap(h1(c.v['학년도'] + '학년도 교비회계 본예산 조정 결과') +
           h2('1. 총괄') + table(['구분', '요구액', '조정액', '조정증감'], [['세입', c.fmt(c.revTotal), c.fmt(c.revTotal), '0'], ['세출', c.fmt(c.expReqTotal), c.fmt(c.expAdjTotal), c.fmt(c.expAdjTotal - c.expReqTotal)]], [1, 2, 3]) +
           h2('2. 정책사업별') + table(['정책사업', '전년도', '요구액', '조정액', '증감(조정-전년)'], c.policy.map((x) => [esc(x.name), c.fmt(x.prev), c.fmt(x.req), c.fmt(x.adj), c.fmt(x.adj - x.prev)]), [1, 2, 3, 4]) +
-          h2('3. 조정 내역 (' + changed.length + '건)') + (changed.length ? table(['부서', '세부사업', '세부항목', '요구액', '조정액', '증감', '사유'], changed.map((e) => [esc(e.dept), esc(e.s), esc(e.item), c.fmt(c.expReq(e)), c.fmt(c.expAdj(e)), c.fmt(c.expAdj(e) - c.expReq(e)), esc(e.memo || '')]), [3, 4, 5]) : p('조정된 항목 없음')));
+          h2('3. 조정 내역 (' + changed.length + '건)') + (changed.length ? table(['부서', '세부사업', '세부항목', '요구액', '조정액', '증감', '사유'], changed.map((e) => [esc(e.dept0 !== e.dept ? e.dept0 + ' → ' + e.dept : e.dept), esc(e.s), esc(e.item), c.fmt(e.a0), c.fmt(e.a1), c.fmt(e.a1 - e.a0), esc(e.memo)]), [3, 4, 5]) : p(F.miss.length ? '처음 요구액을 남기면 달라진 줄이 여기에 나와요.' : '조정된 항목 없음')) + miss);
       }
     },
     minutes: {

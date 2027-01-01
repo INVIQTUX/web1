@@ -2,8 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<script src="js/diag.js?v=246"></script>
-<script src="js/site.js?v=246"></script><!-- 학교별 설정(호남중/호남고) -->
+<script src="js/diag.js?v=247"></script>
+<script src="js/site.js?v=247"></script><!-- 학교별 설정(호남중/호남고) -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>/* 휴대폰이면 휴대폰 화면으로(파일 올리기·큰 표 없이 보고 고치는 화면). 'PC 화면으로 보기'를 누르면 그 창에서는 그대로 */(function(){try{var q=new URLSearchParams(location.search);if(q.get('pc')==='1'){try{sessionStorage.setItem('budget-pc','1');}catch(e){}return;}if(q.get('m')==='1'||q.get('embed')==='1'||sessionStorage.getItem('budget-pc')==='1')return;if(!(matchMedia('(max-width: 760px)').matches&&matchMedia('(pointer: coarse)').matches))return;q.set('m','1');location.replace('request.html?'+q.toString()+(/request\.html/.test(location.pathname)?location.hash:''));}catch(e){}})();</script>
 <meta name="color-scheme" content="light dark">
@@ -12,8 +12,8 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <script>/* 글자 크기: 기본은 보통(1배). 행정실 도구 › 글자 크기에서 원할 때만 키워요(2026-12-11 사용자: 자동 확대는 너무 큼) */window.applyUiSize=function(){try{if(/[?&]embed=1/.test(location.search))return;var v=localStorage.getItem('budget-ui-size')||'1',z=+v||1;document.documentElement.style.zoom=z===1?'':z;document.documentElement.dataset.zoom=z;}catch(e){}};window.applyUiSize();addEventListener('resize',function(){clearTimeout(window.__uiz);window.__uiz=setTimeout(window.applyUiSize,150);});</script>
-<link rel="stylesheet" href="css/style.css?v=246">
-<link rel="stylesheet" href="css/request.css?v=246">
+<link rel="stylesheet" href="css/style.css?v=247">
+<link rel="stylesheet" href="css/request.css?v=247">
 </head>
 <body class="rq-page">
 <header class="rq-top">
@@ -106,6 +106,7 @@
       </div>
     </div>
     <div class="rq-note trash-note" id="av-trash-note" hidden></div>
+    <div class="rq-note trash-note" id="av-first" hidden></div>
     <div class="gyo-bar" id="av-gyo" hidden></div>
     <div class="rq-seedbar" id="av-seedbar" hidden></div>
     <div class="rq-people" id="av-people"></div>
@@ -135,7 +136,7 @@
 
   <!-- 관리 (행정실) -->
   <section id="view-admin" hidden>
-    <div class="rq-bar"><div class="rq-title"><h2>관리</h2></div><div class="actions"><button class="btn small" id="ad-snap" title="지금 상태를 이름 붙여 저장하거나 그 시점으로 되돌려요">복원점</button><button class="btn small" id="ad-log" title="누가 언제 무엇을 바꿨는지 학교 전체를 시간순으로 봐요">변경 이력</button><button class="btn small" id="ad-trash" title="지운 줄과 선생님이 빼 달라는 줄을 보고 되살리거나 빼요">휴지통</button></div></div>
+    <div class="rq-bar"><div class="rq-title"><h2>관리</h2></div><div class="actions"><button class="btn small" id="ad-snap" title="지금 상태를 이름 붙여 저장하거나 그 시점으로 되돌려요">복원점</button><button class="btn small" id="ad-log" title="누가 언제 무엇을 바꿨는지 학교 전체를 시간순으로 봐요">변경 이력</button><button class="btn small" id="ad-first" title="조정 결과 문서와 엑셀에서 지금 금액과 견줄 금액을 부서마다 남겨요">처음 요구액</button><button class="btn small" id="ad-trash" title="지운 줄과 선생님이 빼 달라는 줄을 보고 되살리거나 빼요">휴지통</button></div></div>
     <div class="rq-admin">
       <div class="card">
         <div class="card-head"><h3>부서와 부서장 <span class="pill" id="ad-dept-count"></span></h3><div class="actions"><input type="file" id="ad-duty" accept=".hwpx" hidden><button class="btn small" id="ad-twin-dept" hidden>같은 부서 합치기</button><button class="btn small danger" id="ad-junk-dept" hidden>잘못 들어온 부서 정리</button><button class="btn small ghost" id="ad-duty-btn" title="부서는 만들지 않아요. 담당자 자동 채우기에서 사람별 업무를 찾는 데 써요">업무분장표 올리기</button><button class="btn small" id="ad-fill-own" title="빈 담당자 칸만 채워요: 작년 담당자 → 업무분장표 → 부서장">담당자 자동 채우기</button></div></div>
@@ -202,7 +203,16 @@
     <header><b>복원점</b> <span class="muted small" id="snap-count"></span>
       <div class="snap-new"><input id="snap-name" maxlength="40" placeholder="이름 (예: 교감 조정 전)"><button class="btn primary" id="snap-save">지금 저장</button></div></header>
     <div class="rq-dp-body" id="snap-list"></div>
-    <footer><label class="btn ghost snap-file">파일에서 불러오기<input type="file" id="snap-file" accept=".json,application/json" hidden></label><span class="muted small snap-where">이 컴퓨터에 저장돼요. 부서를 확정하면 저절로 저장돼요.</span><button class="btn ghost" id="snap-close">닫기</button></footer>
+    <footer><label class="btn ghost snap-file">파일에서 불러오기<input type="file" id="snap-file" accept=".json,application/json" hidden></label><span class="muted small snap-where">이 컴퓨터에 저장돼요. 행정실이 마감하면 저절로 저장돼요.</span><button class="btn ghost" id="snap-close">닫기</button></footer>
+  </div>
+</div>
+<div class="modal" id="first-modal" hidden>
+  <div class="modal-card rq-dp-card rq-snap-card first-card">
+    <header><b>처음 요구액</b><button class="icon" id="first-close" title="닫기">×</button>
+      <p class="muted small">조정 결과 문서와 엑셀에서 지금 금액과 견주는 금액이에요. 부서가 처음 확정할 때 저절로 남아요.</p></header>
+    <div class="first-pick"><label>이미 줄인 뒤라면 줄이기 전 날짜를 골라요 <input type="datetime-local" id="first-at" min="2026-12-14T00:00"></label> <b id="first-when"></b></div>
+    <div class="rq-dp-body" id="first-list"></div>
+    <footer><span class="muted small">요구서 금액은 바뀌지 않아요.</span><button class="btn primary" id="first-save">남기기</button></footer>
   </div>
 </div>
 <div class="modal" id="trash-modal" hidden>
@@ -226,21 +236,23 @@
 <datalist id="dl-qty"></datalist>
 <datalist id="dl-cnt"></datalist>
 
-<script src="data/guide-jb-private-2026.js?v=246"></script>
-<script src="data/guide-jb-private-2027.js?v=246"></script>
-<script src="data/school-honam.js?v=246"></script>
-<script src="js/school-profile.js?v=246"></script>
-<script src="data/firebase-config.js?v=246"></script>
-<script src="js/req/core.js?v=246"></script>
-<script src="js/req/stdformula.js?v=246"></script>
-<script src="js/fb-sdk.js?v=246"></script>
-<script src="js/req/store.js?v=246"></script>
-<script src="js/req/snaps.js?v=246"></script>
-<script src="js/version.js?v=246"></script>
-<script src="js/combo.js?v=246"></script>
-<script src="data/check-rules.js?v=246"></script>
-<script src="js/won.js?v=246"></script>
-<script src="js/adjeq.js?v=246"></script>
-<script src="js/req/app.js?v=246"></script>
+<script src="data/guide-jb-private-2026.js?v=247"></script>
+<script src="data/guide-jb-private-2027.js?v=247"></script>
+<script src="data/school-honam.js?v=247"></script>
+<script src="js/school-profile.js?v=247"></script>
+<script src="data/firebase-config.js?v=247"></script>
+<script src="js/req/core.js?v=247"></script>
+<script src="js/req/stdformula.js?v=247"></script>
+<script src="js/fb-sdk.js?v=247"></script>
+<script src="js/words.js?v=247"></script>
+<script src="js/req/first.js?v=247"></script>
+<script src="js/req/store.js?v=247"></script>
+<script src="js/req/snaps.js?v=247"></script>
+<script src="js/version.js?v=247"></script>
+<script src="js/combo.js?v=247"></script>
+<script src="data/check-rules.js?v=247"></script>
+<script src="js/won.js?v=247"></script>
+<script src="js/adjeq.js?v=247"></script>
+<script src="js/req/app.js?v=247"></script>
 </body>
 </html>
